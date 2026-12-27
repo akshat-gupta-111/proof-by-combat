@@ -38,5 +38,8 @@ Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `phy
 Eight scientists (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), four laws (`src/meta/laws.ts`) and effects (`src/render/attacks.ts`). The arena is always the rival's home ground.
 Newton and Einstein are free; the others are won in duels that open by rank (`src/meta/save.ts`). `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
 
+## Statistics
+The game counts visits and matches anonymously; players can switch it off under How to play. The owner sees the numbers at `/admin`, which needs `ADMIN_KEY` set in the Vercel project. Details are in [CLAUDE.md](CLAUDE.md).
+
 ## License
 [MIT](LICENSE)

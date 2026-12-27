@@ -200,6 +200,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .codex .f { font: italic 600 21px/1.2 var(--math); } .codex .t { font-weight: 700; font-size: 14.5px; color: var(--muted); margin-top: 5px; } .codex .meter { height: 8px; border-width: 1.5px; margin-top: 4px; width: 110px; } .codex .meter i { background: var(--field); }
 .codex p { font-size: 16.5px; margin-top: 3px; } .codex p + p { color: var(--muted); } .codex .locked { opacity: .55; }
 .how { display: grid; gap: 10px; margin-top: 14px; font-size: 17px; } .how .beat { display: flex; align-items: center; gap: 9px; font-weight: 700; flex-wrap: wrap; } .how .beat span { font-weight: 500; }
+.how .stats { font-size: 15px; border-top: 3px solid var(--ink); padding-top: 12px; } .how .stats button { font-weight: 700; text-decoration: underline; min-height: 32px; }
 .how dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; border-top: 3px solid var(--ink); padding-top: 14px; margin-top: 6px; } .how dd { margin: 0; }
 @media (max-width: 560px) { .sheet { padding: 16px 16px 18px; } .quiz .opts { grid-template-columns: 1fr; } .opt { min-height: 46px; } .codex article { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }

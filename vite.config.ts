@@ -7,6 +7,6 @@ export default defineConfig({
     target: 'es2022',
     // three.js is one lazily loaded, long-cached vendor chunk
     chunkSizeWarningLimit: 700,
-    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules\/three/ }] } } },
+    rolldownOptions: { input: ['index.html', 'admin.html'], output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules\/three/ }] } } },
   },
 });

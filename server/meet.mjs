@@ -96,7 +96,10 @@ export function memory(clock = Date.now) {
     SET: (k, v, _ex, s, nx) => { if (nx && live(k)) return null; data.set(k, { v, until: clock() + s * 1000 }); return 'OK'; },
     EXPIRE: (k, s) => { const e = live(k); if (!e) return 0; e.until = clock() + s * 1000; return 1; },
     ZADD: (k, s, m) => { zset(k).set(m, s); return 1; }, ZREM: (k, m) => (live(k)?.v.delete(m) ? 1 : 0), ZCARD: (k) => live(k)?.v.size ?? 0,
-    ZRANGEBYSCORE: within, ZREMRANGEBYSCORE: (k, a, b) => { const gone = within(k, a, b); for (const m of gone) live(k).v.delete(m); return gone.length; },
+    ZRANGEBYSCORE: within, ZCOUNT: (k, a, b) => within(k, a, b).length,
+    HINCRBY: (k, f, n) => { const h = zset(k), v = Number(h.get(f) ?? 0) + n; h.set(f, String(v)); return v; }, HSET: (k, f, v) => { const h = zset(k), made = h.has(f) ? 0 : 1; h.set(f, v); return made; },
+    HGETALL: (k) => [...(live(k)?.v ?? [])].flat(), HDEL: (k, ...fs) => fs.filter((f) => live(k)?.v.delete(f)).length,
+    ZREMRANGEBYSCORE: (k, a, b) => { const gone = within(k, a, b); for (const m of gone) live(k).v.delete(m); return gone.length; },
   };
   return async (commands) => commands.map(([c, ...a]) => ops[c](...a));
 }

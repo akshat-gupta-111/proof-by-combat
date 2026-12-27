@@ -1,3 +1,4 @@
+import { setStats, statsLocked, statsOn } from '../meta/stats';
 import './ui.css';
 import { answerTo, BEATS, ROSTER, type FighterId, type Law, type LawKey, type Side } from '../sim/types';
 import type { Fight } from '../sim/fight';
@@ -181,7 +182,9 @@ export class UI {
     const t = touch.matches;
     this.sheet('How to play', `<h2>How to play</h2><div class="how"><p>Every law belongs to one of three families, and each family beats one other. When your rival announces a law, answer with the one that beats it before it lands. A correct answer costs nothing and hits harder.</p>
       ${ORDER.map((l) => `<div class="beat">${glyph(l)} ${LAW_LABEL[l]} beats ${glyph(BEATS[l])} ${LAW_LABEL[BEATS[l]]}<span>${WHY[l]}.</span></div>`).join('')}
-      <dl><dt>${t ? 'Arrows' : '<kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd>'}</dt><dd>Move and jump${t ? '' : ' (arrow keys work too)'}</dd><dt>${t ? 'Strike' : '<kbd>J</kbd>'}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : '<kbd>K</kbd>'}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : '<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : '<kbd>4</kbd> or <kbd>L</kbd>'}</dt><dd>Your ultimate, once the gold bar is full.</dd></dl></div>`, done);
+      <dl><dt>${t ? 'Arrows' : '<kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd>'}</dt><dd>Move and jump${t ? '' : ' (arrow keys work too)'}</dd><dt>${t ? 'Strike' : '<kbd>J</kbd>'}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : '<kbd>K</kbd>'}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : '<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : '<kbd>4</kbd> or <kbd>L</kbd>'}</dt><dd>Your ultimate, once the gold bar is full.</dd></dl>
+      <p class="stats">The game counts visits and matches under a random number, with your country, type of device and the site that sent you. Never your name or address. <button data-a="stats"></button></p></div>`, done);
+    const b = $<HTMLButtonElement>('[data-a=stats]', this.layer), say = () => { b.textContent = statsOn() ? 'Stop counting me' : statsLocked ? 'Off, as your browser asks' : 'Count me again'; b.disabled = statsLocked; }; say(); b.onclick = () => { setStats(!statsOn()); say(); };
   }
   pause(resume: () => void, quit: () => void, how: () => void, note = ''): void {
     const v = this.sheet('Paused', `<h2>Paused</h2>${note ? `<p class="sub">${note}</p>` : ''}<div class="acts"><button class="btn" data-a="r">Resume</button><button class="btn alt" data-a="h">How to play</button><button class="btn alt" data-a="q">Leave match</button></div>`);

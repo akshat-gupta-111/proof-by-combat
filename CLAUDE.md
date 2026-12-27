@@ -45,6 +45,8 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage) |
 | `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages), `meet.ts` (WebRTC connection for the website) |
 | `api/meet.mjs`, `server/meet.mjs` | The website's matching service: a Vercel function with a Redis store. Swaps one offer and one answer, never carries a fight |
+| `src/meta/stats.ts`, `server/stats.mjs`, `api/pulse.mjs` | Anonymous statistics: what the game sends, and how it is counted in Redis |
+| `admin.html`, `src/admin/`, `api/stats.mjs` | The owner's statistics page at `/admin` |
 | `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
 | `src/ui/` | `screens.ts`: title, modes, lobby, character select. `ui.ts`: HUD, menus and touch controls in plain DOM and CSS |
 | `src/audio/audio.ts` | Synthesised music and effects |
@@ -86,6 +88,14 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 ### Shader traps
 - Effect shaders use the `glsl()` helper in `vfx.ts`. It already declares uniforms `t` (time) and `k` (strength) and varyings `u` (uv), `n` (normal) and `v` (view), plus the noise function `ns(vec2)`. **Do not name your own uniform any of these**, or the shader will not compile.
 - `mat` numbers in `kit.ts` and the baker must match `MAT` in `textures.ts`.
+
+### Statistics and /admin
+- `/admin` needs the `ADMIN_KEY` environment variable in Vercel (16 characters or more). Without it the page stays shut; the game still works. Changing it needs a new deploy.
+- **Never slow the game down for a number.** `stats.ts` starts after the menu is up, keeps matches in memory and sends them later, and fails silently. Do not send anything per frame or per hit.
+- **Keep it anonymous.** No names, addresses or typed text. If you record something new, say so in the line at the bottom of How to play.
+- `pulse()` accepts only known values, because anyone can call it. Extend its lists, never store raw input.
+- The database's free plan allows 500,000 commands a month and also introduces two-player matches. `ALLOWANCE` caps statistics per day so that matching keeps working.
+- To try it locally: `ADMIN_KEY=<16+ characters> npm run dev`, play at `/?web`, then open `/admin`. Numbers live in memory until the server stops. Previews on Vercel count separately from the live site.
 
 ## How to add things
 

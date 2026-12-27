@@ -10,6 +10,7 @@ import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, 
 import { touch, UI, type MenuHooks, type PadKey } from './ui/ui';
 import { BIG } from './render/director';
 import { Versus, type Start } from './net/versus';
+import { matchEnded, matchStarted, startStats } from './meta/stats';
 import * as screens from './ui/screens';
 
 const KEYS: Record<string, PadKey> = {
@@ -73,7 +74,7 @@ export class Game {
     // challenge and invitation links go straight to what they promise
     const q = new URLSearchParams(location.search), join = q.get('join');
     if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
-    requestAnimationFrame((t) => { this.last = t; this.loop(t); });
+    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save);
   }
 
   /* ------------------------------------------------------------ input */
@@ -159,6 +160,7 @@ export class Game {
     } catch { this.busy = false; this.ui.close(); this.menu(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); return; }
     this.busy = false; this.last2 = key; this.duel = duel; this.daily = daily;
     if (this.trial) { s.trial = today(); store(s); }
+    matchStarted(daily ? 'daily' : duel ? 'duel' : this.trial ? 'trial' : 'solo', me, foe);
     const lvl = duel ? duelLevel(s, foe) : botLevel(s), mods = daily ? experimentFor().mods : NO_MODS;
     this.fight = new Fight(me, foe, mods); this.bot = new Bot(1, lvl, s.habits);
     this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(foe, this.sky[this.matchNo++ % this.sky.length]); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden);
@@ -205,14 +207,14 @@ export class Game {
     try { await this.stage.fetch(s.a, s.b); await new Promise((r) => setTimeout(r, 380)); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
     if (!live()) return; this.stage.setVenue(home, sky); this.stage.warmUp(s.a, s.b); card.ready(); await card.go;
     if (!live()) return; await v.whenLoaded(); if (!live()) return;
-    this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b);
+    this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b); matchStarted('two', s.a, s.b, v.side === 0);
     this.mode = 'fight'; this.back = null; this.stage.menu = false; this.stage.setGravity(1); this.stage.attach(this.fight, false);
     this.coachStep = -1; this.acc = 0; this.scale = 1; this.endT = 0; this.readSaid = true; this.edge = {}; this.held.clear(); this.snap();
     this.ui.close(); this.ui.begin(this.fight, this.you, true); this.ui.screen('fight'); this.audio.intensity(0.8);
     if (document.hidden) this.pause();
   }
   private finishTwo(v: Versus): void {
-    const w = this.fight.winner!, won = w === this.you; v.finish(w); this.audio.intensity(0.15); this.audio.play(won ? 'win' : 'lose');
+    const w = this.fight.winner!, won = w === this.you; v.finish(w); matchEnded(won); this.audio.intensity(0.15); this.audio.play(won ? 'win' : 'lose');
     screens.verdict(this.ui, v, { won, rounds: [this.fight.fighters[0].wins, this.fight.fighters[1].wins] }, { again: () => { this.audio.play('ui'); v.rematch(); }, select: () => v.backToSelect(), leave: () => this.leave() });
     v.catchUp();
   }
@@ -230,7 +232,7 @@ export class Game {
     const unlocked = this.duel && won ? foe.id : null; if (unlocked) { s.unlocked.push(unlocked); delete s.duels[unlocked]; } else if (this.duel) s.duels[foe.id] = (s.duels[foe.id] ?? 0) + 1;
     const gold = won && this.tally.counters >= 3 && !s.gold.includes(this.side); if (gold) s.gold.push(this.side);
     const question = this.ui.pickQuestion(Object.keys(this.landed) as LawKey[], s.asked + s.matches);
-    store(s); this.audio.intensity(0.15); this.audio.play(won ? 'win' : 'lose');
+    store(s); matchEnded(won); this.audio.intensity(0.15); this.audio.play(won ? 'win' : 'lose');
     const learned = (Object.keys(this.landed) as LawKey[]).map((key) => ({ key, from: this.lawsBefore[key] ?? 0, to: s.laws[key]! })).sort((a, b) => b.to - b.from - (a.to - a.from)).slice(0, 3);
     const tip = won ? (this.tally.counters ? `${this.tally.counters} counter-proof${this.tally.counters > 1 ? 's' : ''} landed.` : 'Try answering a law next time: it’s free.') : this.tally.counters || !this.hurt[this.worst()] ? '' : `Answer ${LAW_LABEL[this.worst()]} laws with ${LAW_LABEL[answerTo(this.worst())]}.`;
     // what happens on the big button: a duel that is waiting, a new rival after a win, or a rematch

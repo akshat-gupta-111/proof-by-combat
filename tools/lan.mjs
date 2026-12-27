@@ -9,6 +9,7 @@
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
 import { memory, respond } from '../server/meet.mjs';
+import { giveReport, takePulse } from '../server/stats.mjs';
 
 const PATH = '/lan', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX_ROOMS = 50;
 
@@ -64,17 +65,19 @@ export function relay(http, { reachable = false, heartbeat = 4000 } = {}) {
   return wss;
 }
 
-/** The website's matching service with an in-memory store, so it can be tried locally by adding ?web to the address. */
-const meeting = (store = memory()) => async (req, res, next) => {
-  if (req.url?.split('?')[0] !== '/api/meet' || req.method !== 'POST') return next();
+/** The website's services with an in-memory store, so they can be tried locally by adding ?web to the address. /admin opens with the ADMIN_KEY this server was started with. */
+const services = (store = memory()) => async (req, res, next) => {
+  const path = req.url?.split('?')[0]; if (path === '/admin') { req.url = '/admin.html'; return next(); }
+  if (!['/api/meet', '/api/pulse', '/api/stats'].includes(path) || req.method !== 'POST') return next();
   const chunks = []; for await (const c of req) chunks.push(c);
-  const out = await respond(new Request('http://local/', { method: 'POST', headers: { origin: req.headers.origin ?? '', host: req.headers.host ?? '' }, body: Buffer.concat(chunks) }), req.socket.remoteAddress, store);
+  const { origin = '', host = '', authorization = '', 'user-agent': agent = '' } = req.headers, ask = new Request('http://local/', { method: 'POST', headers: { origin, host, authorization, 'user-agent': agent }, body: Buffer.concat(chunks) });
+  const out = await (path === '/api/meet' ? respond(ask, req.socket.remoteAddress, store) : path === '/api/pulse' ? takePulse(ask, store) : giveReport(ask, store, process.env));
   res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(await out.text());
 };
 const LOCAL = [undefined, false, 'localhost', '127.0.0.1', '::1'];
 /** Vite plugin */
 export const lan = () => ({
   name: 'proof-by-combat-lan',
-  configureServer(s) { s.middlewares.use(meeting()); if (s.httpServer) relay(s.httpServer, { reachable: !LOCAL.includes(s.config.server.host) }); },
-  configurePreviewServer(s) { s.middlewares.use(meeting()); relay(s.httpServer, { reachable: !LOCAL.includes(s.config.preview.host) }); },
+  configureServer(s) { s.middlewares.use(services()); if (s.httpServer) relay(s.httpServer, { reachable: !LOCAL.includes(s.config.server.host) }); },
+  configurePreviewServer(s) { s.middlewares.use(services()); relay(s.httpServer, { reachable: !LOCAL.includes(s.config.preview.host) }); },
 });
