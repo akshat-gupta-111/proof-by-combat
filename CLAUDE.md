@@ -137,10 +137,10 @@ Add an entry to `EXPERIMENTS` in `save.ts`. The modifiers are gravity, energy, d
 
 ## Deploying
 
-The site is on Vercel's free plan, configured by `vercel.json`. Pushing to GitHub does not deploy; someone with access to the Vercel project runs:
+The site is on Vercel's free plan, configured by `vercel.json`, and connected to this GitHub repo.
 
-```bash
-npx vercel@latest deploy --prod
-```
+- **A push to `main` goes live** at https://qed.akshatcodes.me, usually within a couple of minutes. Run `npm test` first: Vercel only runs `npm run build`, so a failed build is not published but a failed test is not noticed.
+- **A push to any other branch** gets its own preview link instead. Use a branch for anything unfinished.
+- The hosted site has no relay, so two-player matches there show the "No game server here" screen.
 
-Use `@latest`: old CLI versions get a 403. Never commit `.env*` or `.vercel/`.
+Never commit `.env*` or `.vercel/`.

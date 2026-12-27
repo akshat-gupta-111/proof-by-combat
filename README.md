@@ -2,13 +2,12 @@
 
 A 3D browser fighter where the laws of physics are the attacks. Eight scientists, eight arenas, solo against the CPU or two players on the same network, no login.
 
-Live at https://qed.akshatcodes.me. Developers: read [CLAUDE.md](CLAUDE.md) for the architecture and step-by-step guides.
+Live at https://qed.akshatcodes.me. Every push to `main` deploys there. Developers: read [CLAUDE.md](CLAUDE.md) for the architecture and step-by-step guides.
 
     npm run dev        # http://localhost:5199
     npm run lan        # two players: build, then serve to other computers on your network (port 5198)
     npm test           # combat rules, counters, bot balance
     npm run build      # typecheck + production bundle in dist/
-    npx vercel@latest deploy --prod   # live at qed.akshatcodes.me (CLI v46 is too old and gets a 403)
     npm run bake       # re-sculpt public/models/*.glb from tools/bake-models.mjs
 
 `/model.html` (dev server only) is a model turntable; add `?face` for close-ups.
