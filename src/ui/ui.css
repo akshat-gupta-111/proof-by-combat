@@ -153,7 +153,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .tag.me { background: var(--c); color: var(--ink); border-color: var(--ink); }
 .tag b { display: block; font: 400 clamp(19px, 2.3vw, 32px)/1.1 var(--shout); } .tag small { font-size: 16px; line-height: 1.25; font-weight: 600; display: block; margin-top: 3px; }
 .goldbtn { min-height: 34px; padding: 3px 12px; margin-top: 5px; background: var(--ink); color: var(--gold); font-weight: 700; font-size: 15px; }
-.roster, .lands { position: absolute; inset: 0; padding: 14px; display: grid; gap: 12px; justify-content: center; align-content: safe center; grid-auto-rows: max-content; overflow: hidden auto; }
+.roster, .lands { position: absolute; inset: 0; padding: 12px 14px 10px; display: grid; gap: 12px; justify-content: center; align-content: safe center; grid-auto-rows: max-content; overflow: hidden auto; }
 .tile { position: relative; aspect-ratio: 1 / 1.06; background: var(--c); border: 3px solid var(--ink); overflow: hidden; transition: transform .12s; transform: skewX(-5deg); }
 .tile i { position: absolute; inset: 0; background: center 20%/cover no-repeat; }
 .tile span { position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 2px 2px; background: var(--ink); font-weight: 700; font-size: clamp(13px, 1.4vw, 19px); white-space: nowrap; overflow: hidden; }
@@ -223,6 +223,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .codex .f { font: italic 600 21px/1.2 var(--math); } .codex .t { font-weight: 700; font-size: 14.5px; color: var(--muted); margin-top: 5px; } .codex .meter { height: 8px; border-width: 1.5px; margin-top: 4px; width: 110px; } .codex .meter i { background: var(--field); }
 .codex p { font-size: 16.5px; margin-top: 3px; } .codex p + p { color: var(--muted); } .codex .locked { opacity: .55; }
 .how { display: grid; gap: 10px; margin-top: 14px; font-size: 17px; } .how .beat { display: flex; align-items: center; gap: 9px; font-weight: 700; flex-wrap: wrap; } .how .beat span { font-weight: 500; }
+.how .stats { font-size: 15px; border-top: 3px solid var(--ink); padding-top: 12px; } .how .stats button { font-weight: 700; text-decoration: underline; min-height: 32px; }
 .how dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 16px; border-top: 3px solid var(--ink); padding-top: 14px; margin-top: 6px; } .how dd { margin: 0; }
 @media (max-width: 560px) { .sheet { padding: 16px 16px 18px; } .quiz .opts { grid-template-columns: 1fr; } .opt { min-height: 46px; } .codex article { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }

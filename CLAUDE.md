@@ -47,6 +47,8 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage), `places.ts` (names of the fight locations), `controls.ts` (actions and their keys) |
 | `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages), `meet.ts` (WebRTC connection for the website) |
 | `api/meet.mjs`, `server/meet.mjs` | The website's matching service: a Vercel function with a Redis store. Swaps one offer and one answer, never carries a fight |
+| `src/meta/stats.ts`, `server/stats.mjs`, `api/pulse.mjs` | Anonymous statistics: what the game sends, and how it is counted in Redis |
+| `admin.html`, `src/admin/`, `api/stats.mjs` | The owner's statistics page at `/admin` |
 | `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
 | `src/ui/` | `screens.ts`: title, modes, lobby, two-player character select, location select. `ui.ts`: HUD, solo character select, Controls sheet and touch controls in plain DOM and CSS. `grid.ts`: sizes the selection grids to fit any number of tiles |
 | `src/audio/audio.ts` | Synthesised music and effects |
@@ -94,6 +96,14 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 - Effect shaders use the `glsl()` helper in `vfx.ts`. It already declares uniforms `t` (time) and `k` (strength) and varyings `u` (uv), `n` (normal) and `v` (view), plus the noise function `ns(vec2)`. **Do not name your own uniform any of these**, or the shader will not compile.
 - `mat` numbers in `kit.ts` and the baker must match `MAT` in `textures.ts`.
 
+### Statistics and /admin
+- `/admin` needs the `ADMIN_KEY` environment variable in Vercel (16 characters or more). Without it the page stays shut; the game still works. Changing it needs a new deploy.
+- **Never slow the game down for a number.** `stats.ts` starts after the menu is up, keeps matches in memory and sends them later, and fails silently. Do not send anything per frame or per hit.
+- **Keep it anonymous.** No names, addresses or typed text. If you record something new, say so in the line at the bottom of How to play.
+- `pulse()` accepts only known values, because anyone can call it. Extend its lists, never store raw input.
+- The database's free plan allows 500,000 commands a month and also introduces two-player matches. `ALLOWANCE` caps statistics per day so that matching keeps working.
+- To try it locally: `ADMIN_KEY=<16+ characters> npm run dev`, play at `/?web`, then open `/admin`. Numbers live in memory until the server stops. Previews on Vercel count separately from the live site.
+
 ## How to add things
 
 TypeScript helps here: most tables are `Record<FighterId, …>`, so after adding an id, `npm run typecheck` lists many of the missing pieces. The items marked **(not type-checked)** fail silently.
@@ -108,7 +118,7 @@ N=40 SHARD=1 npx vitest run tests/balance --reporter=verbose
 It prints win rates and damage per law. Different `SHARD` values play different matches. If a fighter is weak only in the CPU's hands, check its preferred ranges in `BRAIN` first.
 
 ### Add a scientist
-1. **Id:** add it to `ROSTER` in `src/sim/types.ts`. The order is the menu and unlock order.
+1. **Id:** add it to `ROSTER` in `src/sim/types.ts` and to `FIGHTERS` in `server/stats.mjs`, or its matches are not counted. The order is the menu and unlock order.
 2. **Rules:** add `MOVES`, `SPEED` and `BRAIN` in `tuning.ts`. In `fight.ts`, add three cases to `release()` **(not type-checked)** and one to `releaseUlt()` **(not type-checked)**. New attack objects need a name in `ENTITY_KINDS` and a case in `stepEntities()` **(not type-checked)**.
 3. **Model:** write a sculptor in `tools/bake-models.mjs`, add it to `sculptors` and give its parts materials in `MATS`. Bake it and look at it in `/model.html?ids=<id>`. Reuse the shared helpers (`gown`, `jacket`, `trousers`, `shoes`, `beard`, `glasses`).
 4. **Portrait:** open `/model.html?portrait=<id>&ids=<id>`, click the save link, and put the file at `public/faces/<id>.webp` **(not type-checked)**.

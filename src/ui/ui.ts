@@ -1,3 +1,4 @@
+import { setStats, statsLocked, statsOn } from '../meta/stats';
 import './ui.css';
 import { answerTo, BEATS, ROSTER, type FighterId, type Law, type LawKey, type Side } from '../sim/types';
 import type { Fight } from '../sim/fight';
@@ -201,7 +202,9 @@ export class UI {
     const t = touch.matches, k = (...a: Action[]) => a.map((id) => `<kbd>${keyName(keys[id][0])}</kbd>`).join(' ');
     this.sheet('How to play', `<h2>How to play</h2><div class="how"><p>Every law belongs to one of three families, and each family beats one other. When your rival announces a law, answer with the one that beats it before it lands. A correct answer costs nothing and hits harder.</p>
       ${ORDER.map((l) => `<div class="beat">${glyph(l)} ${LAW_LABEL[l]} beats ${glyph(BEATS[l])} ${LAW_LABEL[BEATS[l]]}<span>${WHY[l]}.</span></div>`).join('')}
-      <dl><dt>${t ? 'Arrows' : k('left', 'right', 'jump')}</dt><dd>Move and jump${t ? '' : '. Every key can be changed under Controls.'}</dd><dt>${t ? 'Strike' : k('strike')}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : k('guard')}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : k('force', 'field', 'frame')}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : k('ult')}</dt><dd>Your ultimate, once the gold bar is full.</dd><dt>${t ? 'Pink button' : k('special')}</dt><dd>Your special move, once a match, at half health or less. If the dash connects, the invention itself takes over. Guard it, or jump over it.</dd></dl></div>`, done);
+      <dl><dt>${t ? 'Arrows' : k('left', 'right', 'jump')}</dt><dd>Move and jump${t ? '' : '. Every key can be changed under Controls.'}</dd><dt>${t ? 'Strike' : k('strike')}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : k('guard')}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : k('force', 'field', 'frame')}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : k('ult')}</dt><dd>Your ultimate, once the gold bar is full.</dd><dt>${t ? 'Pink button' : k('special')}</dt><dd>Your special move, once a match, at half health or less. If the dash connects, the invention itself takes over. Guard it, or jump over it.</dd></dl>
+      <p class="stats">The game counts visits and matches under a random number, with your country, type of device and the site that sent you. Never your name or address. <button data-a="stats"></button></p></div>`, done);
+    const b = $<HTMLButtonElement>('[data-a=stats]', this.layer), say = () => { b.textContent = statsOn() ? 'Stop counting me' : statsLocked ? 'Off, as your browser asks' : 'Count me again'; b.disabled = statsLocked; }; say(); b.onclick = () => { setStats(!statsOn()); say(); };
   }
   /** Change what every key does. `changed` runs after each change, so nothing needs saving. */
   controls(keys: Keys, changed: () => void, done: () => void): void {

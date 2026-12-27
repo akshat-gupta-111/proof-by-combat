@@ -38,5 +38,8 @@ Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `phy
 Twelve scientists (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), five attacks (`src/meta/laws.ts`), effects (`src/render/attacks.ts`) and a special move with its own cutscene (`src/render/cutscene.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
 Newton, Einstein, Aryabhata, Bhaskara, Sushruta and Patanjali are free; the others are won in duels that open by rank (`src/meta/save.ts`). `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
 
+## Statistics
+The game counts visits and matches anonymously; players can switch it off under How to play. The owner sees the numbers at `/admin`, which needs `ADMIN_KEY` set in the Vercel project. Details are in [CLAUDE.md](CLAUDE.md).
+
 ## License
 [MIT](LICENSE)
