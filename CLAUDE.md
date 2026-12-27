@@ -1,0 +1,136 @@
+# Proof by Combat: developer guide
+
+A 3D browser fighting game where the attacks are laws of physics. Eight scientists, eight arenas, player vs CPU, no login, no backend. Live at https://qed.akshatcodes.me.
+
+Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
+
+## Commands
+
+```bash
+npm install
+npm run dev        # http://localhost:5199
+npm run typecheck
+npm test           # combat rules and roster balance
+npm run build      # typecheck + production bundle in dist/
+npm run preview    # serve dist/ at http://localhost:5198
+npm run bake       # re-sculpt every model; for one: node tools/bake-models.mjs curie
+```
+
+Development shortcuts:
+- `/?as=curie&vs=tesla` picks your fighter and the rival. `vs` also works in production (it is the challenge link); `as` is dev only.
+- `window.game` and `window.stage` exist in dev. `stage.stats()` prints draw calls, triangles and the quality tier.
+- `/model.html?ids=curie,tesla` is a model turntable. Add `&face` for close-ups.
+- Clear `localStorage` to replay the first-time experience.
+
+## The game in one minute
+
+- Each scientist has three laws, one per family, plus an ultimate. **Frame beats Force, Force beats Field, Field beats Frame** (`BEATS` in `src/sim/types.ts`).
+- Answering a rival's announced law with the family that beats it is free, faster and stronger. The same family at the same moment starts a clash. A guard tapped at the last instant is a parry.
+- The arena is always the rival's home ground.
+- Newton and Einstein are free. The rest are won in duels that open as the player ranks up. Nothing is sold and nothing earned is taken away.
+
+## Architecture
+
+```
+input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> Stage, UI, Audio
+                                Bot.think() supplies the CPU's Input
+```
+
+| Path | Job |
+| --- | --- |
+| `src/sim/` | The fight itself. `types.ts` (ids, state, events), `tuning.ts` (all numbers), `fight.ts` (rules) |
+| `src/ai/bot.ts` | CPU player. Produces the same `Input` as a human |
+| `src/game.ts` | Input, menus, match flow, duels, slow motion, sounds, coaching |
+| `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage) |
+| `src/ui/` | HUD, menus and touch controls in plain DOM and CSS |
+| `src/audio/audio.ts` | Synthesised music and effects |
+| `src/render/stage.ts` | Owns the renderer. Loads fighters, turns events into effects |
+| `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the eight arenas, small geometry helpers |
+| `src/render/attacks.ts`, `vfx.ts` | A visual for each attack; particles, rings, formulas, sound words |
+| `src/render/poses.ts`, `fighterView.ts`, `ragdoll.ts` | Animation: key poses, blending, knockdowns |
+| `src/render/director.ts` | Camera, shake and cinematic shots |
+| `src/render/toon.ts`, `textures.ts`, `mirror.ts` | Cel shader and outlines, surface patterns, floor reflections |
+| `src/render/quality.ts` | Lowers resolution, then features, when frames run slow |
+| `src/render/physics.ts` | Crates, trunks and rubble. Visual only |
+| `tools/bake-models.mjs` | Sculpts, colours and rigs the models into `public/models/*.glb` |
+
+## Rules that keep it working
+
+1. **The sim is the only truth.** `src/sim` imports no DOM, three.js or audio. The renderer reads the fight and never writes to it. Anything that affects damage, position or timing belongs in `fight.ts`.
+2. **Keep the sim deterministic.** No `Math.random()`, `Date` or real frame time there. The bot takes its random source as an argument so tests can seed it.
+3. **Talk through events.** When something happens that others should show or play, push a `GameEvent`; `Stage.onEvent`, `Director.onEvent` and `Game.react` respond to it.
+4. **The bot never cheats.** Difficulty changes reaction time and decisions, never damage or health.
+5. **Later fighters are harder to play, not stronger.** All ultimates total `ULT_DMG`. Every scientist must win between 40% and 60% in the balance test; aim for 46 to 54%.
+6. **Text must match behaviour.** `inGame` in `laws.ts` describes what the code does. Change one, change both. Real-world facts need to be true; label legends as legends.
+7. **Colour is never the only signal.** Each law family also has its own shape.
+
+### Performance
+- Target 60 FPS on ordinary laptops and phones. Do not allocate per frame in hot paths or touch the DOM unless a visible value changed (see `UI.tick`).
+- CSS animations may use only `transform` and `opacity`.
+- Static arena geometry is merged into a few meshes. Add detail to the `S`, `C` or `E` arrays, not as separate meshes.
+- Anything first drawn mid-fight causes a stutter. `Stage.warmUp` draws all effects behind the versus card; list new effect kinds in `KINDS` so they are included.
+- Only the two fighters in a match are downloaded. The last three arenas stay in memory.
+
+### Shader traps
+- Effect shaders use the `glsl()` helper in `vfx.ts`. It already declares uniforms `t` (time) and `k` (strength) and varyings `u` (uv), `n` (normal) and `v` (view), plus the noise function `ns(vec2)`. **Do not name your own uniform any of these**, or the shader will not compile.
+- `mat` numbers in `kit.ts` and the baker must match `MAT` in `textures.ts`.
+
+## How to add things
+
+TypeScript helps here: most tables are `Record<FighterId, …>`, so after adding an id, `npm run typecheck` lists many of the missing pieces. The items marked **(not type-checked)** fail silently.
+
+### Tune a move
+Edit `src/sim/tuning.ts` (cost, windup, recovery, damage), or the law's case in `Fight.stepEntities` for reach and stun. Then measure with a large sample:
+
+```bash
+N=40 SHARD=1 npx vitest run tests/balance.test.ts --reporter=verbose
+```
+
+It prints win rates and damage per law. Different `SHARD` values play different matches. If a fighter is weak only in the CPU's hands, check its preferred ranges in `BRAIN` first.
+
+### Add a scientist
+1. **Id:** add it to `ROSTER` in `src/sim/types.ts`. The order is the menu and unlock order.
+2. **Rules:** add `MOVES`, `SPEED` and `BRAIN` in `tuning.ts`. In `fight.ts`, add three cases to `release()` **(not type-checked)** and one to `releaseUlt()` **(not type-checked)**. New attack objects need a name in `ENTITY_KINDS` and a case in `stepEntities()` **(not type-checked)**.
+3. **Model:** write a sculptor in `tools/bake-models.mjs`, add it to `sculptors` and give its parts materials in `MATS`. Bake it and look at it in `/model.html?ids=<id>`. Reuse the shared helpers (`gown`, `jacket`, `trousers`, `shoes`, `beard`, `glasses`).
+4. **Portrait:** open `/model.html?portrait=<id>&ids=<id>`, click the save link, and put the file at `public/faces/<id>.webp` **(not type-checked)**.
+5. **Animation:** in `poses.ts` add `IDLE`, `WIN`, and `<id>.force`, `.field`, `.frame`, `.ult` in `CAST` **(not type-checked)**. Each cast is a windup pose and a release pose.
+6. **Effects:** list the kinds in `KINDS` and draw each one in `buildAttack()` in `attacks.ts`. The `default` case draws Noether's ultimate, so a forgotten kind will look like that **(not type-checked)**. Add colours to `HUES` (`vfx.ts`) and `RIM` (`model.ts`). For an ultimate, add its kind to `BIG` and choose a camera shot under `ultfire` in `director.ts` **(not type-checked)**.
+7. **Arena:** see the next section.
+8. **Texts:** four entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
+9. **Unlocking:** set the rank in `GATE` in `save.ts`. Noether is the hidden final challenger and Galileo opens after the first win; both have special cases in `save.ts` and `ui.ts`.
+10. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the `.roster` grid there is laid out for 8 tiles. Add sounds to `VOICE` and `LANDS` in `game.ts`.
+11. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
+
+### Add or change an arena
+Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. The versus card's place name and year are in `PLACES` in `game.ts`.
+- `S`: static geometry. `C`: static geometry that casts shadows. `E`: self-lit geometry such as lamps and windows.
+- `floor` paints a repeating 1024 px tile. `far` is the back edge of the floor (negative z).
+- `sky: null` uses the skies the player has unlocked. A named sky fixes the mood.
+- `extras` holds moving or transparent objects, and `tick(clock, timeLeft)` animates them.
+- Fighters move along x between -7.4 and 7.4 at z = 0. Keep scenery behind about z = -4.5 and check it on a narrow phone screen.
+
+### Add a sound
+Add a name to the `play()` type and a case that uses `T` (tone) or `H` (noise) in `audio.ts`, then trigger it from `Game.react`.
+
+### Add saved data
+Add the field to `Save` and `fresh()` in `save.ts`, and **validate it in `loadSave()`**. Players already have saves, so missing or damaged fields must fall back to the default. Do not change the storage key.
+
+### Add a daily experiment
+Add an entry to `EXPERIMENTS` in `save.ts`. The modifiers are gravity, energy, damage and clocks.
+
+## Before you call it done
+
+1. `npm test` and `npm run build` pass.
+2. Play it in a browser: the new feature, a rematch, and a return to the menu, with no console errors.
+3. Check 1280×720, a phone in portrait (390×844) and a phone in landscape (844×390).
+4. For new effects or arenas, confirm it stays at 60 FPS in `npm run preview`, not only in dev.
+
+## Deploying
+
+The site is on Vercel's free plan, configured by `vercel.json`. Pushing to GitHub does not deploy; someone with access to the Vercel project runs:
+
+```bash
+npx vercel@latest deploy --prod
+```
+
+Use `@latest`: old CLI versions get a 403. Never commit `.env*` or `.vercel/`.

@@ -1,0 +1,106 @@
+/** The whole roster, in unlock order. */
+export const ROSTER = ['newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether'] as const;
+export type FighterId = (typeof ROSTER)[number];
+export type Law = 'force' | 'field' | 'frame';
+export type Side = 0 | 1;
+
+/** The whole counter system: each law answers exactly one other. */
+export const BEATS: Record<Law, Law> = { force: 'field', field: 'frame', frame: 'force' };
+export const answerTo = (l: Law): Law => (l === 'field' ? 'force' : l === 'frame' ? 'field' : 'frame');
+
+export interface Input {
+  /** -1 left, 0, 1 right */
+  move: number;
+  guard: boolean;
+  /** edge-triggered actions, consumed by the sim's input buffer */
+  jump?: boolean;
+  strike?: boolean;
+  law?: Law;
+  ult?: boolean;
+  mash?: boolean;
+}
+
+export type State =
+  | 'idle' | 'move' | 'air' | 'strike' | 'airstrike' | 'guard' | 'cast' | 'rush' | 'recover'
+  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'win' | 'dead';
+
+export type LawKey = `${FighterId}.${Law | 'ult'}` | 'third';
+
+export interface Fighter {
+  id: FighterId;
+  side: Side;
+  x: number; y: number; vx: number; vy: number;
+  face: 1 | -1;
+  hp: number; energy: number; ult: number;
+  state: State;
+  /** seconds in the current state, measured on the fighter's own (dilatable) clock */
+  t: number;
+  dur: number;
+  law: Law | null;
+  power: number;
+  countered: boolean;
+  combo: number; struck: boolean;
+  guardT: number;
+  dilate: number; invuln: number;
+  /** hits taken in the current string, drives damage scaling */
+  juggled: number;
+  castId: number;
+  wins: number;
+  walled: boolean;
+  startX: number;
+  /** seconds of lost balance left: moving while tipped topples you */
+  tip: number;
+  /** the floor carries the fighter at this speed for driftT seconds */
+  drift: number; driftT: number;
+  /** momentum soaked up while bracing, and damage taken lately (fades) */
+  stored: number; recent: number;
+  /** laws released this round */
+  used: Law[];
+}
+
+export const ENTITY_KINDS = [
+  'apple', 'inertia', 'photon', 'singularity', 'bubble', 'train', 'annihilate',
+  'pendulum', 'ball', 'deck', 'moons', 'ray', 'wave', 'shift', 'sea', 'lever', 'water', 'tip', 'mirrors',
+  'alpha', 'glow', 'decay', 'nobel', 'arc', 'rotor', 'resonance', 'coil', 'momentum', 'burst', 'rotate', 'symmetry',
+] as const;
+export type EntityKind = (typeof ENTITY_KINDS)[number];
+export interface Entity {
+  id: number; kind: EntityKind; owner: Side;
+  x: number; y: number; vx: number; vy: number;
+  t: number; life: number; power: number; law: Law | null;
+  spent: boolean; delay: number;
+  /** origin, size or amplitude, and how many times it has struck: meaning depends on the kind */
+  ox: number; amp: number; hits: number;
+}
+
+export type Phase = 'intro' | 'fight' | 'ko' | 'over';
+
+export type GameEvent =
+  | { type: 'round'; n: number }
+  | { type: 'fight' }
+  | { type: 'cast'; side: Side; law: Law; countering: boolean }
+  | { type: 'release'; side: Side; law: Law }
+  | { type: 'ultcast'; side: Side }
+  | { type: 'ultfire'; side: Side }
+  | { type: 'hit'; side: Side; by: Side; dmg: number; x: number; y: number; heavy: boolean; key: LawKey | 'strike'; dir: number; ko: boolean }
+  | { type: 'block'; side: Side; x: number; y: number; dmg: number }
+  | { type: 'parry'; side: Side; x: number; y: number }
+  | { type: 'counter'; side: Side; law: Law; beaten: Law }
+  | { type: 'clash'; law: Law | 'ult' }
+  | { type: 'clashEnd'; winner: Side | -1 }
+  | { type: 'whoosh'; side: Side }
+  | { type: 'jump'; side: Side }
+  | { type: 'land'; side: Side; v: number }
+  | { type: 'freeze'; side: Side; moving: boolean }
+  | { type: 'wall'; side: Side; x: number }
+  | { type: 'impact'; kind: EntityKind; x: number; owner: Side }
+  | { type: 'pulse'; side: Side; n: number; ok: boolean }
+  | { type: 'topple'; side: Side }
+  | { type: 'swap'; side: Side; from: number; to: number }
+  | { type: 'absorb'; side: Side; x: number; y: number }
+  | { type: 'nope'; side: Side; why: 'energy' | 'ult' }
+  | { type: 'ko'; loser: Side; time: boolean; perfect: boolean }
+  | { type: 'over'; winner: Side };
+
+export interface Mods { gravity: number; energy: number; damage: number; clocks: number }
+export const NO_MODS: Mods = { gravity: 1, energy: 1, damage: 1, clocks: 1 };

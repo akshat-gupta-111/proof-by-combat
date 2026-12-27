@@ -1,0 +1,276 @@
+import { Bot } from './ai/bot';
+import { Audio } from './audio/audio';
+import { LAW_COLOR, LAW_LABEL, LAWS } from './meta/laws';
+import { NAME } from './meta/roster';
+import { botLevel, dailyRival, duelLevel, duelReady, experimentFor, loadSave, nextUp, owned, owns, rankOf, settle, skiesFor, store, today, trialFor, type Save } from './meta/save';
+import type { Stage } from './render/stage';
+import { Fight } from './sim/fight';
+import { DT } from './sim/tuning';
+import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, type Law, type LawKey } from './sim/types';
+import { touch, UI, type MenuHooks, type PadKey } from './ui/ui';
+import { BIG } from './render/director';
+
+const KEYS: Record<string, PadKey> = {
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyJ: 'strike', KeyX: 'strike',
+  KeyK: 'guard', KeyS: 'guard', ArrowDown: 'guard', Digit1: 'force', KeyU: 'force', Digit2: 'field', KeyI: 'field', Digit3: 'frame', KeyO: 'frame', Digit4: 'ult', KeyL: 'ult',
+};
+type Sound = Parameters<Audio['play']>[0];
+/** what each scientist's laws sound like when they leave the hand */
+const VOICE: Partial<Record<LawKey, Sound>> = {
+  'einstein.force': 'photon', 'raman.force': 'photon', 'raman.frame': 'chime', 'raman.ult': 'splash', 'archimedes.ult': 'chime', 'curie.force': 'geiger', 'curie.field': 'geiger', 'curie.frame': 'geiger', 'curie.ult': 'chime',
+  'tesla.force': 'zap', 'tesla.field': 'zap', 'tesla.ult': 'zap', 'noether.force': 'chime', 'noether.frame': 'chime', 'noether.ult': 'chime', 'galileo.force': 'whoosh', 'archimedes.force': 'whoosh', 'newton.force': 'whoosh', 'newton.ult': 'train',
+};
+const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', ball: 'clang', lever: 'clang', nobel: 'clang', rotor: 'zap', coil: 'zap', glow: 'geiger', wave: 'chime' };
+
+/** place and year on the versus card, known before the arena itself is built */
+const PLACES: Record<FighterId, [string, string]> = {
+  newton: ['The Orchard, Woolsthorpe', '1666'], einstein: ['Relativity Terminus, Bern', '1905'], galileo: ['Field of Miracles, Pisa', '1589'], raman: ['SS Narkunda, Mediterranean Sea', '1921'],
+  archimedes: ['Harbour of Syracuse', '213 BC'], curie: ['The Shed, Paris', '1898'], tesla: ['The Lightning House, Colorado Springs', '1899'], noether: ['Hall of Symmetry, Göttingen', '1918'],
+};
+
+export class Game {
+  readonly save = loadSave();
+  readonly audio = new Audio(this.save.sound);
+  readonly ui: UI;
+  fight = new Fight('newton', 'einstein');
+  private bot = new Bot(1, 0, this.save.habits);
+  private mode: 'menu' | 'fight' = 'menu';
+  private paused = false; private acc = 0; private last = 0; private scale = 1; private slowT = 0; private slowK = 1;
+  private held = new Set<PadKey>(); private edge: Partial<Input> = {};
+  private prev: [number, number, number, number] = [0, 0, 0, 0];
+  private tally = { counters: 0, parries: 0, perfect: false }; private landed: Partial<Record<LawKey, number>> = {}; private lawsBefore = { ...this.save.laws };
+  private side: FighterId; private rival: FighterId = 'einstein'; private duel = false; private trial = false; private guest = false; private want = 0; private last2 = '';
+  private daily = false; private focus = false; private coachStep = -1; private strikes = 0; private coachHold = 0; private endT = 0; private readSaid = false; private matchNo = 0;
+
+  constructor(private stage: Stage) {
+    this.side = this.save.side;
+    // a challenge link picks the rival, even one this player has not met yet
+    const q = new URLSearchParams(location.search), vs = q.get('vs') as FighterId | null, as = q.get('as') as FighterId | null;
+    if (import.meta.env.DEV && as && ROSTER.includes(as)) this.side = as;
+    if (vs && ROSTER.includes(vs)) { this.rival = vs; this.guest = true; } else this.rival = this.nextRival();
+    stage.onSmash = () => this.audio.play('smash');
+    this.ui = new UI((k, d) => this.press(k, d), () => this.pause());
+    addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.mode === 'fight') { this.paused ? this.resume() : this.pause(); return; }
+      const k = KEYS[e.code];
+      if (!k || e.metaKey || e.ctrlKey || e.altKey || this.mode !== 'fight' || this.paused || this.ui.open) return;
+      e.preventDefault(); if (!e.repeat) this.press(k, true);
+    });
+    addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) this.press(k, false); });
+    addEventListener('blur', () => this.held.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); this.audio.suspend(true); } else this.audio.suspend(false); });
+    addEventListener('pointerdown', () => this.audio.unlock(), { capture: true }); addEventListener('keydown', () => this.audio.unlock(), { capture: true });
+  }
+
+  start(): void { this.menu(); requestAnimationFrame((t) => { this.last = t; this.loop(t); }); }
+
+  /* ------------------------------------------------------------ input */
+  private press(k: PadKey, down: boolean): void {
+    if (!down) { this.held.delete(k); return; }
+    this.held.add(k);
+    if (k === 'jump') this.edge.jump = true; else if (k === 'strike') this.edge.strike = true; else if (k === 'ult') this.edge.ult = true;
+    else if (k === 'force' || k === 'field' || k === 'frame') this.edge.law = k;
+    if (this.fight.clash) this.edge.mash = true;
+  }
+  private input(): Input { const e = this.edge; this.edge = {}; return { move: (this.held.has('right') ? 1 : 0) - (this.held.has('left') ? 1 : 0), guard: this.held.has('guard'), ...e }; }
+
+  /* ------------------------------------------------------------ flow */
+  /** a duel if one is waiting, otherwise the next scientist you have met */
+  private nextRival(): FighterId {
+    const s = this.save, up = nextUp(s); if (up?.ready && up.id !== this.side) return up.id;
+    const pool = owned(s).filter((id) => id !== this.side); return pool[s.matches % pool.length];
+  }
+  private get sky() { return skiesFor(rankOf(this.save.rating)); }
+  private get golden(): boolean { return !this.save.plain && this.save.gold.includes(this.side); }
+
+  /** put the two scientists and the rival's home ground on the menu stage */
+  private async show(): Promise<void> {
+    const n = ++this.want, { side, rival } = this;
+    try { await this.stage.fetch(side, rival); } catch (e) { if (this.fight.fighters[0].id === side && this.shown) this.ui.toast('That scientist didn’t load. Check your connection.'); else throw e; return; }
+    if (n !== this.want || this.mode !== 'menu') return;
+    this.fight = new Fight(side, rival); this.fight.drain(); this.stage.setVenue(rival, this.sky.at(-1)!); this.stage.attach(this.fight, this.golden); this.snap(); this.shown = true;
+    this.ui.refresh(this.save, this.hooks);
+  }
+  private shown = false;
+  /** first screen, drawn behind the loading bar */
+  load(): Promise<void> { return this.show(); }
+  private change(): void { this.audio.play('ui'); this.ui.refresh(this.save, this.hooks); void this.show(); }
+
+  private hooks: MenuHooks = {
+    state: () => ({ side: this.side, rival: this.rival, duel: !this.trial && duelReady(this.save, this.rival), trial: this.trial, place: this.stage.place.name }),
+    pick: (id) => {
+      this.trial = !owns(this.save, id); this.side = id; if (!this.trial) { this.save.side = id; store(this.save); }
+      if (this.rival === id) this.rival = this.nextRival(); this.change();
+    },
+    rival: (id) => {
+      const pool = ROSTER.filter((q) => q !== this.side && (owns(this.save, q) || duelReady(this.save, q)));
+      this.guest = false; this.rival = id ?? pool[(pool.indexOf(this.rival) + 1) % pool.length]; this.change();
+    },
+    gold: () => { this.save.plain = !this.save.plain; store(this.save); this.change(); },
+    fight: (d) => void this.begin(d), codex: () => { this.audio.play('ui'); this.ui.codex(this.save, () => {}); }, how: () => { this.audio.play('ui'); this.ui.how(() => {}); },
+    sound: () => { this.save.sound = !this.save.sound; this.audio.toggle(this.save.sound); store(this.save); },
+  };
+
+  menu(): void {
+    this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0;
+    if (!owns(this.save, this.side) && !(import.meta.env.DEV && location.search.includes('as='))) this.side = this.save.side; this.trial = false;
+    if (!this.guest) this.rival = this.nextRival();
+    this.ui.screen('menu'); this.ui.menu(this.save, this.hooks);
+    const [a, b] = this.fight.fighters; if (a.id !== this.side || b.id !== this.rival || this.shownFight !== this.fight) void this.show().then(() => (this.shownFight = this.fight));
+  }
+  private shownFight: Fight | null = null; private busy = false;
+
+  async begin(daily: boolean): Promise<void> {
+    if (this.busy) return; this.busy = true;
+    const s = this.save, me = this.side, foe = daily ? dailyRival(me) : this.rival, duel = !daily && !this.trial && duelReady(s, foe), key = `${me}/${foe}`;
+    this.audio.play('ui'); this.want++;
+    try {
+      // straight back in for a rematch; otherwise the versus card covers the loading
+      if (duel || key !== this.last2 || !this.stage.ready(me, foe)) {
+        const place = PLACES[foe], card = this.ui.versus(me, foe, { duel, trial: this.trial, place: place[0], year: place[1], tries: s.duels[foe] ?? 0 });
+        await this.stage.fetch(me, foe); await new Promise((r) => setTimeout(r, 380)); // let the card finish sliding in
+        this.stage.setVenue(foe, this.sky[this.matchNo % this.sky.length]); this.stage.warmUp(me, foe); card.ready(); await card.go;
+      }
+    } catch { this.busy = false; this.ui.close(); this.menu(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); return; }
+    this.busy = false; this.last2 = key; this.duel = duel; this.daily = daily;
+    if (this.trial) { s.trial = today(); store(s); }
+    const lvl = duel ? duelLevel(s, foe) : botLevel(s), mods = daily ? experimentFor().mods : NO_MODS;
+    this.fight = new Fight(me, foe, mods); this.bot = new Bot(1, lvl, s.habits);
+    this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(foe, this.sky[this.matchNo++ % this.sky.length]); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden);
+    this.tally = { counters: 0, parries: 0, perfect: false }; this.landed = {}; this.hurt = { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
+    this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
+    this.ui.close(); this.ui.begin(this.fight); this.ui.screen('fight'); this.audio.intensity(0.8);
+    if (document.hidden) this.pause();
+  }
+  pause(): void {
+    if (this.mode !== 'fight' || this.paused || this.fight.phase === 'over') return;
+    this.paused = true; this.held.clear(); this.edge = {}; this.audio.intensity(0.1);
+    const show = () => this.ui.pause(() => this.resume(), () => this.menu(), () => this.ui.how(show)); show();
+  }
+  private resume(): void { this.paused = false; this.ui.close(); this.audio.intensity(0.8); this.acc = 0; }
+
+  private finish(): void {
+    const s = this.save, won = this.fight.winner === 0, foe = this.fight.fighters[1], wasDaily = this.daily && s.daily !== today();
+    for (const [k, n] of Object.entries(this.landed) as [LawKey, number][]) s.laws[k] = (s.laws[k] ?? 0) + n;
+    const readyBefore = ROSTER.filter((id) => duelReady(s, id)), r = settle(s, { won, ...this.tally, daily: wasDaily && won }); if (this.daily && won) s.daily = today(); s.coached = true;
+    const unlocked = this.duel && won ? foe.id : null; if (unlocked) { s.unlocked.push(unlocked); delete s.duels[unlocked]; } else if (this.duel) s.duels[foe.id] = (s.duels[foe.id] ?? 0) + 1;
+    const gold = won && this.tally.counters >= 3 && !s.gold.includes(this.side); if (gold) s.gold.push(this.side);
+    const question = this.ui.pickQuestion(Object.keys(this.landed) as LawKey[], s.asked + s.matches);
+    store(s); this.audio.intensity(0.15); this.audio.play(won ? 'win' : 'lose');
+    const learned = (Object.keys(this.landed) as LawKey[]).map((key) => ({ key, from: this.lawsBefore[key] ?? 0, to: s.laws[key]! })).sort((a, b) => b.to - b.from - (a.to - a.from)).slice(0, 3);
+    const tip = won ? (this.tally.counters ? `${this.tally.counters} counter-proof${this.tally.counters > 1 ? 's' : ''} landed.` : 'Try answering a law next time: it’s free.') : this.tally.counters || !this.hurt[this.worst()] ? '' : `Answer ${LAW_LABEL[this.worst()]} laws with ${LAW_LABEL[answerTo(this.worst())]}.`;
+    // what happens on the big button: a duel that is waiting, a new rival after a win, or a rematch
+    const wasGuest = this.guest, wasTrial = this.trial, rematch = !won && !(this.trial && trialFor(s) === null && !owns(s, this.side)); this.guest = false; this.trial = false;
+    const { next, primary, go } = this.plan(s, { won, rematch, unlocked, foe: foe.id, wasGuest, wasTrial, readyBefore });
+    this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary }, {
+      again: go, menu: () => { this.audio.play('ui'); this.menu(); },
+      answer: (ok) => { s.asked++; if (ok) { s.right++; s.rating += 10; } store(s); this.audio.play(ok ? 'right' : 'wrong'); return s.rating; },
+      share: (b) => void this.share(b, won, foe.id),
+    });
+  }
+  private plan(s: Save, o: { won: boolean; rematch: boolean; unlocked: FighterId | null; foe: FighterId; wasGuest: boolean; wasTrial: boolean; readyBefore: FighterId[] }): { next: string; primary: string; go: () => void } {
+    const up = nextUp(s), who = (id: FighterId) => (id === 'noether' && !duelReady(s, id) ? 'the last challenger' : NAME[id]), home = () => { if (!owns(s, this.side)) this.side = s.side; };
+    if (o.unlocked) { const id = o.unlocked; return { next: up && !up.ready ? `Next: ${who(up.id)}, about ${up.wins} win${up.wins > 1 ? 's' : ''} away.` : up ? `${NAME[up.id]} wants a word too.` : 'That is the whole roster. Q.E.D.', primary: `Play as ${NAME[id]}`, go: () => { this.side = s.side = id; store(s); this.rival = this.nextRival(); void this.begin(false); } }; }
+    const fresh = up?.ready && !o.readyBefore.includes(up.id) ? up.id : null;
+    const lost = this.duel && !o.won ? `${NAME[o.foe]} will be a little easier next time.` : '';
+    const next = fresh ? `${NAME[fresh]} has heard about you and wants a duel.` : lost || (o.wasTrial && !owns(s, this.side) ? `Win ${NAME[this.side]} over in a duel to keep playing as them.` : up && !up.ready ? `About ${up.wins} win${up.wins > 1 ? 's' : ''} to ${who(up.id)}.` : '');
+    if (o.rematch && !fresh) return { next, primary: 'Rematch', go: () => { this.trial = false; if (o.wasTrial) home(); this.guest = o.wasGuest; this.rival = o.foe === this.side ? this.nextRival() : o.foe; void this.begin(this.daily); } };
+    return { next, primary: up?.ready ? `Duel ${NAME[up.id]}` : 'Next match', go: () => { home(); this.rival = this.nextRival(); void this.begin(false); } };
+  }
+  private hurt: Record<Law, number> = { force: 0, field: 0, frame: 0 };
+  private worst(): Law { return (['force', 'field', 'frame'] as const).reduce((a, b) => (this.hurt[b] > this.hurt[a] ? b : a)); }
+  private async share(b: HTMLElement, won: boolean, foe: FighterId): Promise<void> {
+    const s = this.save, url = `${location.origin}/?vs=${foe}`, text = won ? `I just out-argued ${NAME[foe]} as ${NAME[this.side]} in Proof by Combat${s.streak > 1 ? `, ${s.streak} in a row` : ''}. Your turn.` : `${NAME[foe]} refuted me in Proof by Combat. Think you know your physics?`;
+    try { if (navigator.share && touch.matches) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); b.textContent = 'Copied'; } } catch (e) { if ((e as Error).name !== 'AbortError') b.textContent = 'Couldn’t copy'; }
+  }
+
+  /* ------------------------------------------------------------ loop */
+  private snap(): void { const [a, b] = this.fight.fighters; this.prev = [a.x, a.y, b.x, b.y]; }
+  private slow(k: number, t: number): void { this.slowK = k; this.slowT = t; }
+
+  private loop = (t: number): void => {
+    requestAnimationFrame(this.loop);
+    const ms = Math.max(0, t - this.last); this.last = t;
+    const real = Math.min(ms / 1000, 0.05);
+    if (this.paused) { this.stage.render(this.fight, this.prev, 1, 0, ms); return; }
+    this.slowT -= real;
+    const want = this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
+    const dt = real * this.scale; this.acc += dt;
+    let n = 0;
+    while (this.acc >= DT && n++ < 5) { this.acc -= DT; this.snap(); this.advance(); }
+    if (n >= 5) this.acc = 0;
+    if (this.mode === 'fight') {
+      this.ui.tick(this.fight); this.guide(real);
+      if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
+    }
+    this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
+    this.ui.letterbox(this.mode === 'fight' && this.fight.phase !== 'over' && this.stage.director.letterbox);
+  };
+
+  private advance(): void {
+    const f = this.fight;
+    if (this.mode === 'menu') { for (const p of f.fighters) p.t += DT; return; }
+    f.step(this.input(), this.bot.think(f));
+    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); }
+  }
+
+  /** Teaching slow-motion and answer hints fade out as the player ranks up. */
+  private get hints(): boolean { return rankOf(this.save.rating) < 2; }
+
+  private react(e: GameEvent): void {
+    const f = this.fight, A = this.audio, ui = this.ui, h = this.save.habits;
+    switch (e.type) {
+      case 'round': this.snap(); this.focus = false; ui.threat(null); ui.clash(false); ui.announce(f.fighters.every((p) => p.wins === 1) ? 'Final proof' : `Round ${e.n}`, e.n === 1 && this.daily ? experimentFor().name : '', 1500); A.play('round'); break;
+      case 'fight': ui.announce('Prove it!', '', 800); A.play('counter');
+        if (this.bot.expected() && !this.readSaid) { this.readSaid = true; ui.caption(`${NAME[f.fighters[1].id]} has read your work`, `Expecting ${LAW_LABEL[this.bot.expected()!]}`, LAW_COLOR[this.bot.expected()!], 1); } break;
+      case 'cast': {
+        const p = f.fighters[e.side], L = LAWS[`${p.id}.${e.law}`]; A.play(e.law);
+        if (!e.countering) ui.caption(L.shout, L.move, LAW_COLOR[e.law], e.side);
+        if (e.side === 0) h[e.law]++;
+        else if (!e.countering) { ui.threat({ side: 1, law: e.law, hint: this.hints }); this.focus = this.hints && !this.stage.reduced; }
+        break;
+      }
+      case 'release': if (e.side === 1) this.focus = false; { const v = VOICE[`${f.fighters[e.side].id}.${e.law}`]; if (v) A.play(v); } break;
+      case 'ultcast': { const L = LAWS[`${f.fighters[e.side].id}.ult`]; ui.caption(L.shout, L.move, LAW_COLOR.ult, e.side); if (!this.stage.reduced) ui.cutin(f.fighters[e.side].id, e.side); A.play('ult'); break; }
+      case 'ultfire': A.play(VOICE[`${f.fighters[e.side].id}.ult`] ?? 'field'); break;
+      case 'counter': ui.caption('Counter-proof!', LAWS[`${f.fighters[e.side].id}.${e.law}`].move, LAW_COLOR[e.law], e.side); A.play('counter'); this.slow(0.24, 0.68); this.focus = false; ui.threat(null);
+        if (e.side === 0) { this.tally.counters++; const k: LawKey = `${f.fighters[0].id}.${e.law}`; this.landed[k] = (this.landed[k] ?? 0) + 1; if (this.coachStep >= 0) { this.coachStep = 9; this.coachHold = 3; } } break;
+      case 'hit': A.play(e.key.endsWith('.ult') ? 'boom' : e.heavy ? 'heavy' : 'hit');
+        if (e.side === 1 && e.key !== 'strike') this.landed[e.key] = (this.landed[e.key] ?? 0) + 1;
+        if (e.side === 1 && e.key === 'strike') this.strikes++;
+        if (e.side === 0) { const l = e.key.split('.')[1] as Law; if (l in this.hurt) this.hurt[l] += e.dmg; navigator.vibrate?.(e.heavy ? 40 : 12); }
+        if (e.key.endsWith('.ult') && !e.ko) this.slow(0.3, 0.75); else if (e.heavy && !e.ko) this.slow(0.4, 0.16); break;
+      case 'block': A.play('block'); break;
+      case 'parry': A.play('parry'); ui.caption('Third law!', 'Action and reaction', LAW_COLOR.ult, e.side); this.slow(0.35, 0.3); if (e.side === 0) this.tally.parries++; break;
+      case 'freeze': A.play('freeze'); break;
+      case 'wall': A.play('heavy'); break;
+      case 'impact': if (BIG.has(e.kind)) A.play('boom'); A.play(LANDS[e.kind] ?? 'heavy'); break;
+      case 'pulse': A.play(e.ok ? 'zap' : 'nope'); if (e.side === 0 && !e.ok) ui.caption('Off the beat', 'Tap strike as the ring closes', LAW_COLOR.frame, 0); break;
+      case 'topple': A.play('heavy'); if (e.side === 0 && this.hints) ui.caption('Off balance', 'Stand still to recover', LAW_COLOR.frame, 0); break;
+      case 'swap': A.play('whoosh'); break;
+      case 'absorb': A.play('chime'); break;
+      case 'whoosh': A.play('whoosh'); break;
+      case 'jump': A.play('jump'); if (e.side === 0) h.jump++; break;
+      case 'nope': if (e.side === 0) A.play('nope'); break;
+      case 'clash': this.focus = false; ui.threat(null); ui.clash(true); A.play('clash'); break;
+      case 'clashEnd': ui.clash(false); A.play('boom'); break;
+      case 'ko': this.focus = false; ui.threat(null); ui.clash(false); this.slow(0.2, 1.25); A.play('ko'); if (e.loser === 1 && e.perfect) this.tally.perfect = true;
+        ui.announce(e.time ? 'Time' : 'Q.E.D.', e.perfect ? 'Flawless proof' : e.time ? `${NAME[f.other(f.fighters[e.loser]).id]} had more health` : `${NAME[f.other(f.fighters[e.loser]).id]} takes the round`, 2100); break;
+      default: break;
+    }
+    if (f.threat(f.fighters[1]) === null) { this.focus = false; ui.threat(null); }
+  }
+
+  /** First-match coaching: one instruction at a time, cleared by doing it. */
+  private guide(real: number): void {
+    const s = this.coachStep, f = this.fight, ui = this.ui; if (s < 0) return;
+    if (f.phase !== 'fight' || f.clash) { ui.coach(null); return; }
+    const t = touch.matches, [me, op] = f.fighters, k = (a: string, b: string) => (t ? `<b>${b}</b>` : `<kbd>${a}</kbd>`), th = f.threat(op);
+    if (s === 9) { this.coachHold -= real; ui.coach('Counter-proof! The right answer is free, faster and hits harder.'); if (this.coachHold <= 0) { this.coachStep = -1; ui.coach(null); } return; }
+    if (th && op.state === 'cast') { const a = answerTo(th), n = { force: '1', field: '2', frame: '3' }[a]; ui.coach(`${NAME[op.id]} is using ${LAW_LABEL[th]}. Answer with <span class="g ${a}"></span> ${k(n, LAW_LABEL[a])}`); return; }
+    if (s === 0) { ui.coach(`Close the distance with ${t ? '<b>the arrows</b>' : '<kbd>A</kbd> <kbd>D</kbd>'}`); if (Math.abs(me.x - op.x) < 1.9) this.coachStep = 1; }
+    else if (s === 1) { ui.coach(`Strike with ${k('J', 'Strike')}, three times for a combo`); if (this.strikes >= 3) this.coachStep = 2; }
+    else if (s === 2) { ui.coach(`Now attack with a law: ${k('1', LAWS[`${me.id}.force`].short)} is ${LAWS[`${me.id}.force`].move.toLowerCase()}`); if (Object.keys(this.landed).length || me.state === 'cast') this.coachStep = 3; }
+    else ui.coach(null);
+  }
+}

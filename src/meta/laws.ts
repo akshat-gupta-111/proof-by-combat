@@ -1,0 +1,267 @@
+import type { Law, LawKey } from '../sim/types';
+
+export interface LawInfo {
+  key: LawKey; law: Law | null; shout: string; move: string; formula: string; name: string; year: string;
+  short: string; plain: string; inGame: string; real: string;
+}
+export const LAW_COLOR: Record<Law | 'ult', string> = { force: '#ff5a36', field: '#a66bff', frame: '#16cdb8', ult: '#ffc531' };
+export const LAW_LABEL: Record<Law, string> = { force: 'Force', field: 'Field', frame: 'Frame' };
+/** why each answer works, phrased as physics */
+export const WHY: Record<Law, string> = {
+  frame: 'Change the frame and the force misses its moment',
+  force: 'Enough thrust escapes any field',
+  field: 'Gravity bends space and time itself',
+};
+
+export const LAWS: Record<LawKey, LawInfo> = {
+  'newton.force': {
+    key: 'newton.force', law: 'force', shout: 'Second law!', move: 'Infinite acceleration', formula: 'F = ma', name: 'Newton’s second law', year: '1687', short: 'F = ma',
+    plain: 'Push harder and an object speeds up faster. Give it more mass and it speeds up less.',
+    inGame: 'Newton accelerates the whole way across. The longer the run-up, the harder he hits.',
+    real: 'A car seat pins you back only while the car is speeding up. At a steady 100 km/h you feel nothing.',
+  },
+  'newton.field': {
+    key: 'newton.field', law: 'field', shout: 'Universal gravitation!', move: 'Apple meteor', formula: 'F = G m₁m₂ / r²', name: 'Law of universal gravitation', year: '1687', short: 'Gravity',
+    plain: 'Every mass pulls every other mass. Double the distance and the pull drops to a quarter.',
+    inGame: 'The apple’s blast fades with the square of distance, so one step away saves you a lot of health.',
+    real: 'Newton told friends a falling apple set him thinking. The bit about it hitting his head was added later.',
+  },
+  'newton.frame': {
+    key: 'newton.frame', law: 'frame', shout: 'First law!', move: 'Inertia lock', formula: 'ΣF = 0  ⇒  v = const', name: 'Newton’s first law', year: '1687', short: 'Inertia',
+    plain: 'With no net force, a still object stays still and a moving object keeps moving.',
+    inGame: 'Stand still and you are locked in place. Get caught running and you slide into the wall.',
+    real: 'Voyager 1 is still leaving the solar system with its main engines long switched off.',
+  },
+  'newton.ult': {
+    key: 'newton.ult', law: null, shout: 'Classical mechanics!', move: 'Momentum transfer', formula: 'p = mv', name: 'Conservation of momentum', year: '1687', short: 'p = mv',
+    plain: 'Momentum is mass times velocity. In a collision it is passed on, never lost.',
+    inGame: 'A locomotive has a great deal of momentum. For a moment, so do you.',
+    real: 'Rockets work in empty space because the exhaust carries momentum one way and the rocket gets the rest.',
+  },
+  'einstein.force': {
+    key: 'einstein.force', law: 'force', shout: 'Light quanta!', move: 'Photoelectric volley', formula: 'E = hf', name: 'The photoelectric effect', year: '1905', short: 'E = hf',
+    plain: 'Light arrives in packets. Each packet’s energy depends on its frequency, not on how bright the light is.',
+    inGame: 'Three separate photons, three separate hits. Block or jump each one.',
+    real: 'This, not relativity, is what Einstein’s 1921 Nobel Prize was awarded for.',
+  },
+  'einstein.field': {
+    key: 'einstein.field', law: 'field', shout: 'General relativity!', move: 'Gravity collapse', formula: 'Gμν = (8πG/c⁴) Tμν', name: 'General relativity', year: '1915', short: 'Collapse',
+    plain: 'Mass and energy curve spacetime, and that curve is what we feel as gravity.',
+    inGame: 'The well pulls harder the closer you are. Walk out early or not at all.',
+    real: 'In 1919 astronomers watched starlight bend around the eclipsed Sun, close to what Einstein predicted.',
+  },
+  'einstein.frame': {
+    key: 'einstein.frame', law: 'frame', shout: 'Special relativity!', move: 'Time dilation', formula: 'Δt′ = γ Δt', name: 'Special relativity', year: '1905', short: 'Slow time',
+    plain: 'Moving clocks tick slower. The closer to light speed, the slower they run.',
+    inGame: 'The clock you live by slows down. Everyone else’s does not, so Einstein is already behind you.',
+    real: 'GPS satellites correct their clocks by about 38 microseconds a day because of relativity.',
+  },
+  'einstein.ult': {
+    key: 'einstein.ult', law: null, shout: 'Mass–energy!', move: 'Annihilation', formula: 'E = mc²', name: 'Mass–energy equivalence', year: '1905', short: 'E = mc²',
+    plain: 'Mass is concentrated energy. The exchange rate is the speed of light, squared.',
+    inGame: 'He turns a little mass into a lot of light.',
+    real: 'One gram of matter, fully converted, would release about 90 trillion joules, roughly 21 kilotons of TNT.',
+  },
+  'galileo.force': {
+    key: 'galileo.force', law: 'force', shout: 'Isochronism!', move: 'Pendulum swing', formula: 'T = 2π √(L/g)', name: 'The pendulum', year: '1602', short: 'Pendulum',
+    plain: 'How long a pendulum takes to swing depends on its length, not on how heavy it is or (for small swings) how wide it goes.',
+    inGame: 'Near or far, the bob takes the same time to come back. Learn the beat once and you can always jump it.',
+    real: 'That steady beat is why pendulums ran the world’s best clocks for almost three centuries.',
+  },
+  'galileo.field': {
+    key: 'galileo.field', law: 'field', shout: 'Free fall!', move: 'Two from the tower', formula: 's = ½ g t²', name: 'The law of falling bodies', year: '1604', short: 'Free fall',
+    plain: 'Without air in the way, heavy and light things fall at the same rate.',
+    inGame: 'One ball is far heavier than the other. They still land together, so step clear of both.',
+    real: 'In 1971 an Apollo 15 astronaut dropped a hammer and a feather on the Moon. They landed together.',
+  },
+  'galileo.frame': {
+    key: 'galileo.frame', law: 'frame', shout: 'Relativity of motion!', move: 'Moving deck', formula: 'v′ = v − u', name: 'Galilean relativity', year: '1632', short: 'Deck',
+    plain: 'Below deck on a smoothly moving ship, nothing you do can tell you whether the ship is moving.',
+    inGame: 'The floor under you starts to travel. You feel fine, and you are heading straight for Galileo.',
+    real: 'You are doing it now: Earth carries you around the Sun at about 30 km every second.',
+  },
+  'galileo.ult': {
+    key: 'galileo.ult', law: null, shout: 'And yet it moves!', move: 'Four moons', formula: 'P² ∝ a³', name: 'The moons of Jupiter', year: '1610', short: 'Moons',
+    plain: 'Galileo saw four moons circling Jupiter: proof that not everything goes around the Earth.',
+    inGame: 'Io, Europa, Ganymede and Callisto leave orbit. You are the new centre.',
+    real: 'You can see the same four moons tonight with ordinary binoculars, if Jupiter is up.',
+  },
+  'raman.force': {
+    key: 'raman.force', law: 'force', shout: 'Raman scattering!', move: 'Red and blue rays', formula: 'hν₀ → hν′ + ΔE', name: 'The Raman effect', year: '1928', short: 'Rays',
+    plain: 'When light bounces off a molecule, a tiny part of it comes back a different colour.',
+    inGame: 'One ray scatters high, the next one low. Duck behind a guard or time the jump.',
+    real: 'India celebrates National Science Day on 28 February, the day the effect was announced.',
+  },
+  'raman.field': {
+    key: 'raman.field', law: 'field', shout: 'Standing wave!', move: 'Drumhead resonance', formula: 'fₙ = n v / 2L', name: 'Standing waves', year: '1920', short: 'Wave',
+    plain: 'On a string that is ringing, some points swing wildly and some never move at all.',
+    inGame: 'The whole floor rings. Stand on a green still point and the wave passes through you.',
+    real: 'Raman showed that the tabla and mridangam are built so a drum can ring in tune, like a string.',
+  },
+  'raman.frame': {
+    key: 'raman.frame', law: 'frame', shout: 'Colour shift!', move: 'Change of colour', formula: 'Δν = ν₀ − ν′', name: 'The Raman shift', year: '1928', short: 'Shift',
+    plain: 'How much the colour changes depends on the molecule, so every substance leaves its own fingerprint.',
+    inGame: 'Raman slips into another colour, and steps out of it behind you.',
+    real: 'Handheld Raman scanners identify unknown powders and fake medicines without opening the packet.',
+  },
+  'raman.ult': {
+    key: 'raman.ult', law: null, shout: 'Why is the sea blue?', move: 'Mediterranean blue', formula: 'I ∝ 1/λ⁴', name: 'Molecular scattering', year: '1921', short: 'Blue sea',
+    plain: 'Water molecules scatter light themselves. The sea is not simply a mirror for the sky.',
+    inGame: 'He asked the question on a ship. Here comes the answer.',
+    real: 'Raman tested it on the voyage home with a pocket prism. Water also absorbs red light, which deepens the blue.',
+  },
+  'archimedes.force': {
+    key: 'archimedes.force', law: 'force', shout: 'Law of the lever!', move: 'Move the world', formula: 'F₁ d₁ = F₂ d₂', name: 'The law of the lever', year: 'c. 250 BC', short: 'Lever',
+    plain: 'Push far from the pivot and a small force can move a huge load.',
+    inGame: 'The far end of the beam hits hardest. Step in close and it loses most of its bite.',
+    real: 'Door handles sit far from the hinge for this reason. Try pushing a door open right beside the hinge.',
+  },
+  'archimedes.field': {
+    key: 'archimedes.field', law: 'field', shout: 'Eureka!', move: 'Buoyant force', formula: 'F = ρ V g', name: 'Archimedes’ principle', year: 'c. 250 BC', short: 'Buoyancy',
+    plain: 'Water pushes up on you with a force equal to the weight of the water you push aside.',
+    inGame: 'A pool rises around you, then throws you into the air. Get out before it fills.',
+    real: 'The story of the bath and the naked run was written down two centuries after his death.',
+  },
+  'archimedes.frame': {
+    key: 'archimedes.frame', law: 'frame', shout: 'Centre of gravity!', move: 'Off balance', formula: 'x̄ = Σmx / Σm', name: 'Centre of gravity', year: 'c. 250 BC', short: 'Tip',
+    plain: 'A thing stays upright only while its centre of gravity is above its base.',
+    inGame: 'You are tipping. Stand still and you recover; move and you fall over.',
+    real: 'Racing cars are built low and wide so their centre of gravity never leaves the base.',
+  },
+  'archimedes.ult': {
+    key: 'archimedes.ult', law: null, shout: 'Burning mirrors!', move: 'Syracuse sunlight', formula: '1/f = 1/a + 1/b', name: 'Focused light', year: '212 BC', short: 'Mirrors',
+    plain: 'A curved mirror gathers sunlight from a wide area into one small, very hot spot.',
+    inGame: 'Every mirror in the harbour finds you at once.',
+    real: 'The burning of the Roman fleet is probably a legend. In 2005 MIT students did light a mock ship this way, once it held still.',
+  },
+  'curie.force': {
+    key: 'curie.force', law: 'force', shout: 'Alpha decay!', move: 'Alpha particle', formula: '²²⁶Ra → ²²²Rn + ⁴He', name: 'Alpha decay', year: '1898', short: 'Alpha',
+    plain: 'A heavy, unstable nucleus throws out a small one and turns into a different element.',
+    inGame: 'It hits hard, and a guard stops it completely: a sheet of paper stops the real thing.',
+    real: 'Marie and Pierre Curie discovered radium in 1898. She named the other new element, polonium, after Poland.',
+  },
+  'curie.field': {
+    key: 'curie.field', law: 'field', shout: 'Radiance!', move: 'Radium glow', formula: 'I ∝ 1/r²', name: 'The inverse-square law of radiation', year: '1898', short: 'Glow',
+    plain: 'Radiation spreads out as it travels. Twice as far away, you get a quarter of it.',
+    inGame: 'The glow keeps working for as long as you stay near it. Two steps back and it hardly touches you.',
+    real: 'It is why the person taking your X-ray steps out of the room.',
+  },
+  'curie.frame': {
+    key: 'curie.frame', law: 'frame', shout: 'Half-life!', move: 'Half gone', formula: 'N = N₀ (½)^(t/T)', name: 'Half-life', year: '1900', short: 'Half-life',
+    plain: 'In each half-life, half of what is left decays. You can never say which atom goes next.',
+    inGame: 'Half your insight is gone. Hit again and it halves again, but never quite to nothing.',
+    real: 'Carbon-14 halves every 5,700 years or so, which lets us date ancient wood and bone.',
+  },
+  'curie.ult': {
+    key: 'curie.ult', law: null, shout: 'Two Nobel Prizes!', move: 'Physics and Chemistry', formula: '1903 + 1911', name: 'Two Nobel Prizes', year: '1911', short: 'Nobels',
+    plain: 'Marie Curie won for Physics in 1903 and for Chemistry in 1911.',
+    inGame: 'Physics lands first. Chemistry follows half a second later.',
+    real: 'She is still the only person to have won Nobel Prizes in two different sciences.',
+  },
+  'tesla.force': {
+    key: 'tesla.force', law: 'force', shout: 'Alternating current!', move: 'There and back', formula: 'V = V₀ sin ωt', name: 'Alternating current', year: '1888', short: 'AC bolt',
+    plain: 'Alternating current flows one way, then the other, dozens of times a second.',
+    inGame: 'The bolt reaches out and then comes home. It can catch you both ways.',
+    real: 'The mains in your wall change direction 100 or 120 times every second.',
+  },
+  'tesla.field': {
+    key: 'tesla.field', law: 'field', shout: 'Rotating field!', move: 'Polyphase motor', formula: 'B = (B₀ cos ωt, B₀ sin ωt)', name: 'The rotating magnetic field', year: '1888', short: 'Rotor',
+    plain: 'Currents that peak in turn make a magnetic field that spins, and the field drags a motor round with it.',
+    inGame: 'The field reels you in and flings you out on the other side. Run before you get close.',
+    real: 'The same idea turns the motors in factories, fans and many electric cars.',
+  },
+  'tesla.frame': {
+    key: 'tesla.frame', law: 'frame', shout: 'Resonance!', move: 'Perfect pitch', formula: 'f = 1 / (2π √(LC))', name: 'Resonance', year: '1891', short: 'Resonate',
+    plain: 'Small pushes at exactly the right rhythm build up into something enormous.',
+    inGame: 'Tap strike each time the ring closes. Three on the beat and the last one is huge.',
+    real: 'You use resonance on a swing, and every radio uses it to pick one station out of the air.',
+  },
+  'tesla.ult': {
+    key: 'tesla.ult', law: null, shout: 'Magnifying transmitter!', move: 'Colorado lightning', formula: 'V₂ = V₁ √(C₁/C₂)', name: 'The Tesla coil', year: '1891', short: 'Lightning',
+    plain: 'Two tuned circuits pass energy back and forth until the voltage climbs to millions.',
+    inGame: 'The laboratory has been charging since the round began.',
+    real: 'At Colorado Springs in 1899 Nikola Tesla made artificial lightning several metres long.',
+  },
+  'noether.force': {
+    key: 'noether.force', law: 'force', shout: 'Momentum is conserved!', move: 'Return to sender', formula: 'Δx  ⇒  p = const', name: 'Symmetry in space', year: '1918', short: 'Momentum',
+    plain: 'Physics works the same here as over there. That one fact is why momentum is conserved.',
+    inGame: 'While Noether braces, your hits are stored, then sent back with hers. Frame laws still get through.',
+    real: 'Billiard players rely on it with every shot.',
+  },
+  'noether.field': {
+    key: 'noether.field', law: 'field', shout: 'Energy is conserved!', move: 'Time symmetry', formula: 'Δt  ⇒  E = const', name: 'Symmetry in time', year: '1918', short: 'Energy',
+    plain: 'Physics works the same today as yesterday. That one fact is why energy is conserved.',
+    inGame: 'The more damage Noether has taken lately, the bigger the burst.',
+    real: 'It is the reason nobody has ever built a perpetual-motion machine.',
+  },
+  'noether.frame': {
+    key: 'noether.frame', law: 'frame', shout: 'Rotate the frame!', move: 'Half turn', formula: 'Δθ  ⇒  L = const', name: 'Symmetry of rotation', year: '1918', short: 'Rotate',
+    plain: 'Physics does not care which way you face. That is why spin is conserved.',
+    inGame: 'Half a turn and you have swapped places. If your back was free, now it is against the wall.',
+    real: 'A skater pulls in their arms and spins faster: same angular momentum, smaller circle.',
+  },
+  'noether.ult': {
+    key: 'noether.ult', law: null, shout: 'Every symmetry!', move: 'Noether’s theorem', formula: 'dQ/dt = 0', name: 'Noether’s theorem', year: '1918', short: 'Theorem',
+    plain: 'For every smooth symmetry in nature there is something that never changes.',
+    inGame: 'One echo for each different law you have used this round. The total is always the same.',
+    real: 'She lectured at Göttingen for years under a colleague’s name, because women were not allowed to teach there.',
+  },
+  third: {
+    key: 'third', law: null, shout: 'Third law!', move: 'Action and reaction', formula: 'F₁₂ = −F₂₁', name: 'Newton’s third law', year: '1687', short: 'Parry',
+    plain: 'Forces come in pairs. Push on something and it pushes back just as hard.',
+    inGame: 'Tap guard at the last instant and the attacker takes the hit instead.',
+    real: 'You walk forward because your foot pushes the ground backward and the ground pushes you.',
+  },
+};
+export const LAW_KEYS = Object.keys(LAWS) as LawKey[];
+
+export interface Question { key: LawKey; q: string; a: [string, string, string]; right: 0 | 1 | 2 }
+export const QUESTIONS: Question[] = [
+  { key: 'newton.force', q: 'Same push, twice the mass. What happens to the acceleration?', a: ['It halves', 'It doubles', 'Nothing'], right: 0 },
+  { key: 'newton.force', q: 'What does the “a” in F = ma stand for?', a: ['Area', 'Acceleration', 'Altitude'], right: 1 },
+  { key: 'newton.field', q: 'Move twice as far from a planet. Its pull on you becomes…', a: ['Half', 'A quarter', 'Zero'], right: 1 },
+  { key: 'newton.field', q: 'Did an apple really land on Newton’s head?', a: ['Yes, it is recorded', 'Yes, twice', 'No evidence of it'], right: 2 },
+  { key: 'newton.frame', q: 'A puck slides on perfectly smooth ice. It will…', a: ['Slow down and stop', 'Keep its speed', 'Speed up'], right: 1 },
+  { key: 'newton.frame', q: 'The bus brakes and you lurch forward. Why?', a: ['Your body keeps moving', 'A forward force hits you', 'Air pushes you'], right: 0 },
+  { key: 'newton.ult', q: 'Which has more momentum at the same speed?', a: ['A tennis ball', 'A locomotive', 'They are equal'], right: 1 },
+  { key: 'newton.ult', q: 'Why does a rocket work in empty space?', a: ['It pushes on air', 'Exhaust carries momentum away', 'It doesn’t'], right: 1 },
+  { key: 'einstein.force', q: 'What won Einstein his Nobel Prize?', a: ['Relativity', 'E = mc²', 'The photoelectric effect'], right: 2 },
+  { key: 'einstein.force', q: 'Which photon carries more energy?', a: ['Red', 'Blue', 'They are equal'], right: 1 },
+  { key: 'einstein.field', q: 'In general relativity, gravity is…', a: ['Curved spacetime', 'A magnetic pull', 'Air pressure'], right: 0 },
+  { key: 'einstein.field', q: 'What event showed starlight bending in 1919?', a: ['A comet', 'A solar eclipse', 'A supernova'], right: 1 },
+  { key: 'einstein.frame', q: 'A clock races past you near light speed. You see it tick…', a: ['Faster', 'Slower', 'Normally'], right: 1 },
+  { key: 'einstein.frame', q: 'Which everyday tech must correct for relativity?', a: ['GPS', 'Microwave ovens', 'Bluetooth'], right: 0 },
+  { key: 'einstein.ult', q: 'In E = mc², what is “c”?', a: ['Charge', 'The speed of light', 'Heat capacity'], right: 1 },
+  { key: 'einstein.ult', q: 'Why does a tiny mass hold so much energy?', a: ['c² is enormous', 'Atoms are hot', 'Gravity adds to it'], right: 0 },
+  { key: 'galileo.force', q: 'You give a playground swing a slightly bigger push. Each swing takes…', a: ['Much longer', 'About the same time', 'Half the time'], right: 1 },
+  { key: 'galileo.force', q: 'How do you make a pendulum clock tick slower?', a: ['Longer pendulum', 'Heavier pendulum', 'Paint it black'], right: 0 },
+  { key: 'galileo.field', q: 'No air. A hammer and a feather fall together. Which lands first?', a: ['The hammer', 'The feather', 'Neither'], right: 2 },
+  { key: 'galileo.field', q: 'A stone falls for twice as long. How far does it fall?', a: ['Twice as far', 'Four times as far', 'The same'], right: 1 },
+  { key: 'galileo.frame', q: 'You drop a ball inside a smooth, steady train. It lands…', a: ['Behind you', 'Ahead of you', 'Straight below'], right: 2 },
+  { key: 'galileo.ult', q: 'What did Jupiter’s moons prove?', a: ['Not everything orbits Earth', 'Jupiter is a star', 'The Moon is hollow'], right: 0 },
+  { key: 'galileo.ult', q: 'How many moons of Jupiter did Galileo find?', a: ['One', 'Four', 'Twelve'], right: 1 },
+  { key: 'raman.force', q: 'In the Raman effect, a little of the scattered light…', a: ['Changes colour', 'Turns into sound', 'Slows to a stop'], right: 0 },
+  { key: 'raman.field', q: 'The still points on a vibrating string are called…', a: ['Nodes', 'Notes', 'Knots'], right: 0 },
+  { key: 'raman.frame', q: 'Why is a Raman spectrum like a fingerprint?', a: ['It is made of ink', 'Each molecule has its own', 'It fades in a day'], right: 1 },
+  { key: 'raman.ult', q: 'Which colour do molecules scatter most?', a: ['Red', 'Green', 'Blue'], right: 2 },
+  { key: 'archimedes.force', q: 'To lift a heavy rock with a plank, push…', a: ['Close to the pivot', 'Far from the pivot', 'On the rock'], right: 1 },
+  { key: 'archimedes.force', q: 'Where is it hardest to push a door open?', a: ['At the handle', 'In the middle', 'Next to the hinge'], right: 2 },
+  { key: 'archimedes.field', q: 'A ship floats when the water it pushes aside…', a: ['Weighs as much as the ship', 'Is warmer', 'Is deeper'], right: 0 },
+  { key: 'archimedes.frame', q: 'When does a tall box topple?', a: ['When its centre leaves the base', 'When it gets warm', 'When it is full'], right: 0 },
+  { key: 'archimedes.ult', q: 'Did mirrors really burn the Roman fleet?', a: ['Yes, it was filmed', 'Probably a legend', 'Only the flagship'], right: 1 },
+  { key: 'curie.force', q: 'What stops an alpha particle?', a: ['Only thick lead', 'A sheet of paper', 'Nothing'], right: 1 },
+  { key: 'curie.force', q: 'Which element did Marie Curie name after her homeland?', a: ['Polonium', 'Radium', 'Francium'], right: 0 },
+  { key: 'curie.field', q: 'You step back to three times the distance. The dose falls to…', a: ['A third', 'A ninth', 'Zero'], right: 1 },
+  { key: 'curie.frame', q: 'After two half-lives, how much is left?', a: ['None', 'Half', 'A quarter'], right: 2 },
+  { key: 'curie.ult', q: 'Marie Curie won Nobel Prizes in…', a: ['Physics and Chemistry', 'Physics and Peace', 'Chemistry twice'], right: 0 },
+  { key: 'tesla.force', q: 'What is special about alternating current?', a: ['It keeps changing direction', 'It never stops flowing one way', 'It is always blue'], right: 0 },
+  { key: 'tesla.field', q: 'What makes an induction motor turn?', a: ['Steam', 'A rotating magnetic field', 'A hidden spring'], right: 1 },
+  { key: 'tesla.frame', q: 'When should you push a swing to get it higher?', a: ['At random', 'In time with it', 'As it comes at you'], right: 1 },
+  { key: 'tesla.ult', q: 'What does a Tesla coil make very large?', a: ['Voltage', 'Weight', 'Temperature'], right: 0 },
+  { key: 'noether.force', q: 'Why is momentum conserved?', a: ['Physics is the same everywhere', 'Nobody knows', 'Because of friction'], right: 0 },
+  { key: 'noether.field', q: 'Energy is conserved because the laws of physics…', a: ['Change every year', 'Do not change with time', 'Need fuel'], right: 1 },
+  { key: 'noether.frame', q: 'A spinning skater pulls their arms in. They…', a: ['Spin faster', 'Spin slower', 'Stop'], right: 0 },
+  { key: 'noether.ult', q: 'Noether’s theorem links conservation laws to…', a: ['Symmetries', 'Colours', 'Temperature'], right: 0 },
+  { key: 'third', q: 'You punch a wall. The wall…', a: ['Does nothing', 'Pushes back equally', 'Pushes back harder'], right: 1 },
+  { key: 'third', q: 'What moves you forward when you walk?', a: ['The ground pushing you', 'Air behind you', 'Gravity'], right: 0 },
+];

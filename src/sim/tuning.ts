@@ -1,0 +1,90 @@
+import type { FighterId, Law } from './types';
+
+export const DT = 1 / 60;
+export const WALL = 7.4;
+export const ROUND_TIME = 60;
+export const G = 22;
+
+export interface LawMove { cost: number; windup: number; recover: number; dmg: number }
+
+export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
+  newton: {
+    force: { cost: 30, windup: 0.78, recover: 0.42, dmg: 9.5 },
+    field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 16 },
+    frame: { cost: 28, windup: 0.72, recover: 0.4, dmg: 6 },
+  },
+  einstein: {
+    force: { cost: 30, windup: 0.75, recover: 0.45, dmg: 5 },
+    field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 14 },
+    frame: { cost: 28, windup: 0.74, recover: 0.3, dmg: 6 },
+  },
+  galileo: {
+    force: { cost: 28, windup: 0.74, recover: 0.4, dmg: 11.5 },
+    field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 10.5 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
+  raman: {
+    force: { cost: 28, windup: 0.72, recover: 0.42, dmg: 8 },
+    field: { cost: 35, windup: 0.8, recover: 0.5, dmg: 19 },
+    frame: { cost: 28, windup: 0.7, recover: 0.3, dmg: 7 },
+  },
+  archimedes: {
+    force: { cost: 30, windup: 0.78, recover: 0.5, dmg: 19 },
+    field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 21 },
+    frame: { cost: 26, windup: 0.72, recover: 0.35, dmg: 9 },
+  },
+  curie: {
+    force: { cost: 28, windup: 0.75, recover: 0.42, dmg: 15 },
+    field: { cost: 35, windup: 0.8, recover: 0.45, dmg: 24 },
+    frame: { cost: 26, windup: 0.72, recover: 0.35, dmg: 6 },
+  },
+  tesla: {
+    force: { cost: 30, windup: 0.74, recover: 0.42, dmg: 9 },
+    field: { cost: 35, windup: 0.82, recover: 0.6, dmg: 20 },
+    frame: { cost: 28, windup: 0.72, recover: 1.15, dmg: 5 },
+  },
+  noether: {
+    force: { cost: 30, windup: 0.8, recover: 0.4, dmg: 9.5 },
+    field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 12 },
+    frame: { cost: 28, windup: 0.72, recover: 0.3, dmg: 8 },
+  },
+};
+
+/** Galileo: a pendulum's period depends on its length, never on how wide it swings. */
+export const PENDULUM_T = 0.84;
+/** Raman: distance between two still points of the standing wave. */
+export const NODE_GAP = 2.4;
+export const LEVER_REACH = 5.4;
+/** Tesla: when each resonance pulse lands, and what it does if the tap was in time. */
+export const PULSES = [{ t: 0.14, dmg: 5 }, { t: 0.54, dmg: 8 }, { t: 0.94, dmg: 13 }] as const;
+
+/** How the CPU plays each scientist: `zone` 0 brawls … 1 keeps away; each law lists the range where it shines. */
+export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, number]>> = {
+  newton: { zone: 0, force: [2.5, 9], field: [0, 9], frame: [0, 6] },
+  einstein: { zone: 1, force: [0, 9], field: [0, 9], frame: [0, 5] },
+  galileo: { zone: 0.4, force: [0, 9], field: [0, 9], frame: [2, 7] },
+  raman: { zone: 0.6, force: [1.5, 9], field: [0, 9], frame: [0, 6] },
+  archimedes: { zone: 0.3, force: [1.8, 5.4], field: [0, 9], frame: [0, 7] },
+  curie: { zone: 0.5, force: [0, 9], field: [0, 9], frame: [0, 7] },
+  tesla: { zone: 0.1, force: [0, 7], field: [0, 4.6], frame: [0, 5] },
+  noether: { zone: 0.4, force: [0, 9], field: [0, 9], frame: [0, 7] },
+};
+
+/** windup, active, total, damage, reach, knockback */
+export const STRIKES = [
+  { hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 },
+  { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 1.8 },
+  { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 },
+] as const;
+
+export const SPEED: Record<FighterId, number> = { newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0 };
+export const PARRY_WINDOW = 0.17;
+export const COUNTER_POWER = 1.45;
+export const COUNTER_WINDUP = 0.3;
+/** the same for everybody: later scientists are harder to master, not stronger */
+export const ULT_DMG = 34;
+export const ULT_WINDUP = 0.65;
+/** the whole world holds its breath for the ultimate's close-up */
+export const ULT_CINEMATIC = 1.05;
+/** fighters cannot drift further apart than this, which keeps both readable on a phone */
+export const MAX_SEP = 9.4;

@@ -1,0 +1,40 @@
+/** Visual tiers. The governor drops resolution first, then features, and climbs back only when there is clear headroom. */
+export interface Tier { shadow: number; mirror: number; textures: boolean }
+export const TIERS: Tier[] = [
+  { shadow: 0, mirror: 0, textures: false },
+  { shadow: 1024, mirror: 0.3, textures: true },
+  { shadow: 2048, mirror: 0.42, textures: true },
+];
+
+export class Governor {
+  tier: number; dpr: number; locked = false;
+  private readonly maxDpr: number; private avg = 16; private since = 0; private ceiling = TIERS.length - 1;
+  constructor() {
+    const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
+    this.maxDpr = Math.min(devicePixelRatio || 1, 2);
+    this.dpr = Math.min(this.maxDpr, coarse ? 1.25 : 1.5); // phones start light; the governor raises it when there is headroom
+    this.tier = coarse || cores <= 4 ? 1 : 2;
+  }
+  get now(): Tier { return TIERS[this.tier]; }
+  get ms(): number { return this.avg; }
+  /** returns true when something changed and the stage must reconfigure */
+  sample(ms: number): boolean {
+    if (this.locked || ms > 120) return false;
+    this.avg += (ms - this.avg) * 0.05; this.since += ms;
+    if (this.since < 1100) return false;
+    if (this.avg > 19.5) {
+      this.since = 0; this.avg = 17;
+      if (this.dpr > 1.05) this.dpr = Math.max(1, this.dpr * 0.82);
+      else if (this.tier > 0) { this.tier--; this.ceiling = this.tier; } // don't bounce back into a tier that failed
+      else if (this.dpr > 0.6) this.dpr = Math.max(0.6, this.dpr * 0.85);
+      else return false;
+      return true;
+    }
+    if (this.avg < 17.4 && this.since > 9000) {
+      this.since = 0;
+      if (this.tier < this.ceiling && this.dpr >= 1) { this.tier++; return true; }
+      if (this.dpr < this.maxDpr - 0.02) { this.dpr = Math.min(this.maxDpr, this.dpr * 1.1); return true; }
+    }
+    return false;
+  }
+}

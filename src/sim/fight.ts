@@ -1,0 +1,733 @@
+import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
+import { COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL } from './tuning';
+
+type Action = 'jump' | 'strike' | Law | 'ult';
+interface Buffer { action: Action | null; ttl: number }
+export interface Clash { law: Law | 'ult'; t: number; /** -1 side 1 winning … +1 side 0 winning */ bal: number }
+
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+const NEUTRAL: ReadonlySet<State> = new Set(['idle', 'move', 'guard']);
+
+/**
+ * Deterministic fixed-step fight. Knows nothing about rendering, audio or the DOM:
+ * feed it two Inputs per tick, then read `fighters`, `entities` and drain `events`.
+ */
+export class Fight {
+  fighters: [Fighter, Fighter];
+  entities: Entity[] = [];
+  events: GameEvent[] = [];
+  phase: Phase = 'intro';
+  phaseT = 0;
+  round = 1;
+  time = ROUND_TIME;
+  hitstop = 0;
+  clash: Clash | null = null;
+  tick = 0;
+  winner: Side | null = null;
+  private buf: [Buffer, Buffer] = [{ action: null, ttl: 0 }, { action: null, ttl: 0 }];
+  private nextId = 1;
+
+  constructor(a: FighterId, b: FighterId, readonly mods: Mods = NO_MODS) {
+    this.fighters = [spawn(a, 0), spawn(b, 1)];
+    this.events.push({ type: 'round', n: 1 });
+  }
+
+  other(f: Fighter): Fighter { return this.fighters[f.side === 0 ? 1 : 0]; }
+
+  /** The law a fighter is currently attacking with, if it can still be answered. */
+  threat(f: Fighter): Law | null {
+    if (f.countered) return null;
+    if ((f.state === 'cast' || f.state === 'rush') && f.law) return f.law;
+    for (const e of this.entities) if (e.owner === f.side && !e.spent && e.law) return e.law;
+    return null;
+  }
+
+  canAct(f: Fighter): boolean {
+    return NEUTRAL.has(f.state) || f.state === 'air' || (f.state === 'strike' && f.struck);
+  }
+
+  step(a: Input, b: Input): void {
+    this.tick++;
+    const inputs = [a, b];
+    for (let i = 0; i < 2; i++) {
+      const p = inputs[i], q = this.buf[i];
+      const act: Action | null = p.ult ? 'ult' : p.law ? p.law : p.strike ? 'strike' : p.jump ? 'jump' : null;
+      if (act) { q.action = act; q.ttl = 0.18; }
+    }
+    if (this.hitstop > 0) { this.hitstop -= DT; return; }
+    this.phaseT += DT;
+    for (const q of this.buf) { q.ttl -= DT; if (q.ttl <= 0) q.action = null; }
+
+    if (this.phase === 'intro') {
+      if (this.phaseT > 1.9) { this.phase = 'fight'; this.phaseT = 0; this.events.push({ type: 'fight' }); }
+      this.buf[0].action = this.buf[1].action = null;
+      for (const f of this.fighters) f.t += DT;
+      return;
+    }
+    if (this.phase === 'over') { for (const f of this.fighters) f.t += DT; return; }
+    if (this.phase === 'ko') {
+      for (const f of this.fighters) this.physics(f, DT);
+      for (const f of this.fighters) {
+        f.t += DT;
+        if (f.state === 'win' || f.state === 'dead') f.vx *= 0.9;
+      }
+      this.stepEntities(true);
+      if (this.phaseT > 2.6) this.nextRound();
+      return;
+    }
+
+    if (this.clash) { this.stepClash(inputs); return; }
+
+    this.time -= DT;
+    for (const f of this.fighters) this.stepFighter(f, inputs[f.side]);
+    this.separate();
+    this.stepEntities(false);
+
+    if (this.phase === 'fight' && this.time <= 0) {
+      const [p, q] = this.fighters;
+      const lose: Side = p.hp === q.hp ? (p.ult >= q.ult ? 1 : 0) : p.hp < q.hp ? 0 : 1;
+      this.time = 0;
+      this.endRound(lose, true);
+    }
+  }
+
+  drain(): GameEvent[] { const e = this.events; this.events = []; return e; }
+
+  /* ------------------------------------------------------------ fighters */
+
+  private set(f: Fighter, s: State, dur = 0): void { f.state = s; f.t = 0; f.dur = dur; if (s !== 'cast' && s !== 'rush') f.countered = false; }
+
+  private stepFighter(f: Fighter, inp: Input): void {
+    const o = this.other(f);
+    f.invuln = Math.max(0, f.invuln - DT);
+    f.dilate = Math.max(0, f.dilate - DT);
+    f.recent = Math.max(0, f.recent - 3 * DT);
+    const dt = f.dilate > 0 ? DT * 0.38 : DT;
+    f.t += dt;
+
+    const desperate = f.hp < 25 ? 1.5 : 1;
+    f.energy = Math.min(100, f.energy + 7.5 * dt * this.mods.energy * desperate);
+
+    const neutral = NEUTRAL.has(f.state);
+    if (neutral) { f.face = o.x >= f.x ? 1 : -1; f.juggled = 0; }
+
+    if (f.tip > 0) {
+      f.tip -= DT;
+      // a body whose centre of mass is past its feet only falls if it moves: stand still to recover
+      if (neutral && !inp.guard && (inp.move !== 0 || this.buf[f.side].action)) {
+        f.tip = 0; this.buf[f.side].action = null; this.events.push({ type: 'topple', side: f.side });
+        this.damage(f, o, 4, 'archimedes.frame', false);
+        if (this.phase === 'fight') { f.law = null; f.vx = f.face * 3; f.vy = 3.2; f.y = 0.02; this.set(f, 'down', 0.85); }
+        this.physics(f, dt); return;
+      }
+    }
+    if (this.canAct(f)) this.tryAction(f, o, inp);
+
+    switch (f.state) {
+      case 'idle': case 'move': case 'guard': {
+        if (inp.guard) {
+          if (f.state !== 'guard') { this.set(f, 'guard'); f.guardT = 0; } else f.guardT += dt;
+          f.vx *= 0.75;
+        } else {
+          f.vx = inp.move * SPEED[f.id] * (inp.move * f.face < 0 ? 0.82 : 1);
+          const s: State = inp.move ? 'move' : 'idle';
+          if (f.state !== s) this.set(f, s);
+        }
+        break;
+      }
+      case 'air': f.vx = f.vx * 0.9 + inp.move * SPEED[f.id] * 0.1; break;
+      case 'airstrike':
+        if (!f.struck && f.t > 0.08 && Math.abs(o.x - f.x) < 1.5 && Math.abs(o.y - f.y) < 1.7) {
+          f.struck = true; this.hit(o, f, 7, { kb: 4, key: 'strike', heavy: false });
+        }
+        break;
+      case 'strike': {
+        const s = STRIKES[f.combo];
+        f.vx *= 0.8;
+        if (!f.struck && f.t >= s.hit) {
+          const d = (o.x - f.x) * f.face;
+          if (d > -0.4 && d < s.reach && Math.abs(o.y - f.y) < 1.5) {
+            f.struck = true;
+            this.hit(o, f, s.dmg, { kb: s.kb, key: 'strike', heavy: f.combo === 2, launch: f.combo === 2 ? 3.5 : 0 });
+          } else if (f.t > s.hit + 0.06) { f.struck = true; }
+        }
+        if (f.state === 'strike' && f.t >= s.end) { this.set(f, 'idle'); f.combo = 0; }
+        break;
+      }
+      case 'cast': {
+        f.vx *= 0.8;
+        if (f.t >= f.dur) this.release(f, o);
+        break;
+      }
+      case 'rush': {
+        // F = ma: constant acceleration, so a longer run-up hits harder
+        f.vx += f.face * 62 * dt;
+        f.vx = clamp(f.vx, -26, 26);
+        const d = (o.x - f.x) * f.face;
+        if (Math.abs(d) < 1.05 && Math.abs(o.y - f.y) < 1.5) {
+          const v = Math.abs(f.vx);
+          const key: LawKey = `${f.id}.force`;
+          f.vx *= 0.12;
+          this.set(f, 'recover', 0.34); f.law = null;
+          this.hit(o, f, (MOVES[f.id].force.dmg + v * 0.42) * f.power, { kb: 6 + v * 0.42, key, heavy: true, launch: 4.5 });
+        } else if (d < -1.4 || f.t > 0.85 || Math.abs(f.x) >= WALL - 0.02) { f.law = null; this.set(f, 'recover', 0.55); }
+        break;
+      }
+      case 'ultcast': f.vx *= 0.8; if (f.t >= ULT_WINDUP) this.releaseUlt(f, o); break;
+      case 'recover': f.vx *= 0.86; if (f.t >= f.dur) this.set(f, 'idle'); break;
+      case 'hit': case 'stagger': f.vx *= 0.9; if (f.t >= f.dur && f.y <= 0) this.set(f, 'idle'); break;
+      case 'frozen': // N1: no net force, no change in velocity – so no friction here
+        if (f.t >= f.dur) this.set(f, 'idle');
+        break;
+      case 'down':
+        if (f.y <= 0) f.vx *= 0.88;
+        if (f.t >= f.dur && f.y <= 0) { this.set(f, 'getup', 0.42); f.invuln = 0.75; }
+        break;
+      case 'getup': f.vx = 0; if (f.t >= f.dur) this.set(f, 'idle'); break;
+      default: break;
+    }
+    this.physics(f, dt);
+  }
+
+  private tryAction(f: Fighter, o: Fighter, inp: Input): void {
+    const q = this.buf[f.side];
+    const act = q.action;
+    if (!act) return;
+    const airborne = f.state === 'air';
+    if (act === 'strike') {
+      if (airborne) { this.set(f, 'airstrike'); f.struck = false; this.events.push({ type: 'whoosh', side: f.side }); }
+      else {
+        const chain = f.state === 'strike' && f.combo < 2;
+        if (f.state === 'strike' && (!chain || f.t < STRIKES[f.combo].hit + 0.05)) return;
+        f.combo = chain ? f.combo + 1 : 0;
+        f.face = o.x >= f.x ? 1 : -1;
+        this.set(f, 'strike'); f.struck = false; f.vx = f.face * (f.combo === 2 ? 5.5 : 3.4);
+        this.events.push({ type: 'whoosh', side: f.side });
+      }
+      q.action = null;
+    } else if (act === 'jump') {
+      if (airborne || f.state === 'strike') return;
+      this.set(f, 'air'); f.vy = 9.4; f.vx = inp.move * SPEED[f.id];
+      this.events.push({ type: 'jump', side: f.side });
+      q.action = null;
+    } else if (act === 'ult') {
+      q.action = null;
+      if (airborne) return;
+      if (f.ult < 100) { this.events.push({ type: 'nope', side: f.side, why: 'ult' }); return; }
+      f.ult = 0; f.law = null; f.power = 1;
+      f.face = o.x >= f.x ? 1 : -1;
+      if (o.state === 'ultcast') { this.startClash('ult'); return; }
+      this.set(f, 'ultcast', ULT_WINDUP); f.invuln = ULT_WINDUP + 0.1; f.castId++;
+      this.hitstop = ULT_CINEMATIC;
+      this.events.push({ type: 'ultcast', side: f.side });
+    } else {
+      q.action = null;
+      const m = MOVES[f.id][act];
+      const threat = this.threat(o);
+      const counter = threat !== null && BEATS[act] === threat;
+      if (!counter && f.energy < m.cost) { this.events.push({ type: 'nope', side: f.side, why: 'energy' }); return; }
+      f.face = o.x >= f.x ? 1 : -1;
+      if (threat === act && o.state === 'cast' && f.y <= 0) { f.energy -= m.cost; this.startClash(act); return; }
+      f.law = act; f.power = 1; f.castId++;
+      if (counter) {
+        // knowing the answer is free, faster and stronger
+        for (const e of this.entities) if (e.owner === o.side) e.spent = true;
+        this.entities = this.entities.filter((e) => e.owner !== o.side);
+        o.law = null; this.set(o, 'stagger', 0.95); o.vx = -o.face * 2.5;
+        this.set(f, 'cast', COUNTER_WINDUP); f.countered = true; f.power = COUNTER_POWER; f.invuln = 0.35;
+        f.energy = Math.min(100, f.energy + 10); f.ult = Math.min(100, f.ult + 22); f.dilate = 0;
+        this.hitstop = 0.16;
+        this.events.push({ type: 'counter', side: f.side, law: act, beaten: threat! });
+      } else {
+        f.energy -= m.cost;
+        this.set(f, 'cast', m.windup);
+      }
+      if (f.y > 0) f.vy = Math.max(f.vy, 1.5);
+      this.events.push({ type: 'cast', side: f.side, law: act, countering: counter });
+    }
+  }
+
+  private release(f: Fighter, o: Fighter): void {
+    const law = f.law!, m = MOVES[f.id][law];
+    const cd = f.countered;
+    this.events.push({ type: 'release', side: f.side, law });
+    if (!f.used.includes(law)) f.used.push(law);
+    if (f.id === 'newton' && law === 'force') { this.set(f, 'rush'); f.countered = cd; f.startX = f.x; f.vx = 0; return; }
+    const base = { owner: f.side, power: f.power, law: cd ? null : law }, s = f.face, at = (m: number) => clamp(o.x, -WALL + m, WALL - m);
+    const shot = (kind: EntityKind, v: number, life = 1.1) => this.add(kind, { ...base, x: f.x + s * 0.7, y: 1.1, vx: s * v, life });
+    switch (`${f.id}.${law}` as const) {
+      // free fall from height h: arrival time depends on gravity, not on the apple's mass
+      case 'newton.field': this.add('apple', { ...base, x: clamp(o.x + o.vx * 0.18, -WALL, WALL), y: 7.5, vy: -3, life: 4 }); break;
+      case 'newton.frame': shot('inertia', 15); break;
+      case 'einstein.force': for (let i = 0; i < 3; i++) this.add('photon', { ...base, x: f.x + s * 0.8, y: 1.25, vx: s * 19, life: 1.2, delay: i * 0.13 }); break;
+      case 'einstein.field': this.add('singularity', { ...base, x: at(0.6), y: 1.2, life: 1.15 }); break;
+      case 'einstein.frame': this.add('bubble', { ...base, x: f.x, y: 1, life: 0.55 }); break;
+
+      case 'galileo.force': { const A = clamp(Math.abs(o.x - f.x) / 2 + 0.5, 1.4, 5.2); this.add('pendulum', { ...base, ox: f.x + s * A, amp: s * A, x: f.x, y: 1.6, life: PENDULUM_T }); break; }
+      case 'galileo.field': for (const q of [-1, 1]) this.add('ball', { ...base, x: clamp(o.x + o.vx * 0.12 + q * 0.95, -WALL, WALL), y: 7.3 + (q < 0 ? 0.62 : 0.34), vy: -3, life: 4, amp: q < 0 ? 0.62 : 0.34 }); break;
+      case 'galileo.frame': shot('deck', 15); break;
+
+      case 'raman.force': [2, 0.55].forEach((y, i) => this.add('ray', { ...base, x: f.x + s * 0.8, y, vx: s * 20, life: 1, delay: i * 0.17, amp: i ? -1 : 1 })); break;
+      case 'raman.field': this.add('wave', { ...base, x: 0, ox: o.x, life: 1.15 }); break;
+      case 'raman.frame': this.add('shift', { ...base, x: f.x, ox: f.x, y: 1.1, life: 0.3 }); break;
+
+      case 'archimedes.force': this.add('lever', { ...base, x: f.x + s * 0.3, vx: 0, amp: s, life: 0.5 }); break;
+      case 'archimedes.field': this.add('water', { ...base, x: at(0.6), life: 1.4 }); break;
+      case 'archimedes.frame': shot('tip', 14); break;
+
+      case 'curie.force': shot('alpha', 14.5); f.vx = -s * 5; break; // the nucleus recoils
+      case 'curie.field': this.add('glow', { ...base, x: at(0.4), y: 1, life: 3.3 }); break;
+      case 'curie.frame': shot('decay', 14.5); break;
+
+      case 'tesla.force': this.add('arc', { ...base, x: f.x, ox: f.x + s * 0.5, y: 1.2, amp: s * 6.4, life: 0.95 }); break;
+      case 'tesla.field': this.add('rotor', { ...base, x: f.x, y: 1.1, amp: s, life: 1 }); break;
+      case 'tesla.frame': this.add('resonance', { ...base, x: f.x, y: 1.1, life: 1.12 }); break;
+
+      case 'noether.force': this.add('momentum', { ...base, x: f.x + s * 0.8, y: 1.15, vx: s * 15.5, life: 1.1, amp: f.stored }); f.stored = 0; break;
+      case 'noether.field': this.add('burst', { ...base, x: at(0.4), y: 1.1, life: 1.05, amp: Math.min(12, f.recent * 0.5) }); f.recent = 0; break;
+      case 'noether.frame': this.add('rotate', { ...base, x: (f.x + o.x) / 2, y: 1, ox: f.x, life: 0.3 }); break;
+      default: break;
+    }
+    f.law = null;
+    this.set(f, 'recover', m.recover);
+  }
+
+  private releaseUlt(f: Fighter, o: Fighter): void {
+    this.events.push({ type: 'ultfire', side: f.side });
+    const u = { owner: f.side, power: 1, law: null }, s = f.face, here = { ...u, x: clamp(o.x, -WALL, WALL), y: 1.1 };
+    switch (f.id) {
+      case 'newton': this.add('train', { ...u, x: f.x - s * 13, vx: s * 27, life: 1.7 }); break;
+      case 'einstein': this.add('annihilate', { ...here, life: 1 }); break;
+      case 'galileo': this.add('moons', { ...here, life: 1.15, amp: 4 }); break;
+      case 'raman': this.add('sea', { ...u, x: f.x - s * 10, vx: s * 21, life: 1.7 }); break;
+      case 'archimedes': this.add('mirrors', { ...here, life: 1.15 }); break;
+      case 'curie': this.add('nobel', { ...here, life: 1.35 }); break;
+      case 'tesla': this.add('coil', { ...here, ox: f.x, life: 1.1 }); break;
+      case 'noether': this.add('symmetry', { ...here, life: 1.55, amp: Math.max(1, o.used.length) }); break;
+    }
+    this.set(f, 'recover', 1.0);
+    f.invuln = 0.6;
+  }
+
+  private physics(f: Fighter, dt: number): void {
+    const g = G * this.mods.gravity;
+    f.x += f.vx * dt;
+    if (f.driftT > 0) { f.driftT -= dt; if (f.y <= 0) f.x += f.drift * dt; }
+    if (f.y > 0 || f.vy > 0) {
+      f.vy -= g * dt; f.y += f.vy * dt;
+      if (f.y <= 0) {
+        const v = -f.vy; f.y = 0; f.vy = 0;
+        // inelastic bounce: a launched body keeps about a third of its impact speed
+        if ((f.state === 'down' || f.state === 'dead') && v > 5) { f.vy = v * 0.34; f.y = 0.001; f.vx *= 0.8; }
+        this.events.push({ type: 'land', side: f.side, v });
+        if (f.state === 'air' || f.state === 'airstrike') this.set(f, 'idle');
+      }
+    }
+    if (Math.abs(f.x) > WALL) {
+      const s = Math.sign(f.x), v = Math.abs(f.vx); let rebound = 0;
+      f.x = s * WALL;
+      if (this.phase === 'fight' && (f.state === 'frozen' || f.state === 'down' || f.state === 'hit') && v > 5.5 && !f.walled) {
+        f.walled = true; rebound = -s * v * 0.3;
+        this.events.push({ type: 'wall', side: f.side, x: f.x });
+        const o = this.other(f);
+        this.hit(f, o, 5, { kb: 0, key: f.state === 'frozen' ? 'newton.frame' : 'strike', heavy: true, unblockable: true, launch: 3 });
+      }
+      f.vx = rebound;
+    }
+  }
+
+  private separate(): void {
+    const [a, b] = this.fighters;
+    const over = Math.abs(b.x - a.x) - MAX_SEP;
+    if (over > 0) {
+      const s = Math.sign(b.x - a.x), away = Math.max(0, -a.vx * s), bway = Math.max(0, b.vx * s), t = away + bway || 1;
+      a.x += s * over * (away + bway ? away / t : 0.5); b.x -= s * over * (away + bway ? bway / t : 0.5);
+    }
+    if (Math.abs(a.y - b.y) > 1.2 || a.state === 'rush' || b.state === 'rush' || a.state === 'down' || b.state === 'down') return;
+    const d = b.x - a.x, gap = 0.85;
+    if (Math.abs(d) >= gap) return;
+    const s = d === 0 ? (a.x > 0 ? -1 : 1) : Math.sign(d), push = (gap - Math.abs(d)) / 2;
+    a.x = clamp(a.x - s * push, -WALL, WALL); b.x = clamp(b.x + s * push, -WALL, WALL);
+    if (Math.abs(b.x - a.x) < gap - 0.001) { if (Math.abs(a.x) >= WALL) b.x = a.x + s * gap; else a.x = b.x - s * gap; }
+  }
+
+  /* ------------------------------------------------------------ hits */
+
+  private hit(d: Fighter, a: Fighter, raw: number, o: { kb: number; key: LawKey | 'strike'; heavy: boolean; launch?: number; unblockable?: boolean; from?: number; noParry?: boolean; noChip?: boolean; flat?: boolean; stun?: number }): 'hit' | 'block' | 'parry' | 'miss' {
+    if (this.phase !== 'fight' || d.invuln > 0 || d.state === 'dead') return 'miss';
+    const dir = o.kb === 0 ? 0 : Math.sign(d.x - (o.from ?? a.x)) || a.face;
+    const px = d.x - dir * 0.3, py = d.y + 1.25;
+    // bracing for conservation of momentum: the blow is absorbed instead of interrupting her
+    if (d.id === 'noether' && d.state === 'cast' && d.law === 'force' && !o.unblockable && !o.noParry && !o.key.endsWith('.ult') && !o.key.endsWith('.frame')) {
+      d.stored = Math.min(14, d.stored + raw * 0.75);
+      this.events.push({ type: 'absorb', side: d.side, x: px, y: py }); this.hitstop = 0.08;
+      this.damage(d, a, raw * 0.35, o.key, false, dir, px, py);
+      return 'block';
+    }
+    if (d.state === 'guard' && !o.unblockable) {
+      if (d.guardT < PARRY_WINDOW && !o.noParry) {
+        // N3: the force you apply is applied to you
+        d.energy = Math.min(100, d.energy + 18); d.ult = Math.min(100, d.ult + 14);
+        this.events.push({ type: 'parry', side: d.side, x: px, y: py });
+        this.hitstop = 0.14;
+        if (Math.abs(a.x - d.x) < 3) { a.law = null; this.set(a, 'stagger', 0.8); a.vx = dir * -9; }
+        this.damage(a, d, raw * 0.6, 'third', false);
+        return 'parry';
+      }
+      const chip = o.noChip ? 0 : raw * 0.18 * this.mods.damage;
+      d.hp = Math.max(1, d.hp - chip); d.vx = dir * o.kb * 0.55; d.energy = Math.min(100, d.energy + 3);
+      this.events.push({ type: 'block', side: d.side, x: px, y: py, dmg: chip });
+      this.hitstop = 0.05;
+      return 'block';
+    }
+    // attacking into a law you lose to is a real mistake
+    const greedy = d.state === 'cast' ? 1.2 : 1;
+    const shatter = d.state === 'frozen' ? 1.25 : 1;
+    const scale = o.flat ? 1 : Math.max(0.4, 1 - d.juggled * 0.12);
+    d.juggled++;
+    d.law = null;
+    const ko = this.damage(d, a, raw * greedy * shatter * scale, o.key, o.heavy, dir, px, py);
+    this.hitstop = o.heavy ? 0.12 : 0.055;
+    if (ko) return 'hit';
+    d.vx = dir * o.kb;
+    d.walled = d.walled && d.state === 'down';
+    if (o.launch || d.y > 0) { d.vy = o.launch ?? 2.5; d.y = Math.max(d.y, 0.02); this.set(d, 'down', 0.75); }
+    else if (o.stun) this.set(d, 'stagger', o.stun);
+    else this.set(d, 'hit', o.heavy ? 0.42 : 0.3);
+    return 'hit';
+  }
+
+  private damage(d: Fighter, a: Fighter, raw: number, key: LawKey | 'strike', heavy: boolean, dir: number = Math.sign(d.x - a.x), x = d.x, y = d.y + 1.2): boolean {
+    const dmg = raw * this.mods.damage;
+    d.hp = Math.max(0, d.hp - dmg); d.recent = Math.min(30, d.recent + dmg);
+    a.energy = Math.min(100, a.energy + (key === 'strike' ? 6 : 2));
+    a.ult = Math.min(100, a.ult + dmg * 0.95); d.ult = Math.min(100, d.ult + dmg * 0.8);
+    const ko = d.hp <= 0;
+    this.events.push({ type: 'hit', side: d.side, by: a.side, dmg, x, y, heavy, key, dir, ko });
+    if (ko) { d.vx = dir * 7; d.vy = 5; d.y = Math.max(d.y, 0.02); this.endRound(d.side, false); }
+    return ko;
+  }
+
+  /* ------------------------------------------------------------ entities */
+
+  private add(kind: EntityKind, p: Partial<Entity> & { owner: Side; x: number; life: number }): void {
+    this.entities.push({ id: this.nextId++, kind, y: 0, vx: 0, vy: 0, t: 0, power: 1, law: null, spent: false, delay: 0, ox: p.x, amp: 1, hits: 0, ...p });
+  }
+
+  private stepEntities(inert: boolean): void {
+    for (const e of [...this.entities]) {
+      if (e.delay > 0) { e.delay -= DT; continue; }
+      e.t += DT;
+      const a = this.fighters[e.owner], d = this.other(a);
+      switch (e.kind) {
+        case 'apple':
+          e.vy -= G * this.mods.gravity * DT; e.y += e.vy * DT;
+          if (e.y <= 0.55 && !e.spent) {
+            e.spent = true; e.y = 0.55; e.life = e.t + 0.05;
+            this.events.push({ type: 'impact', kind: 'apple', x: e.x, owner: e.owner });
+            // inverse-square falloff outside the core
+            const r = Math.abs(d.x - e.x);
+            if (!inert && r < 2.3 && d.y < 1.6) this.hit(d, a, MOVES.newton.field.dmg * e.power * Math.min(1, 1 / Math.max(1, r * 0.85) ** 2), { kb: 5.5, key: 'newton.field', heavy: true, launch: 6, from: e.x });
+          }
+          break;
+        case 'inertia':
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 0.75 && d.y < 1.5) {
+            e.spent = true; e.life = e.t + 0.12;
+            if (d.invuln > 0) break;
+            const vx = d.vx, was = d.state;
+            // frame laws ignore a held guard, but a parry still answers them
+            const res = this.hit(d, a, MOVES.newton.frame.dmg * e.power, { kb: 0.001, key: 'newton.frame', heavy: false, unblockable: !(was === 'guard' && d.guardT < PARRY_WINDOW) });
+            if (res === 'hit' && d.hp > 0) {
+              const moving = Math.abs(vx) > 2;
+              this.set(d, 'frozen', 1.15 * (e.power > 1 ? 1.25 : 1));
+              d.vx = moving ? Math.sign(vx) * 8.5 : 0; d.vy = 0; d.walled = false;
+              this.events.push({ type: 'freeze', side: d.side, moving });
+            }
+          }
+          break;
+        case 'photon':
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 0.6 && Math.abs(d.y + 1.1 - e.y) < 1.05) {
+            const r = this.hit(d, a, MOVES.einstein.force.dmg * e.power, { kb: 3.2, key: 'einstein.force', heavy: false });
+            if (r !== 'miss') { e.spent = true; e.life = e.t + 0.03; }
+          }
+          break;
+        case 'singularity': {
+          const r = d.x - e.x, ar = Math.abs(r);
+          if (!inert && !e.spent && ar < 4 && d.state !== 'down' && d.state !== 'getup' && d.invuln <= 0) {
+            // pull grows as you get closer; from the edge you can still walk out
+            const pull = Math.min(4.6, 7 / Math.max(0.9, ar));
+            d.x = Math.abs(pull * DT) > ar ? e.x : d.x - Math.sign(r) * pull * DT;
+          }
+          if (e.t >= 0.95 && !e.spent) {
+            e.spent = true;
+            this.events.push({ type: 'impact', kind: 'singularity', x: e.x, owner: e.owner });
+            if (!inert && Math.abs(d.x - e.x) < 1.7 && d.y < 2.4) this.hit(d, a, MOVES.einstein.field.dmg * e.power, { kb: 6.5, key: 'einstein.field', heavy: true, launch: 6, from: a.x });
+          }
+          break;
+        }
+        case 'bubble':
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < (e.t / e.life) * 6.2 && d.invuln <= 0) {
+            e.spent = true;
+            const parry = d.state === 'guard' && d.guardT < PARRY_WINDOW;
+            if (this.hit(d, a, MOVES.einstein.frame.dmg * e.power, { kb: 1.5, key: 'einstein.frame', heavy: false, unblockable: !parry }) === 'hit' && d.hp > 0) {
+              d.dilate = 2.6 * (e.power > 1 ? 1.25 : 1) * this.mods.clocks;
+              // his clock runs normally, so he is simply there already
+              const nx = d.x + d.face * -1.15;
+              a.x = clamp(Math.abs(nx) > WALL ? d.x + d.face * 1.15 : nx, -WALL, WALL); a.y = 0; a.vy = 0;
+              a.face = d.x >= a.x ? 1 : -1; this.set(a, 'idle');
+            }
+          }
+          break;
+        case 'train': case 'sea':
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 2.2) {
+            e.spent = true;
+            this.ultHit(e, d, a, 1, 15, e.x - Math.sign(e.vx) * 3);
+          }
+          break;
+        case 'annihilate': case 'moons': case 'mirrors': case 'coil':
+          if (!inert && !e.spent && e.t > (e.kind === 'annihilate' ? 0.42 : 0.6)) { e.spent = true; if (Math.abs(d.x - e.x) < 3.6) this.ultHit(e, d, a, 1); else this.events.push({ type: 'impact', kind: e.kind, x: e.x, owner: e.owner }); }
+          break;
+        case 'nobel': // physics, then chemistry
+          if (!inert && e.hits < 2 && e.t > 0.42 + e.hits * 0.5) { e.hits++; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, 0.5, e.hits === 2 ? 12 : 1.5); }
+          break;
+        case 'symmetry': // one echo for every law the opponent has shown her this round
+          if (!inert && e.hits < e.amp && e.t > 0.45 + e.hits * 0.34) { e.hits++; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, 1 / e.amp, e.hits === e.amp ? 12 : 1.5); }
+          break;
+
+        /* ---- Galileo ---- */
+        case 'pendulum': {
+          const c = Math.cos((e.t / PENDULUM_T) * 2 * Math.PI); e.x = e.ox - e.amp * c; e.y = 0.95 + c * c * Math.min(1.9, Math.abs(e.amp) * 0.42);
+          if (!inert && !e.spent && e.t > 0.06 && Math.abs(d.x - e.x) < 0.95 && d.y < 1.7) {
+            const r = this.hit(d, a, MOVES.galileo.force.dmg * e.power, { kb: 8, key: 'galileo.force', heavy: true, launch: 4, from: e.x - Math.sign(e.amp) * (e.t < PENDULUM_T / 2 ? 2 : -2) });
+            if (r !== 'miss') { e.spent = true; e.law = null; }
+          }
+          if (e.t > PENDULUM_T * 0.5) e.law = null;
+          break;
+        }
+        case 'ball': // heavy and light, dropped together, landing together
+          e.vy -= G * this.mods.gravity * DT; e.y += e.vy * DT;
+          if (e.y <= e.amp && !e.spent) {
+            e.spent = true; e.y = e.amp; e.life = e.t + 0.35;
+            this.events.push({ type: 'impact', kind: 'ball', x: e.x, owner: e.owner });
+            if (!inert && Math.abs(d.x - e.x) < 1.25 && d.y < 1.6) this.hit(d, a, MOVES.galileo.field.dmg * e.power, { kb: 3.5, key: 'galileo.field', heavy: true, launch: 5.5, from: e.x });
+          }
+          break;
+        case 'deck': // the floor under them is moving; to them it feels like nothing changed
+          if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.72)) { d.drift = -Math.sign(e.vx) * 5.6; d.driftT = 0.62; }
+          break;
+
+        /* ---- Raman ---- */
+        case 'ray':
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 0.6 && Math.abs(d.y + 1.1 - e.y) < 1.0) {
+            const r = this.hit(d, a, MOVES.raman.force.dmg * e.power, { kb: 3.4, key: 'raman.force', heavy: false });
+            if (r !== 'miss') { e.spent = true; e.life = e.t + 0.04; }
+          }
+          break;
+        case 'wave':
+          if (e.t >= 0.86 && !e.spent) {
+            e.spent = true; e.law = null; this.events.push({ type: 'impact', kind: 'wave', x: d.x, owner: e.owner });
+            // still points of a standing wave never move: stand on one and nothing happens
+            const k = Math.abs(Math.cos(((d.x - e.ox) * Math.PI) / NODE_GAP));
+            if (!inert && k > 0.62 && d.y < 1.9) this.hit(d, a, MOVES.raman.field.dmg * e.power * (0.7 + 0.3 * k), { kb: 6, key: 'raman.field', heavy: true, launch: 6 });
+          }
+          break;
+        case 'shift':
+          if (!inert && !e.spent) {
+            e.spent = true; e.law = null;
+            if (Math.abs(d.x - a.x) < 6.6 && d.y < 2.2 && this.frameHit(e, d, a, 0.78)) this.behind(a, d);
+          }
+          break;
+
+        /* ---- Archimedes ---- */
+        case 'lever':
+          if (e.t >= 0.2 && !e.spent) {
+            e.spent = true; e.law = null;
+            const far = (d.x - e.x) * e.amp; this.events.push({ type: 'impact', kind: 'lever', x: clamp(e.x + e.amp * LEVER_REACH * 0.92, -WALL - 1, WALL + 1), owner: e.owner });
+            // torque grows with distance from the fulcrum
+            if (!inert && far > -0.5 && far < LEVER_REACH && d.y < 1.5) this.hit(d, a, MOVES.archimedes.force.dmg * e.power * clamp(far / (LEVER_REACH * 0.85), 0.5, 1), { kb: 5, key: 'archimedes.force', heavy: true, launch: 4 + far * 0.7 });
+          }
+          break;
+        case 'water': {
+          const r = Math.abs(d.x - e.x);
+          if (e.t >= 0.72 && !e.spent) {
+            e.spent = true; e.law = null; this.events.push({ type: 'impact', kind: 'water', x: e.x, owner: e.owner });
+            if (!inert && r < 2.1 && d.y < 1.8) this.hit(d, a, MOVES.archimedes.field.dmg * e.power, { kb: 1.2, key: 'archimedes.field', heavy: true, launch: 9 });
+          }
+          break;
+        }
+        case 'tip':
+          if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.6)) d.tip = 2.2 * (e.power > 1 ? 1.25 : 1);
+          break;
+
+        /* ---- Curie ---- */
+        case 'alpha': // slow, heavy and stopped by a sheet of paper: a guard takes no chip damage
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 0.7 && d.y < 1.55) {
+            const r = this.hit(d, a, MOVES.curie.force.dmg * e.power, { kb: 7, key: 'curie.force', heavy: true, launch: 3.5, noChip: true, from: e.x - e.vx });
+            if (r !== 'miss') { e.spent = true; e.life = e.t + 0.05; }
+          }
+          break;
+        case 'glow': {
+          const r = Math.abs(d.x - e.x), total = MOVES.curie.field.dmg * e.power;
+          if (inert) break;
+          if (e.hits === 0 && e.t > 0.5) {
+            e.hits = 1; e.law = null; this.events.push({ type: 'impact', kind: 'glow', x: e.x, owner: e.owner });
+            if (r < 1.9 && d.y < 1.8) this.hit(d, a, total * 0.4, { kb: 2.5, key: 'curie.field', heavy: false });
+          } else if (e.hits > 0 && e.hits < 7 && e.t > 0.5 + e.hits * 0.42) {
+            e.hits++;
+            // intensity follows 1/r²: two steps back is worth far more than a guard
+            const dose = total * 0.1 * Math.min(1, 1 / Math.max(0.8, r) ** 2);
+            if (r < 3 && d.invuln <= 0 && d.state !== 'dead' && dose > 0.25) this.damage(d, a, dose, 'curie.field', false, 0, d.x, d.y + 1.1);
+          }
+          break;
+        }
+        case 'decay':
+          if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.62)) { d.energy *= 0.5; }
+          break;
+
+        /* ---- Tesla ---- */
+        case 'arc': {
+          const u = e.t / e.life; e.x = e.ox + e.amp * Math.sin(u * Math.PI); const leg = u < 0.5 ? 0 : 1;
+          if (!inert && e.hits <= leg && Math.abs(d.x - e.x) < 0.8 && d.y < 1.6) {
+            const r = this.hit(d, a, MOVES.tesla.force.dmg * e.power, { kb: 2.6, key: 'tesla.force', heavy: false, from: e.x - (leg ? -1 : 1) * Math.sign(e.amp) * 2 });
+            if (r !== 'miss') e.hits = leg + 1;
+          }
+          if (leg) e.law = null;
+          break;
+        }
+        case 'rotor': {
+          const r = d.x - a.x, ar = Math.abs(r); e.x = a.x;
+          if (!inert && !e.spent && ar < 4.7 && d.state !== 'down' && d.state !== 'getup' && d.invuln <= 0 && ar > 1) d.x -= Math.sign(r) * 3.9 * DT;
+          if (e.t >= 0.72 && !e.spent) {
+            e.spent = true; e.law = null; this.events.push({ type: 'impact', kind: 'rotor', x: a.x, owner: e.owner });
+            // flung out on the far side: the field has turned half a revolution
+            if (!inert && ar < 2.5 && d.y < 2) { const to = Math.abs(a.x) > WALL - 1.6 ? Math.sign(r) || 1 : -(Math.sign(r) || 1); if (this.hit(d, a, MOVES.tesla.field.dmg * e.power, { kb: 9, key: 'tesla.field', heavy: true, launch: 6, from: d.x - to }) === 'hit') d.x = clamp(a.x + to * 1.1, -WALL, WALL); }
+          }
+          break;
+        }
+        case 'resonance': {
+          e.x = a.x; const n = e.hits, p = PULSES[n];
+          if (inert || e.spent || !p || e.t < p.t) break;
+          if (a.state !== 'recover') { e.spent = true; break; }
+          const q = this.buf[a.side], ok = n === 0 || q.action === 'strike' || q.action === 'frame';
+          this.events.push({ type: 'pulse', side: a.side, n, ok }); q.action = null; e.hits++; e.law = null;
+          if (!ok) { e.spent = true; e.life = e.t; this.set(a, 'recover', 0.22); break; }
+          if (Math.abs(d.x - a.x) < 5 && d.y < 1.9) this.frameHit(e, d, a, n === 2 ? 0.5 : 0.62, p.dmg, n === 2);
+          break;
+        }
+
+        /* ---- Noether ---- */
+        case 'momentum':
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 0.75 && d.y < 1.6) {
+            const r = this.hit(d, a, (MOVES.noether.force.dmg + e.amp) * e.power, { kb: 6 + e.amp * 0.4, key: 'noether.force', heavy: true, launch: 4, from: e.x - e.vx });
+            if (r !== 'miss') { e.spent = true; e.life = e.t + 0.05; }
+          }
+          break;
+        case 'burst':
+          if (e.t >= 0.8 && !e.spent) {
+            e.spent = true; e.law = null; this.events.push({ type: 'impact', kind: 'burst', x: e.x, owner: e.owner });
+            if (!inert && Math.abs(d.x - e.x) < 1.8 && d.y < 2) this.hit(d, a, (MOVES.noether.field.dmg + e.amp) * e.power, { kb: 6, key: 'noether.field', heavy: true, launch: 6 });
+          }
+          break;
+        case 'rotate':
+          if (!inert && !e.spent) {
+            e.spent = true; e.law = null;
+            if (Math.abs(d.x - a.x) < 7.2 && d.y < 2.2 && this.frameHit(e, d, a, 0.66)) {
+              // half a turn about the midpoint: everything looks the same, except who is where
+              const ax = a.x, dx = d.x; a.x = dx; d.x = ax; a.y = 0; a.vy = 0; a.face = d.x >= a.x ? 1 : -1; this.set(a, 'idle');
+              this.events.push({ type: 'swap', side: a.side, from: ax, to: dx });
+            }
+          }
+          break;
+      }
+    }
+    this.entities = this.entities.filter((e) => e.t < e.life && Math.abs(e.x) < 24);
+  }
+
+  /** advances a frame projectile and reports the moment it reaches the opponent */
+  private touch(e: Entity, d: Fighter, inert: boolean): boolean {
+    e.x += e.vx * DT;
+    if (inert || e.spent || Math.abs(d.x - e.x) >= 0.75 || d.y >= 1.5) return false;
+    e.spent = true; e.life = e.t + 0.12; return true;
+  }
+  /** frame laws ignore a held guard, but a parry still answers them */
+  private frameHit(e: Entity, d: Fighter, a: Fighter, stun: number, dmg = MOVES[a.id].frame.dmg, last = false): boolean {
+    const parry = d.state === 'guard' && d.guardT < PARRY_WINDOW;
+    return this.hit(d, a, dmg * e.power, { kb: last ? 7 : 0.6, key: `${a.id}.frame`, heavy: last, launch: last ? 4 : 0, unblockable: !parry, stun }) === 'hit' && d.hp > 0;
+  }
+  private behind(a: Fighter, d: Fighter): void {
+    const from = a.x, nx = d.x - d.face * 1.15;
+    a.x = clamp(Math.abs(nx) > WALL ? d.x + d.face * 1.15 : nx, -WALL, WALL); a.y = 0; a.vy = 0;
+    a.face = d.x >= a.x ? 1 : -1; this.set(a, 'idle'); this.events.push({ type: 'swap', side: a.side, from, to: a.x });
+  }
+  /** ultimates pierce invulnerability; a guard survives them at a price */
+  private ultHit(e: Entity, d: Fighter, a: Fighter, share: number, kb = 12, from = a.x): void {
+    this.events.push({ type: 'impact', kind: e.kind, x: e.kind === 'train' || e.kind === 'sea' ? d.x : e.x, owner: e.owner });
+    d.invuln = 0; const key: LawKey = `${a.id}.ult`, dmg = ULT_DMG * share;
+    if (d.state === 'guard') this.hit(d, a, dmg * 2.6, { kb, key, heavy: true, noParry: true, flat: true });
+    else this.hit(d, a, dmg, { kb, key, heavy: true, launch: kb > 5 ? 7.5 : 4, from, flat: share < 1 });
+  }
+
+  /* ------------------------------------------------------------ clash */
+
+  private startClash(law: Law | 'ult'): void {
+    this.clash = { law, t: 0, bal: 0 };
+    for (const f of this.fighters) { f.law = null; f.vx = 0; f.vy = 0; f.y = 0; this.set(f, 'clash'); f.invuln = 0; f.face = this.other(f).x >= f.x ? 1 : -1; }
+    const [a, b] = this.fighters;
+    const mid = clamp((a.x + b.x) / 2, -WALL + 2.4, WALL - 2.4), s = a.x <= b.x ? 1 : -1;
+    a.x = mid - s * 2.4; b.x = mid + s * 2.4;
+    this.buf[0].action = this.buf[1].action = null;
+    this.events.push({ type: 'clash', law });
+  }
+
+  private stepClash(inputs: Input[]): void {
+    const c = this.clash!;
+    c.t += DT;
+    for (const f of this.fighters) f.t += DT;
+    const press = (p: Input) => (p.mash || p.strike || p.law || p.jump || p.ult ? 1 : 0);
+    if (c.t > 0.35) c.bal += (press(inputs[0]) - press(inputs[1])) * 0.095;
+    this.buf[0].action = this.buf[1].action = null;
+    if (Math.abs(c.bal) < 1 && c.t < 3) return;
+    const w: Side | -1 = Math.abs(c.bal) < 0.06 ? -1 : c.bal > 0 ? 0 : 1;
+    this.clash = null;
+    this.events.push({ type: 'clashEnd', winner: w });
+    for (const f of this.fighters) this.set(f, 'idle');
+    if (w === -1) { for (const f of this.fighters) { f.vx = -f.face * 9; this.set(f, 'stagger', 0.5); } return; }
+    const a = this.fighters[w], d = this.other(a);
+    this.hit(d, a, c.law === 'ult' ? ULT_DMG : 17, { kb: 11, key: `${a.id}.${c.law}`, heavy: true, launch: 6, unblockable: true });
+  }
+
+  /* ------------------------------------------------------------ rounds */
+
+  private endRound(loser: Side, time: boolean): void {
+    if (this.phase !== 'fight') return;
+    const l = this.fighters[loser], w = this.other(l);
+    this.phase = 'ko'; this.phaseT = 0; this.clash = null;
+    w.wins++;
+    this.set(l, 'dead'); this.set(w, 'win');
+    w.law = null; l.law = null; w.dilate = l.dilate = 0;
+    this.events.push({ type: 'ko', loser, time, perfect: w.hp >= 99.5 });
+  }
+
+  private nextRound(): void {
+    const w = this.fighters.find((f) => f.wins >= 2);
+    if (w) { this.phase = 'over'; this.phaseT = 0; this.winner = w.side; this.events.push({ type: 'over', winner: w.side }); return; }
+    this.round++; this.phase = 'intro'; this.phaseT = 0; this.time = ROUND_TIME; this.entities = []; this.hitstop = 0;
+    this.fighters = this.fighters.map((f) => ({ ...spawn(f.id, f.side), wins: f.wins, ult: f.ult, energy: Math.max(40, f.energy * 0.5), castId: f.castId })) as [Fighter, Fighter];
+    this.buf = [{ action: null, ttl: 0 }, { action: null, ttl: 0 }];
+    this.events.push({ type: 'round', n: this.round });
+  }
+}
+
+function spawn(id: FighterId, side: Side): Fighter {
+  return {
+    id, side, x: side ? 2.2 : -2.2, y: 0, vx: 0, vy: 0, face: side ? -1 : 1, hp: 100, energy: 45, ult: 0, state: 'idle', t: 0, dur: 0,
+    law: null, power: 1, countered: false, combo: 0, struck: false, guardT: 9, dilate: 0, invuln: 0, juggled: 0, castId: 0, wins: 0, walled: false, startX: 0,
+    tip: 0, drift: 0, driftT: 0, stored: 0, recent: 0, used: [],
+  };
+}
