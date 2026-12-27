@@ -186,7 +186,7 @@ export class Stage {
     this.arena.update(c, f.time);
     this.views.forEach((w, i) => { w.model.bones.head.getWorldPosition(this.director.heads[i]); this.director.heads[i].y += 0.1; });
     this.director.update(f, c, realMs / 1000);
-    const filming = this.film.update(f, c, dt, this.cam, this.reduced); if (filming !== this.filming) { this.filming = filming; this.arena.hidden = filming; if (!filming) this.cam.updateProjectionMatrix(); } v.curtain = filming;
+    const filming = this.film.update(f, c, dt, this.cam, this.reduced); if (filming !== this.filming) { this.filming = filming; if (!filming) { this.arena.hidden = false; this.cam.updateProjectionMatrix(); } } if (filming) this.arena.hidden = true; v.curtain = filming;
 
     const u = this.overlay.material.uniforms, r = realMs / 1000;
     const drama = f.fighters.some((p) => p.state === 'ultcast') || f.entities.some((e) => BIG.has(e.kind)) ? 0.74 : f.clash ? 0.66 : f.fighters.some((p) => p.state === 'cast' || p.state === 'rush') || f.entities.length ? 0.5 : f.phase === 'ko' ? 0.35 : 0;

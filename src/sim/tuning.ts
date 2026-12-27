@@ -39,9 +39,9 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     frame: { cost: 26, windup: 0.72, recover: 0.35, dmg: 6 },
   },
   tesla: {
-    force: { cost: 30, windup: 0.74, recover: 0.42, dmg: 9 },
-    field: { cost: 35, windup: 0.82, recover: 0.6, dmg: 20 },
-    frame: { cost: 28, windup: 0.72, recover: 1.15, dmg: 5 },
+    force: { cost: 30, windup: 0.74, recover: 0.42, dmg: 10 },
+    field: { cost: 35, windup: 0.82, recover: 0.6, dmg: 21 },
+    frame: { cost: 28, windup: 0.72, recover: 1.15, dmg: 6 },
   },
   noether: {
     force: { cost: 30, windup: 0.8, recover: 0.4, dmg: 9.5 },
@@ -49,12 +49,12 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     frame: { cost: 28, windup: 0.72, recover: 0.3, dmg: 8 },
   },
   aryabhata: {
-    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 15 },
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
     field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 20 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },
   bhaskara: {
-    force: { cost: 28, windup: 0.75, recover: 0.42, dmg: 17 },
+    force: { cost: 28, windup: 0.75, recover: 0.42, dmg: 16 },
     field: { cost: 35, windup: 0.84, recover: 0.5, dmg: 16 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },

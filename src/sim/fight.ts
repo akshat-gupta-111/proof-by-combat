@@ -327,7 +327,7 @@ export class Fight {
       case 'bhaskara.frame': shot('cycle', 14.5); break;
 
       case 'sushruta.force': shot('needle', 17, 0.62); break;
-      case 'sushruta.field': this.add('smoke', { ...base, x: clamp(f.x + s * 1.3, -WALL, WALL), y: 1, life: 3.2 }); break;
+      case 'sushruta.field': this.add('smoke', { ...base, x: clamp(f.x + s * Math.min(2.2, Math.abs(o.x - f.x)), -WALL, WALL), y: 1, life: 3.2 }); break;
       case 'sushruta.frame': shot('marma', 14.5); break;
 
       case 'patanjali.force': this.add('breath', { ...base, x: f.x + s * 0.8, y: 1.2, vx: s * 15, life: 1.1, amp: f.still }); break;
@@ -759,12 +759,12 @@ export class Fight {
           if (e.t > 0.45 + e.hits * 0.4 && e.hits < 7) {
             const first = e.hits++ === 0, share = MOVES.sushruta.field.dmg * e.power;
             if (first) { e.law = null; this.events.push({ type: 'impact', kind: 'smoke', x: e.x, owner: e.owner }); }
-            if (Math.abs(d.x - e.x) < 1.9 && d.y < 1.8) {
+            if (Math.abs(d.x - e.x) < 2.4 && d.y < 1.8) {
               if (first) this.hit(d, a, share * 0.4, { kb: 3, key: 'sushruta.field', heavy: false });
               else if (d.invuln <= 0 && d.state !== 'dead') this.damage(d, a, share * 0.1, 'sushruta.field', false, 0, d.x, d.y + 1.1);
             }
             // the same smoke that stings an intruder keeps a sickroom clean
-            if (this.phase === 'fight' && Math.abs(a.x - e.x) < 1.9 && a.hp < 100) { a.hp = Math.min(100, a.hp + 0.8); this.events.push({ type: 'heal', side: a.side, amount: 0.8 }); }
+            if (this.phase === 'fight' && Math.abs(a.x - e.x) < 2.4 && a.hp < 100) { a.hp = Math.min(100, a.hp + 0.8); this.events.push({ type: 'heal', side: a.side, amount: 0.8 }); }
           }
           break;
         case 'marma':

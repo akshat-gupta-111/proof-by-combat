@@ -103,7 +103,7 @@ export class Arena {
     map.repeat.y = depth / (46 / v.repeat[0]) * 1; // square texels whatever the depth
     const solid = (g: Geo[], m: THREE.Material, cast: boolean) => { if (!g.length) return; const o = new THREE.Mesh(mergeGeometries(g), m); o.castShadow = cast; o.receiveShadow = m === this.mat; o.matrixAutoUpdate = false; group.add(o); reflect(o); };
     solid(v.S, this.mat, false); solid(v.C, this.mat, true); solid(v.E, this.lit, false); v.S = v.C = v.E = [];
-    for (const o of v.extras) { group.add(o); const m = o as THREE.Mesh; const t = m.material as THREE.Material; if (!t.transparent) { reflect(o); continue; }
+    for (const o of v.extras) { group.add(o); const m = o as THREE.Mesh; const t = m.material as THREE.Material; if (!t?.transparent) { o.traverse((q) => { reflect(q); }); continue; }
       // blended in the opaque pass, so the cast dimmer darkens it with the rest of the scene
       t.transparent = false; if (t.blending === THREE.NormalBlending) t.blending = THREE.CustomBlending; o.userData.glass = true; }
     group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.renderOrder = o.userData.glass ? -3 : -5; });
