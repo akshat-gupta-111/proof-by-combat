@@ -29,6 +29,8 @@ export class Stage {
   private lines = 0; private flash = 0; private flashColor = new THREE.Color(1, 1, 1); private inv = 0; private dim = 0;
   readonly gov = new Governor(); private mirror = new Mirror(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
   set menu(v: boolean) { this.director.menu = v; }
+  /** frame only the player's fighter while they choose one */
+  set solo(v: boolean) { this.director.solo = v; }
   get reduced(): boolean { return this.director.reduced; }
 
   constructor(readonly canvas: HTMLCanvasElement) {

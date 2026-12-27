@@ -1,3 +1,4 @@
+import type { PlaceId } from '../meta/places';
 import type { Fight } from '../sim/fight';
 import type { FighterId, Input, Side } from '../sim/types';
 import { Lockstep } from './lockstep';
@@ -5,7 +6,7 @@ import { MeetWire } from './meet';
 import { checksum, parse, type PeerMsg } from './protocol';
 
 export type Start = Extract<PeerMsg, { t: 'start' }>;
-export type Phase = 'lobby' | 'select' | 'load' | 'fight' | 'result';
+export type Phase = 'lobby' | 'select' | 'place' | 'load' | 'fight' | 'result';
 /** the part of a WebSocket this needs, so tests can supply their own */
 export interface Wire { send(s: string): void; close(): void; onopen: (() => void) | null; onclose: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null }
 export interface VersusHooks {
@@ -38,6 +39,8 @@ export class Versus {
   code = '';
   side: Side = 0; picks: [FighterId, FighterId] = ['newton', 'einstein']; ready: [boolean, boolean] = [false, false];
   match = 0; score: [number, number] = [0, 0]; again: [boolean, boolean] = [false, false]; peerPaused = false;
+  /** where the next match is fought. The host chooses; empty until they first do. */
+  place: PlaceId | null = null;
   private lock: Lockstep | null = null; private wire!: Wire; private loaded = [-1, -1]; private go: (() => void) | null = null;
   private sums = new Map<number, number>(); private closed = false;
 
@@ -59,11 +62,15 @@ export class Versus {
   leave(): void { this.say({ t: 'leave' }); this.reset(); }
 
   get rival(): Side { return this.side === 0 ? 1 : 0; }
-  /** the arena alternates between the two players' home grounds */
-  get home(): Side { return this.match % 2 === 0 ? 1 : 0; }
+  get hosting(): boolean { return this.side === 0; }
   pick(id: FighterId): void { if (this.phase !== 'select' || this.ready[this.side]) return; this.picks[this.side] = id; this.tell({ t: 'pick', id }); this.on.change(); }
-  setReady(on: boolean): void { if (this.phase !== 'select') return; this.ready[this.side] = on; this.tell({ t: 'ready', on }); this.on.change(); this.maybeStart(); }
-  rematch(): void { if (this.phase !== 'result') return; this.again[this.side] = true; this.tell({ t: 'again', m: this.match }); this.on.change(); this.maybeStart(); }
+  /** Taking it back on the location screen returns both players to their scientists. */
+  setReady(on: boolean): void { if (this.phase !== 'select' && (this.phase !== 'place' || on)) return; this.phase = 'select'; this.ready[this.side] = on; this.tell({ t: 'ready', on }); this.on.change(); this.advance(); }
+  /** the host looks at a location; the other player sees it too */
+  setPlace(id: PlaceId): void { if (!this.hosting || this.phase !== 'place') return; this.place = id; this.tell({ t: 'place', id }); this.on.change(); }
+  /** the host settles on the location, which starts the match */
+  confirm(): void { if (this.hosting && this.phase === 'place') this.launch(); }
+  rematch(): void { if (this.phase !== 'result') return; this.again[this.side] = true; this.tell({ t: 'again', m: this.match }); this.on.change(); this.advance(); }
   backToSelect(): void { this.tell({ t: 'select', m: this.match }); this.choose('back'); }
   pause(on: boolean): void { this.tell({ t: 'pause', on }); }
 
@@ -80,7 +87,7 @@ export class Versus {
 
   private say(o: object): void { if (this.net === 'open') this.wire.send(JSON.stringify(o)); }
   private tell(m: PeerMsg): void { if (this.net === 'open') this.wire.send('>' + JSON.stringify(m)); }
-  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = false; this.lock = null; this.go = null; this.match = 0; this.score = [0, 0]; this.peerPaused = false; }
+  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = false; this.lock = null; this.go = null; this.match = 0; this.score = [0, 0]; this.place = null; this.peerPaused = false; }
   private choose(why: 'paired' | 'back' | 'desync'): void { this.phase = 'select'; this.lock = null; this.go = null; this.ready = [false, false]; this.peerPaused = false; this.on.select(why); }
 
   private server(raw: string): void {
@@ -95,9 +102,11 @@ export class Versus {
   }
   private peer(m: PeerMsg): void {
     switch (m.t) {
-      case 'pick': if (this.phase === 'select') { this.picks[this.rival] = m.id; this.on.change(); } break;
-      case 'ready': if (this.phase === 'select') { this.ready[this.rival] = m.on; this.on.change(); this.maybeStart(); } break;
-      case 'again': if (this.phase === 'result' && m.m === this.match) { this.again[this.rival] = true; this.on.change(); this.maybeStart(); }
+      case 'pick': if (this.phase === 'select' || this.phase === 'place') { this.picks[this.rival] = m.id; this.on.change(); } break;
+      case 'ready': if (this.phase === 'select' || this.phase === 'place') { this.ready[this.rival] = m.on; if (!m.on) this.phase = 'select'; this.on.change(); this.advance(); } break;
+      // if we took our own ready back while this was on its way, the host is about to hear of it
+      case 'place': if (!this.hosting && this.ready[1] && (this.phase === 'select' || this.phase === 'place')) { this.phase = 'place'; this.place = m.id; this.on.change(); } break;
+      case 'again': if (this.phase === 'result' && m.m === this.match) { this.again[this.rival] = true; this.on.change(); this.advance(); }
         // their last tick can finish a moment before ours: remember the answer
         else if (this.phase === 'fight' && m.m === this.match) this.early = m.m; break;
       case 'select': if (m.m === this.match && this.phase !== 'select' && this.phase !== 'lobby') this.choose('back'); break;
@@ -110,17 +119,21 @@ export class Versus {
   }
   private early = -1;
   /** call after the result screen is up, in case the other player already asked for a rematch */
-  catchUp(): void { if (this.early === this.match) { this.again[this.rival] = true; this.on.change(); this.maybeStart(); } }
+  catchUp(): void { if (this.early === this.match) { this.again[this.rival] = true; this.on.change(); this.advance(); } }
 
+  /** The host moves both players on: from scientists to the location, and from the result to a rematch in the same place. */
+  private advance(): void {
+    if (!this.hosting) return;
+    if (this.phase === 'select' && this.ready[0] && this.ready[1]) { this.phase = 'place'; this.setPlace(this.place ?? this.picks[1]); }
+    else if (this.phase === 'result' && this.again[0] && this.again[1]) this.launch();
+  }
   /** the host starts every match, so both computers always agree on what was chosen */
-  private maybeStart(): void {
-    const all = this.phase === 'select' ? this.ready : this.phase === 'result' ? this.again : [false, false];
-    if (this.side !== 0 || !all[0] || !all[1]) return;
-    const s: Start = { t: 'start', m: this.match + 1, a: this.picks[0], b: this.picks[1], home: this.home, sky: this.match % 3 };
+  private launch(): void {
+    const s: Start = { t: 'start', m: this.match + 1, a: this.picks[0], b: this.picks[1], place: this.place ?? this.picks[1], sky: this.match % 3 };
     this.tell(s); this.begin(s);
   }
   private begin(s: Start): void {
-    this.phase = 'load'; this.match = s.m; this.picks = [s.a, s.b]; this.peerPaused = false; this.sums.clear();
+    this.phase = 'load'; this.match = s.m; this.picks = [s.a, s.b]; this.place = s.place; this.peerPaused = false; this.sums.clear();
     this.lock = new Lockstep(this.side, (n, v) => this.tell({ t: 'in', m: s.m, n, v })); this.on.start(s);
   }
   private maybeGo(): void { if (this.go && this.loaded.every((m) => m === this.match)) { const g = this.go; this.go = null; g(); } }

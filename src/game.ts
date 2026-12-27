@@ -1,9 +1,12 @@
 import { Bot } from './ai/bot';
 import { Audio } from './audio/audio';
 import { LAW_COLOR, LAW_LABEL, LAWS } from './meta/laws';
+import { keyName, lookup, readLayout, type Action } from './meta/controls';
+import { PLACES, type PlaceId } from './meta/places';
 import { NAME } from './meta/roster';
 import { botLevel, dailyRival, duelLevel, duelReady, experimentFor, loadSave, nextUp, owned, owns, rankOf, settle, skiesFor, store, today, trialFor, type Save } from './meta/save';
 import type { Stage } from './render/stage';
+import type { Sky } from './render/arena';
 import { Fight } from './sim/fight';
 import { DT } from './sim/tuning';
 import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Side } from './sim/types';
@@ -12,10 +15,6 @@ import { BIG } from './render/director';
 import { Versus, type Start } from './net/versus';
 import * as screens from './ui/screens';
 
-const KEYS: Record<string, PadKey> = {
-  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyJ: 'strike', KeyX: 'strike',
-  KeyK: 'guard', KeyS: 'guard', ArrowDown: 'guard', Digit1: 'force', KeyU: 'force', Digit2: 'field', KeyI: 'field', Digit3: 'frame', KeyO: 'frame', Digit4: 'ult', KeyL: 'ult',
-};
 type Sound = Parameters<Audio['play']>[0];
 /** what each scientist's laws sound like when they leave the hand */
 const VOICE: Partial<Record<LawKey, Sound>> = {
@@ -23,12 +22,6 @@ const VOICE: Partial<Record<LawKey, Sound>> = {
   'tesla.force': 'zap', 'tesla.field': 'zap', 'tesla.ult': 'zap', 'noether.force': 'chime', 'noether.frame': 'chime', 'noether.ult': 'chime', 'galileo.force': 'whoosh', 'archimedes.force': 'whoosh', 'newton.force': 'whoosh', 'newton.ult': 'train',
 };
 const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', ball: 'clang', lever: 'clang', nobel: 'clang', rotor: 'zap', coil: 'zap', glow: 'geiger', wave: 'chime' };
-
-/** place and year on the versus card, known before the arena itself is built */
-const PLACES: Record<FighterId, [string, string]> = {
-  newton: ['The Orchard, Woolsthorpe', '1666'], einstein: ['Relativity Terminus, Bern', '1905'], galileo: ['Field of Miracles, Pisa', '1589'], raman: ['SS Narkunda, Mediterranean Sea', '1921'],
-  archimedes: ['Harbour of Syracuse', '213 BC'], curie: ['The Shed, Paris', '1898'], tesla: ['The Lightning House, Colorado Springs', '1899'], noether: ['Hall of Symmetry, Göttingen', '1918'],
-};
 
 export class Game {
   readonly save = loadSave();
@@ -42,6 +35,9 @@ export class Game {
   private prev: [number, number, number, number] = [0, 0, 0, 0];
   private tally = { counters: 0, parries: 0, perfect: false }; private landed: Partial<Record<LawKey, number>> = {}; private lawsBefore = { ...this.save.laws };
   private side: FighterId; private rival: FighterId = 'einstein'; private duel = false; private trial = false; private guest = false; private want = 0; private last2 = '';
+  /** where the next match is fought, and the pairing it was chosen for */
+  private place: PlaceId = 'einstein'; private placedFor = ''; private viewT = 0;
+  private bound = lookup(this.save.keys);
   private daily = false; private focus = false; private coachStep = -1; private strikes = 0; private coachHold = 0; private endT = 0; private readSaid = false; private matchNo = 0;
 
   /** the two-player session, and which side of the fight this player controls (always 0 against the CPU) */
@@ -55,15 +51,15 @@ export class Game {
     if (import.meta.env.DEV && as && ROSTER.includes(as)) this.side = as;
     if (vs && ROSTER.includes(vs)) { this.rival = vs; this.guest = true; } else this.rival = this.nextRival();
     stage.onSmash = () => this.audio.play('smash');
-    this.ui = new UI((k, d) => this.press(k, d), () => this.pause());
+    this.ui = new UI((k, d) => this.press(k, d), () => this.pause()); this.ui.keys(this.save.keys); void readLayout().then(() => this.ui.keys(this.save.keys));
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.mode === 'fight') { this.paused ? this.resume() : this.pause(); return; }
       if (e.code === 'Escape' && this.mode === 'menu' && !this.ui.open && this.back) { this.back(); return; }
-      const k = KEYS[e.code];
+      const k = this.bound.get(e.code);
       if (!k || e.metaKey || e.ctrlKey || e.altKey || this.mode !== 'fight' || this.paused || this.ui.open) return;
       e.preventDefault(); if (!e.repeat) this.press(k, true);
     });
-    addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) this.press(k, false); });
+    addEventListener('keyup', (e) => { const k = this.bound.get(e.code); if (k) this.press(k, false); });
     addEventListener('blur', () => this.held.clear());
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.pause(); this.audio.suspend(true); } else this.audio.suspend(false); });
     addEventListener('pointerdown', () => this.audio.unlock(), { capture: true }); addEventListener('keydown', () => this.audio.unlock(), { capture: true });
@@ -111,7 +107,7 @@ export class Game {
 
   private hooks: MenuHooks = {
     back: () => { this.audio.play('ui'); this.modes(); },
-    state: () => ({ side: this.side, rival: this.rival, duel: !this.trial && duelReady(this.save, this.rival), trial: this.trial, place: this.stage.place.name }),
+    state: () => ({ side: this.side, rival: this.rival, duel: !this.trial && duelReady(this.save, this.rival), trial: this.trial }),
     pick: (id) => {
       this.trial = !owns(this.save, id); this.side = id; if (!this.trial) { this.save.side = id; store(this.save); }
       if (this.rival === id) this.rival = this.nextRival(); this.change();
@@ -121,13 +117,15 @@ export class Game {
       this.guest = false; this.rival = id ?? pool[(pool.indexOf(this.rival) + 1) % pool.length]; this.change();
     },
     gold: () => { this.save.plain = !this.save.plain; store(this.save); this.change(); },
-    fight: (d) => void this.begin(d), codex: () => { this.audio.play('ui'); this.ui.codex(this.save, () => {}); }, how: () => { this.audio.play('ui'); this.ui.how(() => {}); },
+    fight: (d) => { if (d) void this.begin(true); else { this.audio.play('ui'); this.locate(); } }, controls: () => { this.audio.play('ui'); this.controls(() => {}); }, codex: () => { this.audio.play('ui'); this.ui.codex(this.save, () => {}); }, how: () => { this.audio.play('ui'); this.ui.how(() => {}, this.save.keys); },
     sound: () => { this.save.sound = !this.save.sound; this.audio.toggle(this.save.sound); store(this.save); },
   };
 
+  private controls(done: () => void): void { this.ui.controls(this.save.keys, () => { this.held.clear(); this.bound = lookup(this.save.keys); this.ui.keys(this.save.keys); store(this.save); }, done); }
+
   /** leave any fight and stand on the menu stage */
   private rest(): void {
-    this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0;
+    this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0;
     this.ui.coach(null); this.ui.threat(null); this.ui.clash(false); this.ui.screen('menu');
   }
   title(): void { this.rest(); this.back = null; screens.title(this.ui, () => { this.audio.play('ui'); this.modes(); }); }
@@ -136,32 +134,46 @@ export class Game {
     screens.modes(this.ui, this.save, { ...this.hooks, solo: () => { this.audio.play('ui'); this.menu(); }, two: () => { this.audio.play('ui'); this.two(); }, back: () => this.title() });
   }
 
-  menu(): void {
-    this.rest(); this.back = this.hooks.back;
-    if (!owns(this.save, this.side) && !(import.meta.env.DEV && location.search.includes('as='))) this.side = this.save.side; this.trial = false;
-    if (!this.guest) this.rival = this.nextRival();
+  /** `keep` returns from the location screen without forgetting the pairing */
+  menu(keep = false): void {
+    this.rest(); this.stage.solo = true; this.back = this.hooks.back;
+    if (!keep) {
+      if (!owns(this.save, this.side) && !(import.meta.env.DEV && location.search.includes('as='))) this.side = this.save.side; this.trial = false;
+      if (!this.guest) this.rival = this.nextRival();
+    }
     this.ui.menu(this.save, this.hooks);
     const [a, b] = this.fight.fighters; if (a.id !== this.side || b.id !== this.rival || this.shownFight !== this.fight) void this.show().then(() => (this.shownFight = this.fight));
   }
+  /** Solo: choose where to fight. Starts on the rival's home ground. */
+  private locate(): void {
+    this.rest(); const pair = `${this.side}/${this.rival}`; if (pair !== this.placedFor) { this.placedFor = pair; this.place = this.rival; }
+    this.back = () => { this.audio.play('ui'); this.menu(true); };
+    const draw = () => screens.places(this.ui, { picked: this.place, choosing: true, title: 'Choose the fight location', go: this.trial ? `Try ${NAME[this.side]}` : duelReady(this.save, this.rival) ? `Duel ${NAME[this.rival]}` : 'Fight here', back: 'Back', note: `${NAME[this.side]} against ${NAME[this.rival]}` }, {
+      pick: (id) => { if (id === this.place) return; this.audio.play('ui'); this.place = id; draw(); this.look(id, this.sky.at(-1)!); }, go: () => void this.begin(false), back: () => this.back?.(),
+    });
+    draw(); void this.pose(this.side, this.rival, this.place, this.golden).then(() => (this.shownFight = null));
+  }
+  /** show a location behind the menu once the player rests on it: building one takes a moment */
+  private look(id: PlaceId, sky: Sky): void { clearTimeout(this.viewT); this.viewT = window.setTimeout(() => { if (this.mode === 'menu') this.stage.setVenue(id, sky); }, 140); }
   private shownFight: Fight | null = null; private busy = false;
 
   async begin(daily: boolean): Promise<void> {
     if (this.busy) return; this.busy = true;
-    const s = this.save, me = this.side, foe = daily ? dailyRival(me) : this.rival, duel = !daily && !this.trial && duelReady(s, foe), key = `${me}/${foe}`;
-    this.audio.play('ui'); this.want++;
+    const s = this.save, me = this.side, foe = daily ? dailyRival(me) : this.rival, duel = !daily && !this.trial && duelReady(s, foe), home = daily ? foe : this.place, key = `${me}/${foe}/${home}`;
+    this.audio.play('ui'); this.want++; clearTimeout(this.viewT);
     try {
       // straight back in for a rematch; otherwise the versus card covers the loading
       if (duel || key !== this.last2 || !this.stage.ready(me, foe)) {
-        const place = PLACES[foe], card = this.ui.versus(me, foe, { duel, trial: this.trial, place: place[0], year: place[1], tries: s.duels[foe] ?? 0 });
+        const place = PLACES[home], card = this.ui.versus(me, foe, { duel, trial: this.trial, place: place[0], year: place[1], tries: s.duels[foe] ?? 0 });
         await this.stage.fetch(me, foe); await new Promise((r) => setTimeout(r, 380)); // let the card finish sliding in
-        this.stage.setVenue(foe, this.sky[this.matchNo % this.sky.length]); this.stage.warmUp(me, foe); card.ready(); await card.go;
+        this.stage.setVenue(home, this.sky[this.matchNo % this.sky.length]); this.stage.warmUp(me, foe); card.ready(); await card.go;
       }
     } catch { this.busy = false; this.ui.close(); this.menu(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); return; }
     this.busy = false; this.last2 = key; this.duel = duel; this.daily = daily;
     if (this.trial) { s.trial = today(); store(s); }
     const lvl = duel ? duelLevel(s, foe) : botLevel(s), mods = daily ? experimentFor().mods : NO_MODS;
     this.fight = new Fight(me, foe, mods); this.bot = new Bot(1, lvl, s.habits);
-    this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(foe, this.sky[this.matchNo++ % this.sky.length]); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden);
+    this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(home, this.sky[this.matchNo++ % this.sky.length]); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden);
     this.tally = { counters: 0, parries: 0, perfect: false }; this.landed = {}; this.hurt = { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
     this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
     this.ui.close(); this.ui.begin(this.fight); this.ui.screen('fight'); this.audio.intensity(0.8);
@@ -170,7 +182,7 @@ export class Game {
   pause(): void {
     if (this.mode !== 'fight' || this.paused || this.fight.phase === 'over') return;
     this.vs?.pause(true); this.paused = true; this.held.clear(); this.edge = {}; this.audio.intensity(0.1);
-    const show = () => this.ui.pause(() => this.resume(), () => (this.vs ? this.leave() : this.menu()), () => this.ui.how(show), this.vs ? 'The match waits for you on both computers.' : ''); show();
+    const show = () => this.ui.pause(() => this.resume(), () => (this.vs ? this.leave() : this.menu()), () => this.ui.how(show, this.save.keys), () => this.controls(show), this.vs ? 'The match waits for you on both computers.' : ''); show();
   }
   private resume(): void { this.vs?.pause(false); this.paused = false; this.ui.close(); this.audio.intensity(0.8); this.acc = 0; }
 
@@ -179,7 +191,7 @@ export class Game {
   two(code: string | null = null): void {
     this.rest();
     const v = (this.vs = new Versus({
-      change: () => { if (this.vs !== v) return; if (v.phase === 'lobby') this.lobby(); else if (v.phase === 'select') this.choose(); else if (v.phase === 'result') screens.verdictState(this.ui, v); },
+      change: () => { if (this.vs !== v) return; if (v.phase === 'lobby') this.lobby(); else if (v.phase === 'select') this.choose(); else if (v.phase === 'place') this.locateTwo(); else if (v.phase === 'result') screens.verdictState(this.ui, v); },
       select: (why) => { this.rest(); this.audio.play('ui'); this.choose(); if (why === 'desync') this.ui.toast('The two computers fell out of step, so that match was stopped.'); },
       start: (s) => void this.beginTwo(v, s),
       gone: (why) => { this.rest(); this.lobby(); this.ui.toast(why === 'left' ? 'The other player left.' : 'The connection to the game server was lost.'); },
@@ -194,12 +206,21 @@ export class Game {
   private leave(): void { this.vs?.leave(); this.audio.play('ui'); this.rest(); this.lobby(); }
   private posed = '';
   private choose(): void {
-    const v = this.vs!, [a, b] = v.picks, home = v.picks[v.home], key = `${a}/${b}/${home}`; this.back = () => this.leave();
-    if (key !== this.posed) { this.posed = key; void this.pose(a, b, home, false); }
-    screens.select(this.ui, v, { place: PLACES[home][0], pick: (id) => { this.audio.play('ui'); v.pick(id); }, ready: (on) => { this.audio.play(on ? 'counter' : 'ui'); v.setReady(on); }, leave: () => this.leave() });
+    const v = this.vs!, a = v.picks[v.side], b = v.picks[v.rival], key = `${a}/${b}`; this.back = () => this.leave(); this.stage.solo = true;
+    // each player sees their own scientist up front, whichever side they will fight on
+    if (key !== this.posed) { this.posed = key; void this.pose(a, b, v.place ?? v.picks[1], false); }
+    screens.select(this.ui, v, { controls: this.hooks.controls, pick: (id) => { this.audio.play('ui'); v.pick(id); }, ready: (on) => { this.audio.play(on ? 'counter' : 'ui'); v.setReady(on); }, leave: () => this.leave() });
+  }
+  /** Two players: the host chooses where to fight while the other player watches. */
+  private locateTwo(): void {
+    const v = this.vs!, [a, b] = v.picks, id = v.place!, key = `${a}/${b} place`; this.stage.solo = false; this.back = () => { this.audio.play('ui'); v.setReady(false); };
+    if (key !== this.posed) { this.posed = key; void this.pose(a, b, id, false).then(() => { if (this.posed === key && v.place) this.look(v.place, this.sky.at(-1)!); }); } else this.look(id, this.sky.at(-1)!);
+    screens.places(this.ui, { picked: id, choosing: v.hosting, title: v.hosting ? 'Choose the fight location' : 'The host is choosing the location', go: 'Fight here', back: 'Change scientist', note: v.hosting ? 'The other player sees what you pick.' : 'The match starts when they decide.' }, {
+      pick: (p) => { if (p !== v.place) { this.audio.play('ui'); v.setPlace(p); } }, go: () => v.confirm(), back: () => this.back?.(),
+    });
   }
   private async beginTwo(v: Versus, s: Start): Promise<void> {
-    const live = () => this.vs === v && v.match === s.m && (v.phase === 'load' || v.phase === 'fight'), home = s.home === 0 ? s.a : s.b, sky = (['day', 'sunset', 'night'] as const)[s.sky];
+    const live = () => this.vs === v && v.match === s.m && (v.phase === 'load' || v.phase === 'fight'), home = s.place, sky = (['day', 'sunset', 'night'] as const)[s.sky];
     this.rest(); this.want++; this.posed = ''; this.back = () => this.leave(); this.ui.close();
     const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[home][0], year: PLACES[home][1], tries: 0 });
     try { await this.stage.fetch(s.a, s.b); await new Promise((r) => setTimeout(r, 380)); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
@@ -244,12 +265,12 @@ export class Game {
   }
   private plan(s: Save, o: { won: boolean; rematch: boolean; unlocked: FighterId | null; foe: FighterId; wasGuest: boolean; wasTrial: boolean; readyBefore: FighterId[] }): { next: string; primary: string; go: () => void } {
     const up = nextUp(s), who = (id: FighterId) => (id === 'noether' && !duelReady(s, id) ? 'the last challenger' : NAME[id]), home = () => { if (!owns(s, this.side)) this.side = s.side; };
-    if (o.unlocked) { const id = o.unlocked; return { next: up && !up.ready ? `Next: ${who(up.id)}, about ${up.wins} win${up.wins > 1 ? 's' : ''} away.` : up ? `${NAME[up.id]} wants a word too.` : 'That is the whole roster. Q.E.D.', primary: `Play as ${NAME[id]}`, go: () => { this.side = s.side = id; store(s); this.rival = this.nextRival(); void this.begin(false); } }; }
+    if (o.unlocked) { const id = o.unlocked; return { next: up && !up.ready ? `Next: ${who(up.id)}, about ${up.wins} win${up.wins > 1 ? 's' : ''} away.` : up ? `${NAME[up.id]} wants a word too.` : 'That is the whole roster. Q.E.D.', primary: `Play as ${NAME[id]}`, go: () => { this.side = s.side = id; store(s); this.rival = this.nextRival(); this.locate(); } }; }
     const fresh = up?.ready && !o.readyBefore.includes(up.id) ? up.id : null;
     const lost = this.duel && !o.won ? `${NAME[o.foe]} will be a little easier next time.` : '';
     const next = fresh ? `${NAME[fresh]} has heard about you and wants a duel.` : lost || (o.wasTrial && !owns(s, this.side) ? `Win ${NAME[this.side]} over in a duel to keep playing as them.` : up && !up.ready ? `About ${up.wins} win${up.wins > 1 ? 's' : ''} to ${who(up.id)}.` : '');
     if (o.rematch && !fresh) return { next, primary: 'Rematch', go: () => { this.trial = false; if (o.wasTrial) home(); this.guest = o.wasGuest; this.rival = o.foe === this.side ? this.nextRival() : o.foe; void this.begin(this.daily); } };
-    return { next, primary: up?.ready ? `Duel ${NAME[up.id]}` : 'Next match', go: () => { home(); this.rival = this.nextRival(); void this.begin(false); } };
+    return { next, primary: up?.ready ? `Duel ${NAME[up.id]}` : 'Next match', go: () => { home(); this.rival = this.nextRival(); this.locate(); } };
   }
   private hurt: Record<Law, number> = { force: 0, field: 0, frame: 0 };
   private worst(): Law { return (['force', 'field', 'frame'] as const).reduce((a, b) => (this.hurt[b] > this.hurt[a] ? b : a)); }
@@ -346,12 +367,12 @@ export class Game {
   private guide(real: number): void {
     const s = this.coachStep, f = this.fight, ui = this.ui; if (s < 0) return;
     if (f.phase !== 'fight' || f.clash) { ui.coach(null); return; }
-    const t = touch.matches, [me, op] = f.fighters, k = (a: string, b: string) => (t ? `<b>${b}</b>` : `<kbd>${a}</kbd>`), th = f.threat(op);
+    const t = touch.matches, [me, op] = f.fighters, key = (a: Action) => `<kbd>${keyName(this.save.keys[a][0])}</kbd>`, k = (a: Action, b: string) => (t ? `<b>${b}</b>` : key(a)), th = f.threat(op);
     if (s === 9) { this.coachHold -= real; ui.coach('Counter-proof! The right answer is free, faster and hits harder.'); if (this.coachHold <= 0) { this.coachStep = -1; ui.coach(null); } return; }
-    if (th && op.state === 'cast') { const a = answerTo(th), n = { force: '1', field: '2', frame: '3' }[a]; ui.coach(`${NAME[op.id]} is using ${LAW_LABEL[th]}. Answer with <span class="g ${a}"></span> ${k(n, LAW_LABEL[a])}`); return; }
-    if (s === 0) { ui.coach(`Close the distance with ${t ? '<b>the arrows</b>' : '<kbd>A</kbd> <kbd>D</kbd>'}`); if (Math.abs(me.x - op.x) < 1.9) this.coachStep = 1; }
-    else if (s === 1) { ui.coach(`Strike with ${k('J', 'Strike')}, three times for a combo`); if (this.strikes >= 3) this.coachStep = 2; }
-    else if (s === 2) { ui.coach(`Now attack with a law: ${k('1', LAWS[`${me.id}.force`].short)} is ${LAWS[`${me.id}.force`].move.toLowerCase()}`); if (Object.keys(this.landed).length || me.state === 'cast') this.coachStep = 3; }
+    if (th && op.state === 'cast') { const a = answerTo(th); ui.coach(`${NAME[op.id]} is using ${LAW_LABEL[th]}. Answer with <span class="g ${a}"></span> ${k(a, LAW_LABEL[a])}`); return; }
+    if (s === 0) { ui.coach(`Close the distance with ${t ? '<b>the arrows</b>' : `${key('left')} ${key('right')}`}`); if (Math.abs(me.x - op.x) < 1.9) this.coachStep = 1; }
+    else if (s === 1) { ui.coach(`Strike with ${k('strike', 'Strike')}, three times for a combo`); if (this.strikes >= 3) this.coachStep = 2; }
+    else if (s === 2) { ui.coach(`Now attack with a law: ${k('force', LAWS[`${me.id}.force`].short)} is ${LAWS[`${me.id}.force`].move.toLowerCase()}`); if (Object.keys(this.landed).length || me.state === 'cast') this.coachStep = 3; }
     else ui.coach(null);
   }
 }

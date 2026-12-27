@@ -1,11 +1,14 @@
-import { ROSTER, type FighterId, type Input, type Law, type Side } from '../sim/types';
+import { ROSTER, type FighterId, type Input, type Law } from '../sim/types';
+import type { PlaceId } from '../meta/places';
 import type { Fight } from '../sim/fight';
 
 /** What the two players' browsers say to each other. `m` is the match number, so late messages from an old match are ignored. */
 export type PeerMsg =
   | { t: 'pick'; id: FighterId }
   | { t: 'ready'; on: boolean }
-  | { t: 'start'; m: number; a: FighterId; b: FighterId; home: Side; sky: number }
+  /** the host is on the location screen and is looking at this one */
+  | { t: 'place'; id: PlaceId }
+  | { t: 'start'; m: number; a: FighterId; b: FighterId; place: PlaceId; sky: number }
   | { t: 'loaded'; m: number }
   | { t: 'in'; m: number; n: number; v: number }
   | { t: 'sum'; m: number; n: number; h: number }
@@ -30,9 +33,9 @@ export function parse(raw: string): PeerMsg | null {
   if (!d || typeof d !== 'object') return null;
   const ok = (() => {
     switch (d.t) {
-      case 'pick': return who(d.id);
+      case 'pick': case 'place': return who(d.id);
       case 'ready': case 'pause': return typeof d.on === 'boolean';
-      case 'start': return int(d.m) && who(d.a) && who(d.b) && int(d.home, 1) && int(d.sky, 2);
+      case 'start': return int(d.m) && who(d.a) && who(d.b) && who(d.place) && int(d.sky, 2);
       case 'loaded': case 'again': case 'select': return int(d.m);
       case 'in': return int(d.m) && int(d.n) && int(d.v, 511);
       case 'sum': return int(d.m) && int(d.n) && int(d.h);

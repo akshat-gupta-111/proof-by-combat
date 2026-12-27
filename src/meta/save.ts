@@ -1,6 +1,7 @@
 import type { FighterId, LawKey, Mods } from '../sim/types';
 import { NO_MODS, ROSTER } from '../sim/types';
 import { newHabits, type Habits } from '../ai/bot';
+import { defaultKeys, tidyKeys, type Keys } from './controls';
 import { LAWS } from './laws';
 import type { Sky } from '../render/arena';
 
@@ -10,8 +11,10 @@ export interface Save {
   laws: Partial<Record<LawKey, number>>; asked: number; right: number; habits: Habits; sound: boolean; daily: string; coached: boolean;
   /** scientists won in a duel, duels lost so far, gold outfits earned and hidden, and the day the free trial was used */
   unlocked: FighterId[]; duels: Partial<Record<FighterId, number>>; gold: FighterId[]; plain: boolean; trial: string;
+  /** the player's own key for every action */
+  keys: Keys;
 }
-const fresh = (): Save => ({ rating: 0, side: 'newton', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '' });
+const fresh = (): Save => ({ rating: 0, side: 'newton', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '', keys: defaultKeys() });
 
 export function loadSave(): Save {
   const d = fresh();
@@ -25,7 +28,7 @@ export function loadSave(): Save {
     if (raw.side && owns(d, raw.side)) d.side = raw.side;
     if (typeof raw.sound === 'boolean') d.sound = raw.sound;
     if (typeof raw.daily === 'string') d.daily = raw.daily;
-    d.coached = raw.coached === true;
+    d.coached = raw.coached === true; d.keys = tidyKeys(raw.keys);
     if (raw.laws && typeof raw.laws === 'object') d.laws = Object.fromEntries(Object.entries(raw.laws).filter(([k, v]) => k in LAWS && Number.isFinite(v))) as Save['laws'];
     if (raw.habits) for (const k of Object.keys(d.habits) as (keyof Habits)[]) if (Number.isFinite(raw.habits[k])) d.habits[k] = raw.habits[k];
   } catch { /* private mode or damaged data: start clean */ }
