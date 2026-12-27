@@ -35,8 +35,9 @@ export class FighterView {
   update(f: Fighter, x: number, y: number, dt: number, clock: number, held: boolean): void {
     if ((f.state === 'cast' || f.state === 'rush') && f.law) this.last = `${f.id}.${f.law}`;
     else if (f.state === 'ultcast') this.last = `${f.id}.ult`;
+    else if (f.state === 'spcast') this.last = `${f.id}.special`;
     const slow = f.dilate > 0 ? 0.38 : 1;
-    const limp = f.state === 'down' || f.state === 'dead', d = this.doll, pdt = held && f.state !== 'ultcast' ? 0 : dt * slow;
+    const limp = f.state === 'down' || f.state === 'dead', d = this.doll, pdt = held && f.state !== 'ultcast' && f.state !== 'spcast' ? 0 : dt * slow;
     if (d.active && !limp) d.release();
     if (!d.active) this.pose(f, clock, limp ? 0 : pdt);
 
@@ -57,6 +58,10 @@ export class FighterView {
     if (this.flash > 0.02) u.set(WHITE.x, WHITE.y, WHITE.z, this.flash * 0.75);
     else if (f.state === 'frozen') u.set(GOLD.x, GOLD.y, GOLD.z, 0.5);
     else if (f.dilate > 0) u.set(CYAN.x, CYAN.y, CYAN.z, 0.3 + 0.1 * Math.sin(clock * 5));
+    else if (f.numb > 0) u.set(0.45, 1, 0.6, 0.22 + 0.1 * Math.sin(clock * 9));
+    else if (f.root > 0) u.set(1, 0.72, 0.25, 0.3);
+    else if (f.flip > 0) u.set(0.5, 0.6, 1, 0.24 + 0.1 * Math.sin(clock * 7));
+    else if (f.loopT > 0) u.set(1, 0.45, 0.35, 0.24);
     else u.w = 0;
 
     this.cloth(f, x, dt * slow);

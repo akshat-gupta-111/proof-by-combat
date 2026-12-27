@@ -48,6 +48,26 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 12 },
     frame: { cost: 28, windup: 0.72, recover: 0.3, dmg: 8 },
   },
+  aryabhata: {
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 15 },
+    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 20 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
+  bhaskara: {
+    force: { cost: 28, windup: 0.75, recover: 0.42, dmg: 17 },
+    field: { cost: 35, windup: 0.84, recover: 0.5, dmg: 16 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
+  sushruta: {
+    force: { cost: 28, windup: 0.72, recover: 0.3, dmg: 9 },
+    field: { cost: 35, windup: 0.8, recover: 0.45, dmg: 17 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
+  patanjali: {
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 9 },
+    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 21 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
 };
 
 /** Galileo: a pendulum's period depends on its length, never on how wide it swings. */
@@ -57,6 +77,17 @@ export const NODE_GAP = 2.4;
 export const LEVER_REACH = 5.4;
 /** Tesla: when each resonance pulse lands, and what it does if the tap was in time. */
 export const PULSES = [{ t: 0.14, dmg: 5 }, { t: 0.54, dmg: 8 }, { t: 0.94, dmg: 13 }] as const;
+
+/** Aryabhata: half a wave of his sine table, in metres. The arrow bites hardest halfway along. */
+export const SINE_SPAN = 8;
+/** Aryabhata: radius of the full shadow and of the half shadow around it. */
+export const UMBRA = 0.8, PENUMBRA = 2.3;
+/** Bhaskara: launch speed and slowing of the wheel that was meant to turn for ever. */
+export const WHEEL_V = 19, WHEEL_DRAG = 14;
+/** Bhaskara: the bees of the Lilavati leave in these groups, out of 15. */
+export const BEES = [3, 5, 6, 1] as const;
+/** Patanjali: how many sound rings, how fast and how far they travel. */
+export const OM = { rings: 3, gap: 0.26, speed: 10.5, reach: 5.4 } as const;
 
 /** How the CPU plays each scientist: `zone` 0 brawls … 1 keeps away; each law lists the range where it shines. */
 export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, number]>> = {
@@ -68,6 +99,10 @@ export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, nu
   curie: { zone: 0.5, force: [0, 9], field: [0, 9], frame: [0, 7] },
   tesla: { zone: 0.1, force: [0, 7], field: [0, 4.6], frame: [0, 5] },
   noether: { zone: 0.4, force: [0, 9], field: [0, 9], frame: [0, 7] },
+  aryabhata: { zone: 0.6, force: [2, 6.5], field: [0, 9], frame: [0, 7] },
+  bhaskara: { zone: 0.3, force: [0, 5.5], field: [0, 9], frame: [0, 7] },
+  sushruta: { zone: 0.1, force: [2, 8], field: [0, 4], frame: [0, 7] },
+  patanjali: { zone: 0.6, force: [0, 9], field: [0, 5], frame: [0, 7] },
 };
 
 /** windup, active, total, damage, reach, knockback */
@@ -77,7 +112,7 @@ export const STRIKES = [
   { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 },
 ] as const;
 
-export const SPEED: Record<FighterId, number> = { newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0 };
+export const SPEED: Record<FighterId, number> = { newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8 };
 export const PARRY_WINDOW = 0.17;
 export const COUNTER_POWER = 1.45;
 export const COUNTER_WINDUP = 0.3;
@@ -86,5 +121,9 @@ export const ULT_DMG = 34;
 export const ULT_WINDUP = 0.65;
 /** the whole world holds its breath for the ultimate's close-up */
 export const ULT_CINEMATIC = 1.05;
+/** the special move: once per match, only at half health or below, the same strength for everybody */
+export const SPECIAL_HP = 50, SPECIAL_DMG = 24, SPECIAL_WINDUP = 0.42, SPECIAL_FREEZE = 0.35, SPECIAL_SPEED = 18, SPECIAL_REACH = 0.36;
+/** length of the cutscene. Part of the sim, so two linked computers stay in step through it */
+export const SCENE_TIME = 4.4;
 /** fighters cannot drift further apart than this, which keeps both readable on a phone */
 export const MAX_SEP = 9.4;

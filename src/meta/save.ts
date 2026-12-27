@@ -41,9 +41,9 @@ export const skiesFor = (rank: number): Sky[] => (rank >= 4 ? ['day', 'sunset', 
 export const UNLOCKS: Record<number, string> = { 2: 'Sunset skies unlocked', 3: 'The CPU now studies your habits', 4: 'Night skies unlocked' };
 
 /* ---------------- the roster: earned in duels, never sold, never taken away ---------------- */
-export const FREE: readonly FighterId[] = ['newton', 'einstein'];
+export const FREE: readonly FighterId[] = ['newton', 'einstein', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'];
 /** rank (0-9) at which each scientist's duel opens */
-export const GATE: Record<FighterId, number> = { newton: 0, einstein: 0, galileo: 0, raman: 1, archimedes: 3, curie: 5, tesla: 7, noether: 9 };
+export const GATE: Record<FighterId, number> = { newton: 0, einstein: 0, galileo: 0, raman: 1, archimedes: 3, curie: 5, tesla: 7, noether: 9, aryabhata: 0, bhaskara: 0, sushruta: 0, patanjali: 0 };
 export const owns = (s: Save, id: FighterId): boolean => FREE.includes(id) || s.unlocked.includes(id);
 export const owned = (s: Save): FighterId[] => ROSTER.filter((id) => owns(s, id));
 /** a rank opens the duel; winning the duel unlocks the scientist */

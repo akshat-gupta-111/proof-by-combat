@@ -12,8 +12,8 @@ const N: Input = { move: 0, guard: false };
 
 describe('protocol', () => {
   it('packs every control and gets it back', () => {
-    for (const move of [-1, 0, 1]) for (const law of [undefined, 'force', 'field', 'frame'] as const) for (let b = 0; b < 32; b++) {
-      const i: Input = { move, law, guard: !!(b & 1), jump: !!(b & 2), strike: !!(b & 4), ult: !!(b & 8), mash: !!(b & 16) }; expect(unpack(pack(i))).toEqual(i);
+    for (const move of [-1, 0, 1]) for (const law of [undefined, 'force', 'field', 'frame'] as const) for (let b = 0; b < 64; b++) {
+      const i: Input = { move, law, guard: !!(b & 1), jump: !!(b & 2), strike: !!(b & 4), ult: !!(b & 8), mash: !!(b & 16), special: !!(b & 32) }; expect(unpack(pack(i))).toEqual(i);
     }
   });
   it('drops anything malformed', () => {
@@ -54,7 +54,7 @@ describe('two-player session', () => {
   });
 
   for (const [i, a] of ROSTER.entries()) it(`stays identical over a laggy line: ${a}`, async () => {
-    const r = seeded(77 + i * 31), b = ROSTER[(i * 3 + 1) % 8], t = table(a, b, () => 1 + Math.floor(r() * 9)); await t.settle(); for (const p of t.players) p.setReady(true); await t.settle();
+    const r = seeded(77 + i * 31), b = ROSTER[(i * 3 + 1) % ROSTER.length], t = table(a, b, () => 1 + Math.floor(r() * 9)); await t.settle(); for (const p of t.players) p.setReady(true); await t.settle();
     const fights = [new Fight(a, b), new Fight(a, b)], bots = [new Bot(0, 5, newHabits(), seeded(5 + i)), new Bot(1, 5, newHabits(), seeded(9 + i))]; let stalls = 0;
     for (let n = 0; n < 60 * 400 && fights.some((f) => f.phase !== 'over'); n++) {
       t.players.forEach((p, k) => { const f = fights[k]; if (f.phase === 'over') return; const inp = p.next(() => bots[k].think(f)); if (!inp) { stalls++; return; } f.step(...inp); f.drain(); p.verify(f); });

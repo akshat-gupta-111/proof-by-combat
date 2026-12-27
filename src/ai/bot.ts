@@ -38,6 +38,7 @@ export class Bot {
   private seenStrike = false;
   private mashT = 0;
   private combo = 0;
+  private swapped = 0;
   private beat = -1; private inTime = false;
 
   constructor(readonly side: 0 | 1, readonly level: number, readonly habits: Habits, private rng: () => number = Math.random) {
@@ -53,6 +54,14 @@ export class Bot {
   }
 
   think(s: Fight): Input {
+    const inp = this.decide(s), me = s.fighters[this.side];
+    // with left and right swapped, a good fighter works out what is happening, late
+    this.swapped = me.flip > 0 ? this.swapped + DT : 0;
+    if (this.level >= 3 && this.swapped > this.skill.reaction * 2) inp.move = -inp.move;
+    return inp;
+  }
+
+  private decide(s: Fight): Input {
     const inp: Input = { move: 0, guard: false };
     this.now += DT;
     if (s.clash) {
@@ -66,10 +75,10 @@ export class Bot {
     const p = this.rng;
 
     /* --- notice things, late --- */
-    if (op.castId !== this.seenCast && (op.state === 'cast' || op.state === 'ultcast')) {
+    if (op.castId !== this.seenCast && (op.state === 'cast' || op.state === 'ultcast' || op.state === 'spcast')) {
       this.seenCast = op.castId;
       const at = this.now + k.reaction * lerp(0.85, 1.25, p());
-      if (op.state === 'ultcast') this.react = p() < k.guard + 0.15 ? { at, kind: 'guard' } : null;
+      if (op.state === 'ultcast' || op.state === 'spcast') this.react = p() < k.guard + 0.15 ? { at, kind: 'guard' } : null;
       else if (op.law && !op.countered) {
         const bonus = this.expected() === op.law ? 0.22 : 0;
         if (p() < k.counter + bonus) this.react = { at, kind: 'counter', law: answerTo(op.law) };
@@ -105,12 +114,18 @@ export class Bot {
         if (r.kind === 'counter') { if (s.threat(op)) inp.law = r.law; return inp; }
         if (r.kind === 'jump') { inp.jump = true; inp.move = to; return inp; }
         if (r.kind === 'away') this.walk = { dir: Math.abs(me.x) > WALL - 1.6 ? to : -to, until: this.now + 0.6 };
-        if (r.kind === 'guard') this.guardUntil = this.now + (op.state === 'ultcast' ? 2.2 : lerp(0.45, 0.8, p()));
+        if (r.kind === 'guard') this.guardUntil = this.now + (op.state === 'ultcast' ? 2.2 : op.state === 'spcast' || op.state === 'spdash' ? 1 : lerp(0.45, 0.8, p()));
         if (r.kind === 'parry') this.guardUntil = this.now + 0.22;
       } else if (this.now - r.at > 0.5) this.react = null;
     }
     if (this.now < this.guardUntil) { inp.guard = true; return inp; }
     if (this.now < this.walk.until) { inp.move = this.walk.dir; return inp; }
+
+    /* --- the special: saved for an opening, or gambled on --- */
+    if (s.canSpecial(me) && s.canAct(me) && me.y <= 0 && dist < 5.6 && op.y < 0.6 && op.invuln <= 0 && op.state !== 'guard') {
+      const open = op.state === 'recover' || op.state === 'cast' || op.state === 'stagger' || op.state === 'frozen';
+      if (p() < (open ? 0.004 + this.level * 0.006 : 0.0015)) { inp.special = true; return inp; }
+    }
 
     /* --- neutral game --- */
     this.planT -= DT;

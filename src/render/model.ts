@@ -16,7 +16,7 @@ export interface FighterModel {
   shadow: THREE.SkinnedMesh;
 }
 
-const RIM: Record<FighterId, number> = { newton: 0xffa040, einstein: 0x7fc8ff, galileo: 0xff8a70, raman: 0xff8ad0, archimedes: 0x5ff0dc, curie: 0xa8ff80, tesla: 0xb0a0ff, noether: 0xffe6a0 };
+const RIM: Record<FighterId, number> = { newton: 0xffa040, einstein: 0x7fc8ff, galileo: 0xff8a70, raman: 0xff8ad0, archimedes: 0x5ff0dc, curie: 0xa8ff80, tesla: 0xb0a0ff, noether: 0xffe6a0, aryabhata: 0x9ab0ff, bhaskara: 0xffc070, sushruta: 0xa0ffc0, patanjali: 0xffd890 };
 
 /** Skinned mesh flattened onto the ground plane; stencil keeps overlapping limbs from double-darkening. */
 function shadowMaterial(): THREE.MeshBasicMaterial {

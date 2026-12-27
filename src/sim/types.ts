@@ -1,5 +1,5 @@
 /** The whole roster, in unlock order. */
-export const ROSTER = ['newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether'] as const;
+export const ROSTER = ['newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'] as const;
 export type FighterId = (typeof ROSTER)[number];
 export type Law = 'force' | 'field' | 'frame';
 export type Side = 0 | 1;
@@ -17,14 +17,15 @@ export interface Input {
   strike?: boolean;
   law?: Law;
   ult?: boolean;
+  special?: boolean;
   mash?: boolean;
 }
 
 export type State =
   | 'idle' | 'move' | 'air' | 'strike' | 'airstrike' | 'guard' | 'cast' | 'rush' | 'recover'
-  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'win' | 'dead';
+  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead';
 
-export type LawKey = `${FighterId}.${Law | 'ult'}` | 'third';
+export type LawKey = `${FighterId}.${Law | 'ult' | 'special'}` | 'third';
 
 export interface Fighter {
   id: FighterId;
@@ -56,12 +57,21 @@ export interface Fighter {
   stored: number; recent: number;
   /** laws released this round */
   used: Law[];
+  /** the special move has been spent: one per match */
+  special: boolean;
+  /** Patanjali: seconds spent without moving */
+  still: number;
+  /** seconds left of: left and right swapped, arms numb, feet rooted */
+  flip: number; numb: number; root: number;
+  /** seconds until the fighter is carried back to loopX */
+  loopT: number; loopX: number;
 }
 
 export const ENTITY_KINDS = [
   'apple', 'inertia', 'photon', 'singularity', 'bubble', 'train', 'annihilate',
   'pendulum', 'ball', 'deck', 'moons', 'ray', 'wave', 'shift', 'sea', 'lever', 'water', 'tip', 'mirrors',
   'alpha', 'glow', 'decay', 'nobel', 'arc', 'rotor', 'resonance', 'coil', 'momentum', 'burst', 'rotate', 'symmetry',
+  'sine', 'eclipse', 'spin', 'circle', 'wheel', 'pull', 'cycle', 'bees', 'needle', 'smoke', 'marma', 'kit', 'breath', 'om', 'nirodha', 'limbs',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 export interface Entity {
@@ -82,6 +92,11 @@ export type GameEvent =
   | { type: 'release'; side: Side; law: Law }
   | { type: 'ultcast'; side: Side }
   | { type: 'ultfire'; side: Side }
+  | { type: 'specialcast'; side: Side }
+  /** the special connected: both computers play the cutscene for SCENE_TIME while the fight stands still */
+  | { type: 'scene'; side: Side }
+  | { type: 'sceneEnd'; side: Side }
+  | { type: 'heal'; side: Side; amount: number }
   | { type: 'hit'; side: Side; by: Side; dmg: number; x: number; y: number; heavy: boolean; key: LawKey | 'strike'; dir: number; ko: boolean }
   | { type: 'block'; side: Side; x: number; y: number; dmg: number }
   | { type: 'parry'; side: Side; x: number; y: number }
@@ -98,7 +113,7 @@ export type GameEvent =
   | { type: 'topple'; side: Side }
   | { type: 'swap'; side: Side; from: number; to: number }
   | { type: 'absorb'; side: Side; x: number; y: number }
-  | { type: 'nope'; side: Side; why: 'energy' | 'ult' }
+  | { type: 'nope'; side: Side; why: 'energy' | 'ult' | 'special' | 'spent' | 'numb' }
   | { type: 'ko'; loser: Side; time: boolean; perfect: boolean }
   | { type: 'over'; winner: Side };
 
