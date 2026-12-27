@@ -1,6 +1,6 @@
 # Proof by Combat: developer guide
 
-A 3D browser fighting game where the attacks are laws of physics. Eight scientists, eight arenas, player vs CPU, no login, no backend. Live at https://qed.akshatcodes.me.
+A 3D browser fighting game where the attacks are laws of physics. Eight scientists, eight arenas, solo against the CPU or two players on one network, no login, no hosted backend. Live at https://qed.akshatcodes.me.
 
 Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
 
@@ -9,6 +9,7 @@ Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest
 ```bash
 npm install
 npm run dev        # http://localhost:5199
+npm run lan        # build and serve to the local network at :5198, for two-player matches
 npm run typecheck
 npm test           # combat rules and roster balance
 npm run build      # typecheck + production bundle in dist/
@@ -42,7 +43,9 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/ai/bot.ts` | CPU player. Produces the same `Input` as a human |
 | `src/game.ts` | Input, menus, match flow, duels, slow motion, sounds, coaching |
 | `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage) |
-| `src/ui/` | HUD, menus and touch controls in plain DOM and CSS |
+| `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages) |
+| `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
+| `src/ui/` | `screens.ts`: title, modes, lobby, character select. `ui.ts`: HUD, menus and touch controls in plain DOM and CSS |
 | `src/audio/audio.ts` | Synthesised music and effects |
 | `src/render/stage.ts` | Owns the renderer. Loads fighters, turns events into effects |
 | `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the eight arenas, small geometry helpers |
@@ -63,6 +66,13 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 5. **Later fighters are harder to play, not stronger.** All ultimates total `ULT_DMG`. Every scientist must win between 40% and 60% in the balance test; aim for 46 to 54%.
 6. **Text must match behaviour.** `inGame` in `laws.ts` describes what the code does. Change one, change both. Real-world facts need to be true; label legends as legends.
 7. **Colour is never the only signal.** Each law family also has its own shape.
+
+### Two-player matches
+- Both browsers run the same `Fight` and send each other only controls, `DELAY` ticks ahead. Any difference between the two sims breaks the match, so in `src/sim` use `trig.ts` instead of `Math.sin`, `Math.cos`, `Math.pow` or `**`: browsers may round those differently.
+- Checksums are compared once a second. A mismatch stops the match and returns both players to character select.
+- The local player is `Game.you`, which is side 1 for the player who joined. Do not assume side 0 is the player.
+- Anything that helps one player (answer hints, slowed time) stays solo-only. Two-player results never touch the save.
+- To try it on one computer, open the game in two windows side by side. A hidden window pauses the match.
 
 ### Performance
 - Target 60 FPS on ordinary laptops and phones. Do not allocate per frame in hot paths or touch the DOM unless a visible value changed (see `UI.tick`).

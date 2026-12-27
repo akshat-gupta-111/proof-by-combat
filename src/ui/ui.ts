@@ -12,7 +12,7 @@ const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.quer
 const glyph = (l: Law) => `<span class="g ${l}"></span>`;
 export type PadKey = 'left' | 'right' | 'jump' | 'guard' | 'strike' | Law | 'ult';
 export type Screen = 'boot' | 'menu' | 'fight';
-export interface MenuHooks { pick(id: FighterId): void; rival(id?: FighterId): void; gold(): void; fight(daily: boolean): void; state(): { side: FighterId; rival: FighterId; duel: boolean; trial: boolean; place: string }; codex(): void; how(): void; sound(): void }
+export interface MenuHooks { back(): void; pick(id: FighterId): void; rival(id?: FighterId): void; gold(): void; fight(daily: boolean): void; state(): { side: FighterId; rival: FighterId; duel: boolean; trial: boolean; place: string }; codex(): void; how(): void; sound(): void }
 export interface ResultData {
   won: boolean; me: FighterId; foe: FighterId; foeHp: number; before: number; after: number; streak: number; best: number; tip: string;
   learned: { key: LawKey; from: number; to: number }[]; question: Question | null; eased: boolean;
@@ -21,12 +21,12 @@ export interface ResultData {
 }
 
 export class UI {
-  private app = $('#app'); private layer = $('#layer');
+  private app = $('#app'); readonly layer = $('#layer');
   private life: HTMLElement[]; private ghost: HTMLElement[]; private pl: HTMLElement[]; private pips: HTMLElement[][]; private timeEl: HTMLElement; private warn: HTMLElement;
   private cap: HTMLElement; private call: HTMLElement; private clashEl: HTMLElement; private clashBar: HTMLElement; private coachEl: HTMLElement;
   private energy: HTMLElement; private lawBtn = {} as Record<Law, HTMLElement>; private ultBtn: HTMLElement; private ultFill: HTMLElement;
   private seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] };
-  private me: FighterId = 'newton';
+  private me: FighterId = 'newton'; private you: Side = 0;
 
   constructor(onPad: (k: PadKey, down: boolean) => void, onPause: () => void) {
     const side = (i: number) => `<div class="pl ${i ? 'r' : ''}"><div class="face"></div><div><div class="nm"><span></span><i class="pip"></i><i class="pip"></i></div><div class="hp"><i class="ghost"></i><i class="life"></i></div></div></div>`;
@@ -75,9 +75,10 @@ export class UI {
   }
   toast(msg: string): void { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; this.app.append(t); setTimeout(() => t.remove(), 4200); }
 
-  begin(f: Fight): void {
-    this.me = f.fighters[0].id;
-    f.fighters.forEach((p, i) => { this.pl[i].style.setProperty('--c', `var(--${p.id})`); $('.face', this.pl[i]).style.backgroundImage = `url(/faces/${p.id}.webp)`; $('.nm span', this.pl[i]).textContent = i === 0 ? NAME[p.id] : f.fighters[0].id === p.id ? `${NAME[p.id]} II` : NAME[p.id]; });
+  /** `you` is the side this player controls; in a two-player match both names are labelled */
+  begin(f: Fight, you: Side = 0, two = false): void {
+    this.you = you; this.me = f.fighters[you].id; this.app.classList.toggle('two', two);
+    f.fighters.forEach((p, i) => { this.pl[i].style.setProperty('--c', `var(--${p.id})`); this.pl[i].classList.toggle('you', two && i === you); $('.face', this.pl[i]).style.backgroundImage = `url(/faces/${p.id}.webp)`; $('.nm span', this.pl[i]).textContent = i === 0 ? NAME[p.id] : f.fighters[0].id === p.id ? `${NAME[p.id]} II` : NAME[p.id]; });
     for (const l of ORDER) $('b', this.lawBtn[l]).textContent = LAWS[`${this.me}.${l}`].short;
     $('b', this.ultBtn).textContent = LAWS[`${this.me}.ult`].short;
     this.seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] }; this.threat(null); this.coach(null); this.clashEl.hidden = true;
@@ -92,7 +93,7 @@ export class UI {
       if (p.wins !== s.wins[i]) { s.wins[i] = p.wins; this.pips[i].forEach((d, k) => d.classList.toggle('on', k < p.wins)); }
     });
     const t = Math.ceil(f.time); if (t !== s.t) { s.t = t; this.timeEl.textContent = String(t); this.timeEl.classList.toggle('hot', t <= 10); }
-    const me = f.fighters[0], en = Math.round(me.energy); if (en !== s.en) { s.en = en; this.energy.style.transform = `scaleX(${en / 100})`; for (const l of ORDER) this.lawBtn[l].classList.toggle('dim', en < MOVES[me.id][l].cost); }
+    const me = f.fighters[this.you], en = Math.round(me.energy); if (en !== s.en) { s.en = en; this.energy.style.transform = `scaleX(${en / 100})`; for (const l of ORDER) this.lawBtn[l].classList.toggle('dim', en < MOVES[me.id][l].cost); }
     const u = Math.floor(me.ult); if (u !== s.ult) { s.ult = u; this.ultFill.style.transform = `scaleX(${u / 100})`; this.ultBtn.classList.toggle('full', u >= 100); }
     if (f.clash) { const b = Math.round(f.clash.bal * 50) / 50; if (b !== s.bal) { s.bal = b; this.clashBar.style.transform = `scaleX(${0.5 + b / 2})`; } }
   }
@@ -129,7 +130,7 @@ export class UI {
     const r = rankOf(s.rating), top = r === RANKS.length - 1, ex = experimentFor(), done = s.daily === today(), up = nextUp(s), trial = trialFor(s);
     const goal = !up ? 'Every scientist has joined you' : up.ready ? `${up.id === 'noether' ? 'The last challenger' : NAME[up.id]} is waiting` : `${up.wins} win${up.wins > 1 ? 's' : ''} to ${up.id === 'noether' ? 'the last challenger' : NAME[up.id]}`;
     this.layer.innerHTML = `<div class="menu"><header><div><h1>Proof by<br>Combat</h1><p>The laws of physics are the attacks. Know the answer, win the fight.</p></div>
-      <div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
+      <div class="icons"><button class="ico" data-a="back">Modes</button><button class="ico" data-a="how">How to play</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
       <div class="picks"><div class="tag me"><b></b><small></small><button class="goldbtn" hidden></button></div><button class="tag foe" aria-label="Change rival"><b></b><small></small><em>Tap to change rival</em></button></div>
       <div class="roster" role="group" aria-label="Scientists">${ROSTER.map((id) => {
         const own = owns(s, id), ready = duelReady(s, id), tr = trial === id, hide = id === 'noether' && !own && !ready;
@@ -144,7 +145,7 @@ export class UI {
     };
     const on = (a: string, fn: () => void) => { $(`[data-a=${a}]`, this.layer).onclick = fn; };
     $('.tag.foe', this.layer).onclick = () => h.rival(); $('.goldbtn', this.layer).onclick = () => h.gold();
-    on('fight', () => h.fight(false)); on('daily', () => h.fight(true)); on('codex', h.codex); on('how', h.how);
+    on('fight', () => h.fight(false)); on('daily', () => h.fight(true)); on('back', h.back); on('codex', h.codex); on('how', h.how);
     on('sound', () => { h.sound(); const b = $('[data-a=sound]', this.layer); b.textContent = `Sound ${s.sound ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(s.sound)); });
     this.refresh(s, h);
   }
@@ -159,7 +160,7 @@ export class UI {
     $('[data-a=fight]', m).textContent = st.duel ? `Duel ${NAME[st.rival]}` : st.trial ? `Try ${NAME[st.side]}` : `Fight as ${NAME[st.side]}`;
   }
 
-  private sheet(label: string, html: string, onClose?: () => void): HTMLElement {
+  sheet(label: string, html: string, onClose?: () => void): HTMLElement {
     this.layer.querySelector('.veil')?.remove();
     const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = `<section class="sheet" role="dialog" aria-modal="true" aria-label="${label}">${onClose ? '<button class="x" aria-label="Close">×</button>' : ''}${html}</section>`;
     this.layer.append(v);
@@ -182,8 +183,8 @@ export class UI {
       ${ORDER.map((l) => `<div class="beat">${glyph(l)} ${LAW_LABEL[l]} beats ${glyph(BEATS[l])} ${LAW_LABEL[BEATS[l]]}<span>${WHY[l]}.</span></div>`).join('')}
       <dl><dt>${t ? 'Arrows' : '<kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd>'}</dt><dd>Move and jump${t ? '' : ' (arrow keys work too)'}</dd><dt>${t ? 'Strike' : '<kbd>J</kbd>'}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : '<kbd>K</kbd>'}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : '<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : '<kbd>4</kbd> or <kbd>L</kbd>'}</dt><dd>Your ultimate, once the gold bar is full.</dd></dl></div>`, done);
   }
-  pause(resume: () => void, quit: () => void, how: () => void): void {
-    const v = this.sheet('Paused', `<h2>Paused</h2><div class="acts"><button class="btn" data-a="r">Resume</button><button class="btn alt" data-a="h">How to play</button><button class="btn alt" data-a="q">Leave match</button></div>`);
+  pause(resume: () => void, quit: () => void, how: () => void, note = ''): void {
+    const v = this.sheet('Paused', `<h2>Paused</h2>${note ? `<p class="sub">${note}</p>` : ''}<div class="acts"><button class="btn" data-a="r">Resume</button><button class="btn alt" data-a="h">How to play</button><button class="btn alt" data-a="q">Leave match</button></div>`);
     $('[data-a=r]', v).onclick = resume; $('[data-a=q]', v).onclick = quit; $('[data-a=h]', v).onclick = how; $('[data-a=r]', v).focus();
   }
 

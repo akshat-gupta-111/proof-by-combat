@@ -1,0 +1,51 @@
+import { ROSTER, type FighterId, type Input, type Law, type Side } from '../sim/types';
+import type { Fight } from '../sim/fight';
+
+/** What the two players' browsers say to each other. `m` is the match number, so late messages from an old match are ignored. */
+export type PeerMsg =
+  | { t: 'pick'; id: FighterId }
+  | { t: 'ready'; on: boolean }
+  | { t: 'start'; m: number; a: FighterId; b: FighterId; home: Side; sky: number }
+  | { t: 'loaded'; m: number }
+  | { t: 'in'; m: number; n: number; v: number }
+  | { t: 'sum'; m: number; n: number; h: number }
+  | { t: 'pause'; on: boolean }
+  | { t: 'again'; m: number }
+  | { t: 'select'; m: number };
+
+const LAW_BITS: (Law | undefined)[] = [undefined, 'force', 'field', 'frame'];
+/** one tick of controls in ten bits */
+export function pack(i: Input): number {
+  return (Math.sign(i.move) + 1) | (i.guard ? 4 : 0) | (i.jump ? 8 : 0) | (i.strike ? 16 : 0) | (i.ult ? 32 : 0) | (i.mash ? 64 : 0) | (LAW_BITS.indexOf(i.law) << 7);
+}
+export function unpack(v: number): Input {
+  return { move: Math.min(2, v & 3) - 1, guard: !!(v & 4), jump: !!(v & 8), strike: !!(v & 16), ult: !!(v & 32), mash: !!(v & 64), law: LAW_BITS[(v >> 7) & 3] };
+}
+
+const int = (v: unknown, max = Number.MAX_SAFE_INTEGER): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
+const who = (v: unknown): v is FighterId => ROSTER.includes(v as FighterId);
+/** Messages come from another computer, so anything malformed is dropped here. */
+export function parse(raw: string): PeerMsg | null {
+  let d: Record<string, unknown>; try { d = JSON.parse(raw); } catch { return null; }
+  if (!d || typeof d !== 'object') return null;
+  const ok = (() => {
+    switch (d.t) {
+      case 'pick': return who(d.id);
+      case 'ready': case 'pause': return typeof d.on === 'boolean';
+      case 'start': return int(d.m) && who(d.a) && who(d.b) && int(d.home, 1) && int(d.sky, 2);
+      case 'loaded': case 'again': case 'select': return int(d.m);
+      case 'in': return int(d.m) && int(d.n) && int(d.v, 511);
+      case 'sum': return int(d.m) && int(d.n) && int(d.h);
+      default: return false;
+    }
+  })();
+  return ok ? (d as PeerMsg) : null;
+}
+
+/** fingerprint of a fight: equal on both computers as long as they agree on everything that matters */
+export function checksum(f: Fight): number {
+  let h = 2166136261;
+  const s = [f.phase, f.time, f.hitstop, f.entities.length, ...f.fighters.flatMap((p) => [p.x, p.y, p.vx, p.hp, p.energy, p.ult, p.state, p.t])].join();
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}

@@ -1,5 +1,6 @@
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
 import { COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL } from './tuning';
+import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult';
 interface Buffer { action: Action | null; ttl: number }
@@ -427,7 +428,7 @@ export class Fight {
             this.events.push({ type: 'impact', kind: 'apple', x: e.x, owner: e.owner });
             // inverse-square falloff outside the core
             const r = Math.abs(d.x - e.x);
-            if (!inert && r < 2.3 && d.y < 1.6) this.hit(d, a, MOVES.newton.field.dmg * e.power * Math.min(1, 1 / Math.max(1, r * 0.85) ** 2), { kb: 5.5, key: 'newton.field', heavy: true, launch: 6, from: e.x });
+            if (!inert && r < 2.3 && d.y < 1.6) this.hit(d, a, MOVES.newton.field.dmg * e.power * Math.min(1, 1 / sq(Math.max(1, r * 0.85))), { kb: 5.5, key: 'newton.field', heavy: true, launch: 6, from: e.x });
           }
           break;
         case 'inertia':
@@ -499,7 +500,7 @@ export class Fight {
 
         /* ---- Galileo ---- */
         case 'pendulum': {
-          const c = Math.cos((e.t / PENDULUM_T) * 2 * Math.PI); e.x = e.ox - e.amp * c; e.y = 0.95 + c * c * Math.min(1.9, Math.abs(e.amp) * 0.42);
+          const c = cos((e.t / PENDULUM_T) * 2 * Math.PI); e.x = e.ox - e.amp * c; e.y = 0.95 + c * c * Math.min(1.9, Math.abs(e.amp) * 0.42);
           if (!inert && !e.spent && e.t > 0.06 && Math.abs(d.x - e.x) < 0.95 && d.y < 1.7) {
             const r = this.hit(d, a, MOVES.galileo.force.dmg * e.power, { kb: 8, key: 'galileo.force', heavy: true, launch: 4, from: e.x - Math.sign(e.amp) * (e.t < PENDULUM_T / 2 ? 2 : -2) });
             if (r !== 'miss') { e.spent = true; e.law = null; }
@@ -531,7 +532,7 @@ export class Fight {
           if (e.t >= 0.86 && !e.spent) {
             e.spent = true; e.law = null; this.events.push({ type: 'impact', kind: 'wave', x: d.x, owner: e.owner });
             // still points of a standing wave never move: stand on one and nothing happens
-            const k = Math.abs(Math.cos(((d.x - e.ox) * Math.PI) / NODE_GAP));
+            const k = Math.abs(cos(((d.x - e.ox) * Math.PI) / NODE_GAP));
             if (!inert && k > 0.62 && d.y < 1.9) this.hit(d, a, MOVES.raman.field.dmg * e.power * (0.7 + 0.3 * k), { kb: 6, key: 'raman.field', heavy: true, launch: 6 });
           }
           break;
@@ -580,7 +581,7 @@ export class Fight {
           } else if (e.hits > 0 && e.hits < 7 && e.t > 0.5 + e.hits * 0.42) {
             e.hits++;
             // intensity follows 1/r²: two steps back is worth far more than a guard
-            const dose = total * 0.1 * Math.min(1, 1 / Math.max(0.8, r) ** 2);
+            const dose = total * 0.1 * Math.min(1, 1 / sq(Math.max(0.8, r)));
             if (r < 3 && d.invuln <= 0 && d.state !== 'dead' && dose > 0.25) this.damage(d, a, dose, 'curie.field', false, 0, d.x, d.y + 1.1);
           }
           break;
@@ -591,7 +592,7 @@ export class Fight {
 
         /* ---- Tesla ---- */
         case 'arc': {
-          const u = e.t / e.life; e.x = e.ox + e.amp * Math.sin(u * Math.PI); const leg = u < 0.5 ? 0 : 1;
+          const u = e.t / e.life; e.x = e.ox + e.amp * sin(u * Math.PI); const leg = u < 0.5 ? 0 : 1;
           if (!inert && e.hits <= leg && Math.abs(d.x - e.x) < 0.8 && d.y < 1.6) {
             const r = this.hit(d, a, MOVES.tesla.force.dmg * e.power, { kb: 2.6, key: 'tesla.force', heavy: false, from: e.x - (leg ? -1 : 1) * Math.sign(e.amp) * 2 });
             if (r !== 'miss') e.hits = leg + 1;
