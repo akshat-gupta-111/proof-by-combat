@@ -11,6 +11,7 @@ import { PropWorld } from './physics';
 import { Mirror } from './mirror';
 import { BIG, Director } from './director';
 import { Cutscene } from './cutscene';
+import { Post } from './post';
 import { Governor } from './quality';
 import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 
@@ -28,7 +29,7 @@ export class Stage {
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
   private lines = 0; private flash = 0; private flashColor = new THREE.Color(1, 1, 1); private inv = 0; private dim = 0;
-  readonly gov = new Governor(); private mirror = new Mirror(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
+  readonly gov = new Governor(); private mirror = new Mirror(); private post = new Post(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
   set menu(v: boolean) { this.director.menu = v; }
   /** frame only the player's fighter while they choose one */
   set solo(v: boolean) { this.director.solo = v; }
@@ -104,6 +105,7 @@ export class Stage {
   private resize(): void {
     const b = this.canvas.parentElement!.getBoundingClientRect(); this.w = Math.max(1, b.width); this.h = Math.max(1, b.height);
     this.renderer.setPixelRatio(this.gov.dpr); this.renderer.setSize(this.w, this.h, false);
+    this.post.on = this.gov.now.post; this.post.resize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.mirror.configure(this.gov.now.mirror, this.w * this.gov.dpr, this.h * this.gov.dpr);
     this.aspect = this.w / this.h; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); this.overlay.material.uniforms.asp.value = this.aspect;
   }
@@ -114,7 +116,7 @@ export class Stage {
     detail.uDot.value = q.textures ? 4.5 * this.gov.dpr : 0;
     for (const m of this.all()) m.shadow.visible = q.shadow === 0;
   }
-  stats() { const i = this.renderer.info.render; return { calls: i.calls, tris: i.triangles, dpr: +this.gov.dpr.toFixed(2), tier: this.gov.tier, avgMs: +this.gov.ms.toFixed(1), programs: this.renderer.info.programs?.length }; }
+  stats() { const i = this.renderer.info.render; return { post: this.post.on, calls: i.calls, tris: i.triangles, dpr: +this.gov.dpr.toFixed(2), tier: this.gov.tier, avgMs: +this.gov.ms.toFixed(1), programs: this.renderer.info.programs?.length }; }
 
   onEvent(e: GameEvent, f: Fight): void {
     const v = this.vfx; this.director.onEvent(e, f);
@@ -201,7 +203,7 @@ export class Stage {
   private draw(): void {
     this.renderer.shadowMap.needsUpdate = true;
     if (!this.filming) this.mirror.render(this.renderer, this.scene, this.cam);
-    this.renderer.render(this.scene, this.cam);
+    this.renderer.render(this.scene, this.cam); this.post.render(this.renderer);
   }
 
   /** petals, embers or snow, a handful at a time across the picture */

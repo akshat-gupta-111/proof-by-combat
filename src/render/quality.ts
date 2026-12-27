@@ -1,9 +1,10 @@
-/** Visual tiers. The governor drops resolution first, then features, and climbs back only when there is clear headroom. */
-export interface Tier { shadow: number; mirror: number; textures: boolean }
+/** Visual tiers. The governor drops the glow first, then resolution, then features, and climbs back only when there is clear headroom. */
+export interface Tier { shadow: number; mirror: number; textures: boolean; post: boolean }
 export const TIERS: Tier[] = [
-  { shadow: 0, mirror: 0, textures: false },
-  { shadow: 1024, mirror: 0.3, textures: true },
-  { shadow: 2048, mirror: 0.42, textures: true },
+  { shadow: 0, mirror: 0, textures: false, post: false },
+  { shadow: 1024, mirror: 0.3, textures: true, post: false },
+  { shadow: 2048, mirror: 0.42, textures: true, post: false },
+  { shadow: 2048, mirror: 0.5, textures: true, post: true },
 ];
 
 export class Governor {
@@ -13,7 +14,7 @@ export class Governor {
     const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4;
     this.maxDpr = Math.min(devicePixelRatio || 1, 2);
     this.dpr = Math.min(this.maxDpr, coarse ? 1.25 : 1.5); // phones start light; the governor raises it when there is headroom
-    this.tier = coarse || cores <= 4 ? 1 : 2;
+    this.tier = coarse || cores <= 4 ? 1 : 3;
   }
   get now(): Tier { return TIERS[this.tier]; }
   get ms(): number { return this.avg; }
@@ -24,7 +25,8 @@ export class Governor {
     if (this.since < 1100) return false;
     if (this.avg > 19.5) {
       this.since = 0; this.avg = 17;
-      if (this.dpr > 1.05) this.dpr = Math.max(1, this.dpr * 0.82);
+      if (this.now.post) { this.tier--; this.ceiling = this.tier; } // glow is the first thing to go: a sharp picture matters more
+      else if (this.dpr > 1.05) this.dpr = Math.max(1, this.dpr * 0.82);
       else if (this.tier > 0) { this.tier--; this.ceiling = this.tier; } // don't bounce back into a tier that failed
       else if (this.dpr > 0.6) this.dpr = Math.max(0.6, this.dpr * 0.85);
       else return false;
