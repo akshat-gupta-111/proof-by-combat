@@ -4,7 +4,7 @@ import { LAW_LABEL, LAWS } from '../meta/laws';
 /** Pieces shared by the solo and two-player selection screens. */
 export const face = (id: FighterId): string => `<i style="background-image:url(/faces/${id}.webp)"></i>`;
 /** a scientist's four attacks, by name */
-export const kit = (id: FighterId): string => `${(['force', 'field', 'frame'] as Law[]).map((l) => `<div><span class="g ${l}"></span><b>${LAW_LABEL[l]}</b> ${LAWS[`${id}.${l}`].move}</div>`).join('')}<div><span class="g ult"></span><b>Ultimate</b> ${LAWS[`${id}.ult`].move}</div>`;
+export const kit = (id: FighterId): string => `${(['force', 'field', 'frame'] as Law[]).map((l) => `<div><span class="g ${l}"></span><b>${LAW_LABEL[l]}</b> ${LAWS[`${id}.${l}`].move}</div>`).join('')}<div><span class="g ult"></span><b>Ultimate</b> ${LAWS[`${id}.ult`].move}</div><div><span class="g sp"></span><b>Special</b> ${LAWS[`${id}.special`].move}</div>`;
 
 /**
  * Makes a grid's tiles as large as its box allows, however many there are. Below `min` pixels wide it scrolls instead.

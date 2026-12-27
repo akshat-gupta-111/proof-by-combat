@@ -190,7 +190,7 @@ export class Cutscene {
         #include <colorspace_fragment>
         }` });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(60, 24, 16), this.back); dome.renderOrder = -12;
-    this.floor = new THREE.Mesh(new THREE.RingGeometry(0.01, 58, 48, 14).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ vertexColors: true })); this.floor.receiveShadow = true; this.floor.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.floor.geometry.attributes.position.count * 3), 3)); this.floor.renderOrder = -6;
+    this.floor = new THREE.Mesh(new THREE.RingGeometry(0.01, 58, 48, 14).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ vertexColors: true, fog: false })); this.floor.receiveShadow = true; this.floor.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.floor.geometry.attributes.position.count * 3), 3)); this.floor.renderOrder = -6;
     this.pad = glsl(`uniform vec3 c; void main(){ ${RAD} float q=smoothstep(.012,0.,abs(r-.6))+smoothstep(.007,0.,abs(r-.56))+smoothstep(.007,0.,abs(r-.32))+step(.86,sin(a*24.+t*.5))*smoothstep(.03,0.,abs(r-.58))*.8+smoothstep(1.,0.,r)*.22; gl_FragColor=vec4(c*q*k,1.); }`, { c: { value: new THREE.Color() } }); const pq = quad(12, 12, this.pad, true); pq.position.y = 0.04; this.group.add(dome, this.floor, pq); this.group.visible = false; scene.add(this.group);
   }
   private get(id: FighterId): Set { let s = this.sets.get(id); if (!s) { const o = new THREE.Group(); s = { o, ...BUILD[id](this.glsl, o) }; o.visible = false; this.group.add(o); this.sets.set(id, s); } return s; }

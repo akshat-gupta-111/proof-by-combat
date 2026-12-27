@@ -120,8 +120,11 @@ export class Arena {
     const B = b.v.beyond; this.sea.visible = !!B; if (B) this.sea.position.set(0, B.y, B.z); this.hills.visible = b.v.hills; this.clouds.visible = b.v.clouds; this.far.rotation.z = 0;
   }
 
-  /** during a cutscene only the lights stay */
-  set hidden(on: boolean) { this.now.group.visible = this.far.visible = !on; if (on) this.dimmer.visible = false; }
+  /** during a cutscene only the lights stay, in neutral colours so that gold is gold in every arena */
+  private away = false;
+  set hidden(on: boolean) {
+    if (on !== this.away) { this.away = on; const p = this.palette; this.sun.color.set(on ? 0xfff2de : p.sun); this.sun.intensity = on ? 2.8 : p.sunK; this.amb.color.set(on ? 0xfff0e6 : p.amb); this.amb.groundColor.set(on ? 0x8a80b4 : p.ground); this.amb.intensity = on ? 1.3 : p.ambK; }
+    this.now.group.visible = this.far.visible = !on; if (on) this.dimmer.visible = false; }
 
   set dim(k: number) { const u = this.dimmer.material.uniforms; u.k.value = k; this.dimmer.visible = k > 0.01 || u.hot.value > 0.01; }
   /** colour the backdrop with the attack's own hue; x is the caster's place on screen, -1…1 */
