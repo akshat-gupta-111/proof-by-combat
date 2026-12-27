@@ -1,0 +1,9 @@
+/* The logo: the box that ends a proof, cut in two by one strike. Same shapes as public/logo.svg. */
+#boot .logo { width: clamp(84px, 15vmin, 132px); height: auto; overflow: visible; }
+#boot .logo .l { fill: #ff5a36; animation: part-l .5s .3s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+#boot .logo .r { fill: #f8edd3; animation: part-r .5s .3s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+#boot .logo .cut { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: 100% 0; animation: strike .34s .16s ease-out; }
+@keyframes part-l { from { transform: translate(1.6px, 3px); } }
+@keyframes part-r { from { transform: translate(-1.6px, -3px); } }
+@keyframes strike { 0% { opacity: 1; transform: scale(0); } 55% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #boot .logo * { animation: none !important; } }

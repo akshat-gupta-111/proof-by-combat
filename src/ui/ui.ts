@@ -1,3 +1,4 @@
+import { extend } from './extras';
 import { setStats, statsLocked, statsOn } from '../meta/stats';
 import './ui.css';
 import { answerTo, BEATS, ROSTER, type FighterId, type Law, type LawKey, type Side } from '../sim/types';
@@ -164,7 +165,7 @@ export class UI {
   sheet(label: string, html: string, onClose?: () => void): HTMLElement {
     this.layer.querySelector('.veil')?.remove();
     const v = document.createElement('div'); v.className = 'veil'; v.innerHTML = `<section class="sheet" role="dialog" aria-modal="true" aria-label="${label}">${onClose ? '<button class="x" aria-label="Close">×</button>' : ''}${html}</section>`;
-    this.layer.append(v);
+    this.layer.append(v); extend(label, v);
     if (onClose) { const c = () => { v.remove(); onClose(); }; $('.x', v).onclick = c; v.onclick = (e) => { if (e.target === v) c(); }; v.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); c(); } }; $('.x', v).focus(); }
     return v;
   }

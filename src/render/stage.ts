@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { spiritBurst, spiritFlames } from '../spirit/fx';
 import type { Fight } from '../sim/fight';
 import type { EntityKind, Fighter, FighterId, GameEvent, Law } from '../sim/types';
 import { LAWS, LAW_COLOR } from '../meta/laws';
@@ -149,6 +150,7 @@ export class Stage {
         break;
       }
       case 'pulse': { const p = f.fighters[e.side]; if (e.ok) { v.ring(p.x, 1.2, 2.6 + e.n * 1.6, e.n > 1 ? 0xffd060 : 0x8ffff0, { face: true, life: 0.35 }); v.ring(p.x, 0, 4 + e.n * 1.6, 0xa88aff, { life: 0.45 }); v.dust(p.x, 8 + e.n * 4, 5 + e.n * 2); this.bodies.blast(p.x, 0.3, 5 + e.n * 5, 5); } else v.sparks(p.x, 1.3, 8, 4, [0x8a80a8, 0x6a6088]); break; }
+      case 'spirit': spiritBurst(v, f, e); if (e.what === 'break') { this.lines = 1.1; this.inv = 0.06; this.punch(0xffffff, 0.6); this.director.punch(f.fighters[e.side].face, 0.9); this.bodies.blast(f.fighters[e.side].x, 0.6, 12, 6); } else if (e.what === 'ignite') { this.lines = 0.9; this.punch(0xffb050, 0.35); this.director.punch(0, 0.6); } break;
       case 'topple': v.dust(f.fighters[e.side].x, 12, 5); v.ring(f.fighters[e.side].x, 0, 2, 0x8ffff0, { life: 0.4 }); break;
       case 'swap': for (const x of [e.from, e.to]) { v.ring(x, 1.1, 2.4, new THREE.Color(HUES[f.fighters[e.side].id][2]).getHex(), { face: true, life: 0.4 }); v.sparks(x, 1.2, 18, 8, HUES[f.fighters[e.side].id]); } this.lines = 0.8; break;
       case 'absorb': v.ring(e.x, e.y, 1.7, 0xffe08a, { face: true, life: 0.35 }); v.charge(f.fighters[e.side].x, 1.2, HUES.noether, 16); break;
@@ -169,6 +171,7 @@ export class Stage {
       if (dt > 0) this.ambient(p, this.views[i]);
     });
     if (f.clash && dt > 0) this.beams(f);
+    if (dt > 0) spiritFlames(v, f);
     f.fighters.forEach((p, i) => this.bodies.actor(i, p.x, p.y, p.vx, p.vy));
     let loco = false;
     if (dt > 0) for (const e of f.entities) { if ((e.kind === 'singularity' || e.kind === 'rotor') && !e.spent) this.bodies.attract(e.x, e.y, 130); if (e.kind === 'train') { loco = true; this.bodies.loco(e.x, e.vx); } }

@@ -1,3 +1,4 @@
+import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
 import { COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL } from './tuning';
 import { cos, sin, sq } from './trig';
@@ -17,6 +18,7 @@ export class Fight {
   fighters: [Fighter, Fighter];
   entities: Entity[] = [];
   events: GameEvent[] = [];
+  readonly spirit = new Spirit();
   phase: Phase = 'intro';
   phaseT = 0;
   round = 1;
@@ -79,7 +81,7 @@ export class Fight {
 
     if (this.clash) { this.stepClash(inputs); return; }
 
-    this.time -= DT;
+    this.time -= DT; this.spirit.tick(this, DT);
     for (const f of this.fighters) this.stepFighter(f, inputs[f.side]);
     this.separate();
     this.stepEntities(false);
@@ -107,7 +109,7 @@ export class Fight {
     f.t += dt;
 
     const desperate = f.hp < 25 ? 1.5 : 1;
-    f.energy = Math.min(100, f.energy + 7.5 * dt * this.mods.energy * desperate);
+    f.energy = Math.min(100, f.energy + 7.5 * dt * this.mods.energy * desperate * this.spirit.flow(f));
 
     const neutral = NEUTRAL.has(f.state);
     if (neutral) { f.face = o.x >= f.x ? 1 : -1; f.juggled = 0; }
@@ -122,6 +124,7 @@ export class Fight {
         this.physics(f, dt); return;
       }
     }
+    if (this.buf[f.side].action === 'ult' && this.spirit.breakFree(this, f)) this.shockwave(f, o);
     if (this.canAct(f)) this.tryAction(f, o, inp);
 
     switch (f.state) {
@@ -190,6 +193,13 @@ export class Fight {
     this.physics(f, dt);
   }
 
+  /** Spirit breaks free: up again at once, and the rival is thrown back unhurt. */
+  private shockwave(f: Fighter, o: Fighter): void {
+    this.buf[f.side].action = null; if (f.y > 0) f.vy = 2.5; this.set(f, f.y > 0 ? 'air' : 'idle');
+    if (Math.abs(o.x - f.x) > SPIRIT.reach || o.y > 2.5 || o.state === 'ultcast' || o.state === 'down' || o.state === 'getup') return;
+    o.law = null; o.vx = (Math.sign(o.x - f.x) || f.face) * SPIRIT.push; this.set(o, 'hit', 0.4);
+  }
+
   private tryAction(f: Fighter, o: Fighter, inp: Input): void {
     const q = this.buf[f.side];
     const act = q.action;
@@ -214,6 +224,7 @@ export class Fight {
     } else if (act === 'ult') {
       q.action = null;
       if (airborne) return;
+      if (f.ult < 100 && this.spirit.ignite(this, f)) return;
       if (f.ult < 100) { this.events.push({ type: 'nope', side: f.side, why: 'ult' }); return; }
       f.ult = 0; f.law = null; f.power = 1;
       f.face = o.x >= f.x ? 1 : -1;
@@ -238,6 +249,7 @@ export class Fight {
         this.set(f, 'cast', COUNTER_WINDUP); f.countered = true; f.power = COUNTER_POWER; f.invuln = 0.35;
         f.energy = Math.min(100, f.energy + 10); f.ult = Math.min(100, f.ult + 22); f.dilate = 0;
         this.hitstop = 0.16;
+        this.spirit.gain(this, f.side, SPIRIT.counter);
         this.events.push({ type: 'counter', side: f.side, law: act, beaten: threat! });
       } else {
         f.energy -= m.cost;
@@ -369,6 +381,7 @@ export class Fight {
       if (d.guardT < PARRY_WINDOW && !o.noParry) {
         // N3: the force you apply is applied to you
         d.energy = Math.min(100, d.energy + 18); d.ult = Math.min(100, d.ult + 14);
+        this.spirit.gain(this, d.side, SPIRIT.parry);
         this.events.push({ type: 'parry', side: d.side, x: px, y: py });
         this.hitstop = 0.14;
         if (Math.abs(a.x - d.x) < 3) { a.law = null; this.set(a, 'stagger', 0.8); a.vx = dir * -9; }
@@ -399,11 +412,11 @@ export class Fight {
   }
 
   private damage(d: Fighter, a: Fighter, raw: number, key: LawKey | 'strike', heavy: boolean, dir: number = Math.sign(d.x - a.x), x = d.x, y = d.y + 1.2): boolean {
-    const dmg = raw * this.mods.damage;
+    const dmg = raw * this.mods.damage * this.spirit.power(a, key);
     d.hp = Math.max(0, d.hp - dmg); d.recent = Math.min(30, d.recent + dmg);
     a.energy = Math.min(100, a.energy + (key === 'strike' ? 6 : 2));
     a.ult = Math.min(100, a.ult + dmg * 0.95); d.ult = Math.min(100, d.ult + dmg * 0.8);
-    const ko = d.hp <= 0;
+    const ko = d.hp <= 0; this.spirit.landed(this, d, a, dmg);
     this.events.push({ type: 'hit', side: d.side, by: a.side, dmg, x, y, heavy, key, dir, ko });
     if (ko) { d.vx = dir * 7; d.vy = 5; d.y = Math.max(d.y, 0.02); this.endRound(d.side, false); }
     return ko;
@@ -712,6 +725,7 @@ export class Fight {
     w.wins++;
     this.set(l, 'dead'); this.set(w, 'win');
     w.law = null; l.law = null; w.dilate = l.dilate = 0;
+    this.spirit.roundOver(this, loser);
     this.events.push({ type: 'ko', loser, time, perfect: w.hp >= 99.5 });
   }
 

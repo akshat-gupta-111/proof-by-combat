@@ -5,6 +5,9 @@ import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/stix-two-text/latin-600-italic.css';
 import '@fontsource/stix-two-text/greek-600-italic.css';
 import './ui/ui.css';
+import './ui/brand.css';
+// the old inline icon still sits in index.html beside a line another branch is editing; delete both once that is merged
+document.querySelector('link[rel=icon][href^="data:"]')?.remove();
 
 const bar = document.querySelector<HTMLElement>('#boot b')!;
 const fail = (msg: string) => { const b = document.querySelector('#boot')!; b.innerHTML = '<strong>Proof by Combat</strong><p></p>'; b.querySelector('p')!.textContent = msg; };

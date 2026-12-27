@@ -1,5 +1,6 @@
 import { answerTo, type Input, type Law } from '../sim/types';
 import type { Fight } from '../sim/fight';
+import { SpiritSense } from './spirit';
 import { BRAIN, DT, MOVES, PULSES, WALL } from '../sim/tuning';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -28,6 +29,7 @@ interface Reaction { at: number; kind: 'counter' | 'guard' | 'parry' | 'jump' | 
  */
 export class Bot {
   readonly skill: BotSkill;
+  private spirit = new SpiritSense();
   private plan: Plan = 'hold';
   private planT = 0.4;
   private react: Reaction | null = null;
@@ -64,6 +66,8 @@ export class Bot {
     const me = s.fighters[this.side], op = s.other(me), k = this.skill;
     const dx = op.x - me.x, dist = Math.abs(dx), to = Math.sign(dx) || 1;
     const p = this.rng;
+
+    if (this.spirit.wants(s, me, this.level, p)) { inp.ult = true; return inp; }
 
     /* --- notice things, late --- */
     if (op.castId !== this.seenCast && (op.state === 'cast' || op.state === 'ultcast')) {
