@@ -1,6 +1,7 @@
 import type { Fight } from '../sim/fight';
 import type { FighterId, Input, Side } from '../sim/types';
 import { Lockstep } from './lockstep';
+import { MeetWire } from './meet';
 import { checksum, parse, type PeerMsg } from './protocol';
 
 export type Start = Extract<PeerMsg, { t: 'start' }>;
@@ -17,7 +18,9 @@ export interface VersusHooks {
   refused(why: string): void;
 }
 export const LAN_PATH = '/lan';
-const dial = (): Wire => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${LAN_PATH}`) as unknown as Wire;
+/** Is this page served by one of the players' own computers (`npm run lan`) rather than the website? */
+export const ownServer = (host = location.hostname): boolean => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[)/.test(host) || host.endsWith('.local') || !host.includes('.');
+const dial = (): Wire => !ownServer() || new URLSearchParams(location.search).has('web') ? new MeetWire() : new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${LAN_PATH}`) as unknown as Wire;
 
 /**
  * One two-player session: finding each other, choosing scientists, and keeping matches in step.
@@ -27,6 +30,10 @@ export class Versus {
   phase: Phase = 'lobby'; net: 'connecting' | 'open' | 'offline' = 'connecting';
   /** open games on this server, its addresses, and whether other computers can reach it */
   rooms: string[] = []; ips: string[] = []; reachable = false;
+  /** found through the website, or through a server on a player's own computer */
+  kind: 'web' | 'lan' = 'lan';
+  /** the other player has been found and the two computers are connecting */
+  linking = false;
   /** the code of our own game while we wait for somebody to join */
   code = '';
   side: Side = 0; picks: [FighterId, FighterId] = ['newton', 'einstein']; ready: [boolean, boolean] = [false, false];
@@ -73,17 +80,18 @@ export class Versus {
 
   private say(o: object): void { if (this.net === 'open') this.wire.send(JSON.stringify(o)); }
   private tell(m: PeerMsg): void { if (this.net === 'open') this.wire.send('>' + JSON.stringify(m)); }
-  private reset(): void { this.phase = 'lobby'; this.code = ''; this.lock = null; this.go = null; this.match = 0; this.score = [0, 0]; this.peerPaused = false; }
+  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = false; this.lock = null; this.go = null; this.match = 0; this.score = [0, 0]; this.peerPaused = false; }
   private choose(why: 'paired' | 'back' | 'desync'): void { this.phase = 'select'; this.lock = null; this.go = null; this.ready = [false, false]; this.peerPaused = false; this.on.select(why); }
 
   private server(raw: string): void {
     let d: { t?: string; [k: string]: unknown }; try { d = JSON.parse(raw); } catch { return; }
-    if (d.t === 'hello') { this.net = 'open'; this.ips = d.ips as string[]; this.reachable = d.reachable === true; if (this.wanted) { this.join(this.wanted); this.wanted = null; } this.on.change(); }
-    else if (d.t === 'rooms') { this.rooms = d.rooms as string[]; if (this.phase === 'lobby') this.on.change(); }
+    if (d.t === 'hello') { this.net = 'open'; this.kind = d.kind === 'web' ? 'web' : 'lan'; this.ips = d.ips as string[]; this.reachable = d.reachable === true; if (this.wanted) { this.join(this.wanted); this.wanted = null; } this.on.change(); }
+    else if (d.t === 'rooms') { const next = d.rooms as string[], same = next.join() === this.rooms.join(); this.rooms = next; if (this.phase === 'lobby' && !same) this.on.change(); }
+    else if (d.t === 'linking') { this.linking = true; this.on.change(); }
     else if (d.t === 'hosting') { this.code = d.code as string; this.on.change(); }
     else if (d.t === 'paired') { this.reset(); this.side = d.side === 1 ? 1 : 0; this.picks = ['newton', 'einstein']; this.choose('paired'); this.pick(this.favourite); }
     else if (d.t === 'gone') { this.reset(); this.on.gone('left'); }
-    else if (d.t === 'no') this.on.refused(String(d.why));
+    else if (d.t === 'no') { this.code = ''; this.linking = false; if (this.phase === 'lobby') this.on.change(); this.on.refused(String(d.why)); }
   }
   private peer(m: PeerMsg): void {
     switch (m.t) {

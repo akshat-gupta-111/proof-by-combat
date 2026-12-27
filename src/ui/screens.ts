@@ -2,7 +2,7 @@ import { ROSTER, type FighterId, type Law } from '../sim/types';
 import { LAW_LABEL, LAWS } from '../meta/laws';
 import { BIO, NAME } from '../meta/roster';
 import { RANKS, rankOf, type Save } from '../meta/save';
-import type { Versus } from '../net/versus';
+import { ownServer, type Versus } from '../net/versus';
 import { touch, type UI } from './ui';
 
 /** Title, mode choice and everything a two-player match needs around the fight. Plain DOM, like `ui.ts`. */
@@ -16,6 +16,8 @@ export interface IconHooks { codex(): void; how(): void; sound(): void }
 function put(ui: UI, cls: string, html: string): HTMLElement {
   const old = ui.layer.querySelector<HTMLElement>(`.${cls}`), key = old?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.a : undefined;
   const e = document.createElement('div'); e.className = `screen ${cls}${old ? ' still' : ''}`; e.innerHTML = html;
+  // a half-typed code survives the redraw
+  const was = old?.querySelector('input'), now = e.querySelector('input'); if (was && now) now.value = was.value;
   if (old) old.replaceWith(e); else ui.layer.replaceChildren(e);
   if (key) e.querySelector<HTMLElement>(`[data-a="${key}"]`)?.focus();
   return e;
@@ -50,15 +52,19 @@ function invite(v: Versus): string[] {
 export function lobby(ui: UI, v: Versus, h: { back(): void }): void {
   const head = '<header><h2>Two players</h2></header>', foot = (label: string) => `<footer><button class="ico" data-a="back">${label}</button></footer>`; let html: string;
   if (v.net === 'connecting') html = `<div class="panels"><section class="panel"><h3>Looking for games<span class="dots"></span></h3></section></div>${foot('Back')}`;
+  else if (v.linking) html = `<div class="panels"><section class="panel"><h3>Connecting the two computers<span class="dots"></span></h3></section></div>${foot('Cancel')}`;
+  else if (v.net === 'offline' && !ownServer()) html = `<div class="panels"><section class="panel"><h3>Can’t look for players</h3><p>The matching service isn’t answering. Check your internet connection and try again. Solo play still works.</p><button class="btn" data-a="retry">Try again</button></section></div>${foot('Back')}`;
   else if (v.net === 'offline') html = `<div class="panels"><section class="panel"><h3>No game server here</h3><p>Two-player matches run from one of your own computers. In the game’s folder on that computer, run:</p><code>npm run lan</code><p>Then open the address it shows on both computers.</p><button class="btn" data-a="retry">Try again</button></section></div>${foot('Back')}`;
+  else if (v.code && v.kind === 'web') html = `<div class="panels"><section class="panel wide"><h3>Waiting for the other player<span class="dots"></span></h3><p>On the other computer, open this site, choose Two players, and press <strong>Join ${v.code}</strong>.</p><code class="big">${location.host}</code><p class="dim">On the same network your game shows up there by itself. If it doesn’t, type the code <strong>${v.code}</strong>.</p></section></div>${foot('Cancel')}`;
   else if (v.code) {
     const [first, ...more] = invite(v);
     html = `<div class="panels"><section class="panel wide"><h3>Waiting for the other player<span class="dots"></span></h3>
       ${v.reachable || !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? `<p>On the other computer, open this address in a browser, choose Two players, and join game <strong>${v.code}</strong>.</p>${first ? `<code class="big">${first}</code>` : '<p>This computer does not seem to be on a network.</p>'}${more.length ? `<p class="dim">If that doesn’t load, try ${more.join(' or ')}</p>` : ''}<p class="dim">Both computers need to be on the same network. If Windows asks about Node.js on this one, allow access.</p>` : `<p>The game was started for this computer only, so another one can’t reach it. Stop it and start it with:</p><code>npm run lan</code>`}</section></div>${foot('Cancel')}`;
   } else html = `<div class="panels"><section class="panel"><h3>Host a game</h3><p>Open a game and wait for the other computer to join.</p><button class="btn" data-a="host">Host</button></section>
-      <section class="panel"><h3>Join a game</h3>${v.rooms.length ? `<p>Open games on this network:</p><div class="rooms">${v.rooms.map((c) => `<button class="btn alt" data-a="join-${c}">Join ${c}</button>`).join('')}</div>` : '<p>No open games yet. When the other player hosts, their game appears here<span class="dots"></span></p>'}</section></div>${foot('Back')}`;
+      <section class="panel"><h3>Join a game</h3>${v.rooms.length ? `<p>Open games on this network:</p><div class="rooms">${v.rooms.map((c) => `<button class="btn alt" data-a="join-${c}">Join ${c}</button>`).join('')}</div>` : '<p>No open games yet. When the other player hosts, their game appears here<span class="dots"></span></p>'}<form class="code"><input data-a="code" aria-label="Game code" placeholder="Or type a code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn alt">Join</button></form></section></div>${foot('Back')}`;
   const e = put(ui, 'lobby', head + html);
   click(e, 'back', h.back); click(e, 'host', () => v.host()); click(e, 'retry', () => { v.open(); lobby(ui, v, h); }); for (const c of v.rooms) click(e, `join-${c}`, () => v.join(c));
+  const form = e.querySelector('form'); if (form) form.onsubmit = (s) => { s.preventDefault(); const code = $<HTMLInputElement>('input', form).value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(code)) v.join(code); else ui.toast('A game code is four letters.'); };
 }
 
 export function select(ui: UI, v: Versus, h: { pick(id: FighterId): void; ready(on: boolean): void; leave(): void; place: string }): void {

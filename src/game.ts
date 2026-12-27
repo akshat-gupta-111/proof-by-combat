@@ -183,12 +183,12 @@ export class Game {
       select: (why) => { this.rest(); this.audio.play('ui'); this.choose(); if (why === 'desync') this.ui.toast('The two computers fell out of step, so that match was stopped.'); },
       start: (s) => void this.beginTwo(v, s),
       gone: (why) => { this.rest(); this.lobby(); this.ui.toast(why === 'left' ? 'The other player left.' : 'The connection to the game server was lost.'); },
-      refused: (why) => this.ui.toast(why === 'taken' ? 'Somebody else already joined that game.' : why === 'full' ? 'There are too many open games right now.' : 'That game is no longer open.'),
+      refused: (why) => this.ui.toast(why === 'taken' ? 'Somebody else already joined that game.' : why === 'full' ? 'There are too many open games right now.' : why === 'missing' ? 'That game is no longer open.' : why === 'blocked' ? 'The two computers could not reach each other. This network may keep devices apart; a phone hotspot usually works.' : 'Something went wrong while connecting. Try again.'),
     }, this.save.side, code));
     this.lobby();
   }
   private lobby(): void {
-    this.you = 0; this.posed = ''; this.back = () => { this.audio.play('ui'); if (this.vs?.code) { this.vs.leave(); this.lobby(); } else this.modes(); };
+    this.you = 0; this.posed = ''; this.back = () => { this.audio.play('ui'); if (this.vs?.code || this.vs?.linking) { this.vs.leave(); this.lobby(); } else this.modes(); };
     screens.lobby(this.ui, this.vs!, { back: () => this.back?.() });
   }
   private leave(): void { this.vs?.leave(); this.audio.play('ui'); this.rest(); this.lobby(); }

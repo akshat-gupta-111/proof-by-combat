@@ -1,6 +1,6 @@
 # Proof by Combat: developer guide
 
-A 3D browser fighting game where the attacks are laws of physics. Eight scientists, eight arenas, solo against the CPU or two players on one network, no login, no hosted backend. Live at https://qed.akshatcodes.me.
+A 3D browser fighting game where the attacks are laws of physics. Eight scientists, eight arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
 
 Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
 
@@ -43,7 +43,8 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/ai/bot.ts` | CPU player. Produces the same `Input` as a human |
 | `src/game.ts` | Input, menus, match flow, duels, slow motion, sounds, coaching |
 | `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage) |
-| `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages) |
+| `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages), `meet.ts` (WebRTC connection for the website) |
+| `api/meet.mjs`, `server/meet.mjs` | The website's matching service: a Vercel function with a Redis store. Swaps one offer and one answer, never carries a fight |
 | `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
 | `src/ui/` | `screens.ts`: title, modes, lobby, character select. `ui.ts`: HUD, menus and touch controls in plain DOM and CSS |
 | `src/audio/audio.ts` | Synthesised music and effects |
@@ -72,6 +73,7 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 - Checksums are compared once a second. A mismatch stops the match and returns both players to character select.
 - The local player is `Game.you`, which is side 1 for the player who joined. Do not assume side 0 is the player.
 - Anything that helps one player (answer hints, slowed time) stays solo-only. Two-player results never touch the save.
+- `Versus` talks to a `Wire`: `MeetWire` on the website, a WebSocket to `tools/lan.mjs` on a player's own server. Add `?web` to a local address to use the website's route with an in-memory store.
 - To try it on one computer, open the game in two windows side by side. A hidden window pauses the match.
 
 ### Performance
@@ -141,6 +143,6 @@ The site is on Vercel's free plan, configured by `vercel.json`, and connected to
 
 - **A push to `main` goes live** at https://qed.akshatcodes.me, usually within a couple of minutes. Run `npm test` first: Vercel only runs `npm run build`, so a failed build is not published but a failed test is not noticed.
 - **A push to any other branch** gets its own preview link instead. Use a branch for anything unfinished.
-- The hosted site has no relay, so two-player matches there show the "No game server here" screen.
+- **Two-player matching needs an Upstash Redis database** connected to the Vercel project (it sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`). Without one, `/api/meet` answers 503 and the hosted site is solo only.
 
 Never commit `.env*` or `.vercel/`.

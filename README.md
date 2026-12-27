@@ -13,11 +13,11 @@ Live at https://qed.akshatcodes.me. Every push to `main` deploys there. Develope
 `/model.html` (dev server only) is a model turntable; add `?face` for close-ups.
 
 ## Two players on one network
-1. On one computer, run `npm run lan`. If Windows asks about Node.js, allow access.
-2. On that computer open http://localhost:5198, choose **Two players**, then **Host**. The screen shows an address.
-3. On the other computer open that address, choose **Two players**, and join the game in the list.
+Both players open the site and choose **Two players**. One presses **Host**; the game appears on the other computer by itself, ready to join. Nothing to install or run. The two browsers then talk to each other directly, so both computers must be on a network that lets devices reach each other. Some public and campus Wi-Fi does not; a phone hotspot works instead.
 
-Both computers must be on the same network. Some public and campus Wi-Fi blocks devices from reaching each other; a phone hotspot works instead. The site on Vercel is static, so it offers solo play only.
+**One-time setup on Vercel** (project owner): in the project, open **Storage**, create an **Upstash Redis** database (the free plan is enough), connect it to the project, and deploy again. That provides `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Until then the site offers solo play only.
+
+**Without internet:** run `npm run lan` on one computer and open the address it shows on both.
 
 | Folder | Job |
 | --- | --- |
@@ -25,7 +25,9 @@ Both computers must be on the same network. Some public and campus Wi-Fi blocks 
 | `src/ai` | CPU player. Uses the same `Input` as a human; level changes only reaction time and decisions. |
 | `src/render` | Reads the sim and draws it. Never writes game state. |
 | `src/meta` | Law texts, quiz, ranks, mastery, daily experiment, localStorage save. |
-| `src/net`, `tools/lan.mjs` | Two-player matches: lockstep, lobby session and the relay that pairs two browsers. |
+| `src/net` | Two-player matches: lockstep, lobby session, direct browser connection. |
+| `api`, `server` | The matching service that introduces two browsers on the website. |
+| `tools/lan.mjs` | The same for `npm run lan`, without internet. |
 | `src/ui`, `src/audio` | HUD, menus, touch controls; fully synthesised sound. |
 
 Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `physics.ts` is the rigid-body world for loose props (cannon-es, visual only), `ragdoll.ts` takes over a knocked-down body, `mirror.ts` draws floor reflections, `textures.ts` generates every surface pattern in code, and `quality.ts` lowers resolution and effects when frames run slow.

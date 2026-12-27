@@ -8,6 +8,7 @@
  */
 import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
+import { memory, respond } from '../server/meet.mjs';
 
 const PATH = '/lan', LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', MAX_ROOMS = 50;
 
@@ -63,10 +64,17 @@ export function relay(http, { reachable = false, heartbeat = 4000 } = {}) {
   return wss;
 }
 
+/** The website's matching service with an in-memory store, so it can be tried locally by adding ?web to the address. */
+const meeting = (store = memory()) => async (req, res, next) => {
+  if (req.url?.split('?')[0] !== '/api/meet' || req.method !== 'POST') return next();
+  const chunks = []; for await (const c of req) chunks.push(c);
+  const out = await respond(new Request('http://local/', { method: 'POST', headers: { origin: req.headers.origin ?? '', host: req.headers.host ?? '' }, body: Buffer.concat(chunks) }), req.socket.remoteAddress, store);
+  res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(await out.text());
+};
 const LOCAL = [undefined, false, 'localhost', '127.0.0.1', '::1'];
 /** Vite plugin */
 export const lan = () => ({
   name: 'proof-by-combat-lan',
-  configureServer(s) { if (s.httpServer) relay(s.httpServer, { reachable: !LOCAL.includes(s.config.server.host) }); },
-  configurePreviewServer(s) { relay(s.httpServer, { reachable: !LOCAL.includes(s.config.preview.host) }); },
+  configureServer(s) { s.middlewares.use(meeting()); if (s.httpServer) relay(s.httpServer, { reachable: !LOCAL.includes(s.config.server.host) }); },
+  configurePreviewServer(s) { s.middlewares.use(meeting()); relay(s.httpServer, { reachable: !LOCAL.includes(s.config.preview.host) }); },
 });
