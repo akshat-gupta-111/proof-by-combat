@@ -5,7 +5,7 @@ import { REFLECT, reflect } from './mirror';
 import type { PropWorld } from './physics';
 import { celMaterial, inkMaterial } from './toon';
 import { LEAF, LOTUS, SAFFRON, STAR } from './attacksIndia';
-import { AMBER, AQUA, buildAttack, CORAL, GREEN, KINDS, ROSE, VOLT } from './attacks';
+import { AMBER, AQUA, buildAttack, CORAL, GREEN, KINDS, ROSE, VOLT, type Emit } from './attacks';
 
 const MAX_P = 420;
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -64,7 +64,7 @@ class Particles {
 
 /* ---------- rings, decals ---------- */
 const NOISE = `float hh(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);} float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}`;
-const glsl = (frag: string, uniforms: Record<string, THREE.IUniform>, o: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({
+export const glsl = (frag: string, uniforms: Record<string, THREE.IUniform>, o: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, k: { value: 1 }, ...uniforms },
   vertexShader: 'varying vec2 u; varying vec3 n; varying vec3 v; void main(){u=uv; vec4 m=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-m.xyz); gl_Position=projectionMatrix*m;}',
   fragmentShader: `uniform float t,k; varying vec2 u; varying vec3 n; varying vec3 v; ${NOISE} ${frag}`, ...o,
@@ -191,6 +191,9 @@ export class Vfx {
     g.visible = false; this.group.add(g);
     return { o: g, tick, free: false, kind };
   }
+  readonly emit: Emit = (o, c) => this.parts.add(o, c);
+  /** hide the blows of the arena while a cutscene plays; particles stay */
+  set curtain(on: boolean) { for (const p of this.live.values()) p.o.visible = !on; this.bodies.group.visible = !on; }
   private take(kind: EntityKind): Prop {
     let p = this.props.find((q) => q.free && q.kind === kind);
     if (!p) this.props.push((p = this.build(kind)));

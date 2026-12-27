@@ -27,7 +27,7 @@ Development shortcuts:
 
 - Each scientist has three laws, one per family, plus an ultimate. **Frame beats Force, Force beats Field, Field beats Frame** (`BEATS` in `src/sim/types.ts`).
 - Answering a rival's announced law with the family that beats it is free, faster and stronger. The same family at the same moment starts a clash. A guard tapped at the last instant is a parry.
-- The arena is always the rival's home ground.
+- After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
 - Newton and Einstein are free. The rest are won in duels that open as the player ranks up. Nothing is sold and nothing earned is taken away.
 
 ## Architecture
@@ -42,11 +42,11 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/sim/` | The fight itself. `types.ts` (ids, state, events), `tuning.ts` (all numbers), `fight.ts` (rules) |
 | `src/ai/bot.ts` | CPU player. Produces the same `Input` as a human |
 | `src/game.ts` | Input, menus, match flow, duels, slow motion, sounds, coaching |
-| `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage) |
+| `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage), `places.ts` (names of the fight locations), `controls.ts` (actions and their keys) |
 | `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages), `meet.ts` (WebRTC connection for the website) |
 | `api/meet.mjs`, `server/meet.mjs` | The website's matching service: a Vercel function with a Redis store. Swaps one offer and one answer, never carries a fight |
 | `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
-| `src/ui/` | `screens.ts`: title, modes, lobby, character select. `ui.ts`: HUD, menus and touch controls in plain DOM and CSS |
+| `src/ui/` | `screens.ts`: title, modes, lobby, two-player character select, location select. `ui.ts`: HUD, solo character select, Controls sheet and touch controls in plain DOM and CSS. `grid.ts`: sizes the selection grids to fit any number of tiles |
 | `src/audio/audio.ts` | Synthesised music and effects |
 | `src/render/stage.ts` | Owns the renderer. Loads fighters, turns events into effects |
 | `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the eight arenas, small geometry helpers |
@@ -70,6 +70,7 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 
 ### Two-player matches
 - Both browsers run the same `Fight` and send each other only controls, `DELAY` ticks ahead. Any difference between the two sims breaks the match, so in `src/sim` use `trig.ts` instead of `Math.sin`, `Math.cos`, `Math.pow` or `**`: browsers may round those differently.
+- The host decides when both players move on: `Versus.phase` goes `select`, `place`, `load`, `fight`, `result`. Only the host can choose the place or start.
 - Checksums are compared once a second. A mismatch stops the match and returns both players to character select.
 - The local player is `Game.you`, which is side 1 for the player who joined. Do not assume side 0 is the player.
 - Anything that helps one player (answer hints, slowed time) stays solo-only. Two-player results never touch the save.
@@ -110,16 +111,19 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 7. **Arena:** see the next section.
 8. **Texts:** four entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
 9. **Unlocking:** set the rank in `GATE` in `save.ts`. Noether is the hidden final challenger and Galileo opens after the first win; both have special cases in `save.ts` and `ui.ts`.
-10. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the `.roster` grid there is laid out for 8 tiles. Add sounds to `VOICE` and `LANDS` in `game.ts`.
+10. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`.
 11. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 
 ### Add or change an arena
-Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. The versus card's place name and year are in `PLACES` in `game.ts`.
+Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. Its name and year are in `PLACES` in `src/meta/places.ts`. The picture on the location screen is `public/places/<id>.webp` **(not type-checked)**: with `npm run dev` running, take it with `node tools/shoot-places.mjs <id>`.
 - `S`: static geometry. `C`: static geometry that casts shadows. `E`: self-lit geometry such as lamps and windows.
 - `floor` paints a repeating 1024 px tile. `far` is the back edge of the floor (negative z).
 - `sky: null` uses the skies the player has unlocked. A named sky fixes the mood.
 - `extras` holds moving or transparent objects, and `tick(clock, timeLeft)` animates them.
 - Fighters move along x between -7.4 and 7.4 at z = 0. Keep scenery behind about z = -4.5 and check it on a narrow phone screen.
+
+### Add an action or change the standard keys
+Edit `ACTIONS` in `src/meta/controls.ts` and add the name to `Action`. The Controls sheet lists it by itself, and players with saved keys get its standard keys unless they already use them. Hints on screen must print `keyName(save.keys[action][0])`, never a fixed letter.
 
 ### Add a sound
 Add a name to the `play()` type and a case that uses `T` (tone) or `H` (noise) in `audio.ts`, then trigger it from `Game.react`.

@@ -120,6 +120,9 @@ export class Arena {
     const B = b.v.beyond; this.sea.visible = !!B; if (B) this.sea.position.set(0, B.y, B.z); this.hills.visible = b.v.hills; this.clouds.visible = b.v.clouds; this.far.rotation.z = 0;
   }
 
+  /** during a cutscene only the lights stay */
+  set hidden(on: boolean) { this.now.group.visible = this.far.visible = !on; if (on) this.dimmer.visible = false; }
+
   set dim(k: number) { const u = this.dimmer.material.uniforms; u.k.value = k; this.dimmer.visible = k > 0.01 || u.hot.value > 0.01; }
   /** colour the backdrop with the attack's own hue; x is the caster's place on screen, -1…1 */
   burst(k: number, color: THREE.Color, x: number, asp: number): void { const u = this.dimmer.material.uniforms; u.hot.value = k; u.tint.value.copy(color); u.at.value.x = x; u.asp.value = Math.max(1, asp); }

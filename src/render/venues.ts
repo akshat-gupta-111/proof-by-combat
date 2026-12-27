@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { FighterId } from '../sim/types';
 import { ball, bar, box, canvasTex, cyl, paint, ring, type Geo } from './kit';
 import { lattice, MAT, rng } from './textures';
+import { hermitage, kusumapura, ujjain, varanasi } from './venuesIndia';
 
 export type Sky = 'day' | 'sunset' | 'night' | 'azure' | 'radium' | 'storm' | 'cosmos';
 /** A venue is plain data plus a few animated extras; Arena merges and lights it. */
@@ -18,6 +19,8 @@ export interface Venue {
   props: { crate: number; trunk: number; rubble: number; apples: boolean };
   extras: THREE.Object3D[];
   tick?: (clock: number, timeLeft: number) => void;
+  /** petals, embers or snow in the air; `fall` is metres per second, negative rises */
+  air?: { colors: number[]; fall: number; size: number };
   /** how far the whole world gently rolls, in radians */
   sway?: number;
 }
@@ -25,14 +28,14 @@ export interface Venue {
 /* ---------------- floors ---------------- */
 type Ctx = CanvasRenderingContext2D;
 /** hand-painted grime and light on top of any floor pattern */
-function weather(c: Ctx, S: number, seed: number, cracks: number, ink = 'rgba(48,26,34,.7)'): void {
+export function weather(c: Ctx, S: number, seed: number, cracks: number, ink = 'rgba(48,26,34,.7)'): void {
   const im = c.getImageData(0, 0, S, S), d = im.data, big = lattice(18, seed), fine = lattice(256, seed + 2), rr = rng(seed + 5);
   for (let i = 0; i < S * S; i++) { const u = (i % S) / S, w = Math.floor(i / S) / S, k = 0.86 + big(u, w) * 0.2 + (fine(u, w) - 0.5) * 0.16; d[i * 4] *= k; d[i * 4 + 1] *= k; d[i * 4 + 2] *= k; }
   c.putImageData(im, 0, 0); c.strokeStyle = ink;
   for (let i = 0; i < cracks; i++) { let x = 80 + rr() * (S - 160), y = 80 + rr() * (S - 160); for (let k = 0; k < 5; k++) { c.lineWidth = 2.6 - k * 0.45; c.beginPath(); c.moveTo(x, y); x += rr() * 44 - 22; y += rr() * 44 - 22; c.lineTo(x, y); c.stroke(); } }
 }
 type RGB = [number, number, number];
-function slabs(o: { grout: string; a: RGB; b: RGB; alt: (x: number, y: number) => boolean; seed: number; n?: number; stagger?: boolean; cracks?: number }) {
+export function slabs(o: { grout: string; a: RGB; b: RGB; alt: (x: number, y: number) => boolean; seed: number; n?: number; stagger?: boolean; cracks?: number }) {
   return (c: Ctx, S: number) => {
     const rr = rng(o.seed), n = o.n ?? 4, Q = S / n; c.fillStyle = o.grout; c.fillRect(0, 0, S, S);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -47,7 +50,7 @@ function slabs(o: { grout: string; a: RGB; b: RGB; alt: (x: number, y: number) =
     weather(c, S, o.seed + 24, o.cracks ?? 22);
   };
 }
-function planks(o: { gap: string; tone: RGB; vary: number; rows: number; seed: number; nails: string }) {
+export function planks(o: { gap: string; tone: RGB; vary: number; rows: number; seed: number; nails: string }) {
   return (c: Ctx, S: number) => {
     const rr = rng(o.seed), H = S / o.rows; c.fillStyle = o.gap; c.fillRect(0, 0, S, S);
     for (let y = 0; y < o.rows; y++) { let x = -rr() * 300; while (x < S) { const w = 340 + rr() * 280, v = (rr() - 0.5) * o.vary; c.fillStyle = `rgb(${o.tone.map((k) => k + v)})`; c.fillRect(x + 2, y * H + 2, w - 4, H - 4); c.strokeStyle = 'rgba(50,26,20,.22)'; for (let g = 0; g < 5; g++) { c.lineWidth = 1 + rr() * 1.6; const gy = y * H + H * (0.15 + rr() * 0.7); c.beginPath(); c.moveTo(x + 6, gy); c.bezierCurveTo(x + w * 0.3, gy + rr() * 10 - 5, x + w * 0.6, gy + rr() * 10 - 5, x + w - 8, gy); c.stroke(); } c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x + 2, y * H + 2, w - 4, 3); c.fillStyle = o.nails; for (const q of [12, w - 14]) for (const r of [0.28, 0.72]) { c.beginPath(); c.arc(x + q, y * H + H * r, 3.2, 0, 7); c.fill(); } x += w; } }
@@ -238,4 +241,4 @@ function symmetry(): Venue {
 /* merged by position + colour only; used for the unlit rainbow */
 function mergeAll(g: Geo[]): Geo { const p: number[] = [], c: number[] = []; for (const q of g) { p.push(...q.attributes.position.array); c.push(...q.attributes.color.array); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return o; }
 
-export const VENUES: Record<FighterId, () => Venue> = { newton: orchard, einstein: station, galileo: pisa, raman: ship, archimedes: harbour, curie: shed, tesla: coilLab, noether: symmetry };
+export const VENUES: Record<FighterId, () => Venue> = { newton: orchard, einstein: station, galileo: pisa, raman: ship, archimedes: harbour, curie: shed, tesla: coilLab, noether: symmetry, aryabhata: kusumapura, bhaskara: ujjain, sushruta: varanasi, patanjali: hermitage };

@@ -1,6 +1,6 @@
 # Proof by Combat
 
-A 3D browser fighter where the laws of physics are the attacks. Eight scientists, eight arenas, solo against the CPU or two players on the same network, no login.
+A 3D browser fighter where the laws of physics are the attacks. Twelve scientists, twelve arenas, solo against the CPU or two players on the same network, no login.
 
 Live at https://qed.akshatcodes.me. Every push to `main` deploys there. Developers: read [CLAUDE.md](CLAUDE.md) for the architecture and step-by-step guides.
 
@@ -35,7 +35,7 @@ Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `phy
 **Adding a scientist, arena or law:** follow the checklists in [CLAUDE.md](CLAUDE.md).
 
 ## Roster and arenas
-Eight scientists (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), four laws (`src/meta/laws.ts`) and effects (`src/render/attacks.ts`). The arena is always the rival's home ground.
+Twelve scientists (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), four laws (`src/meta/laws.ts`) and effects (`src/render/attacks.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
 Newton and Einstein are free; the others are won in duels that open by rank (`src/meta/save.ts`). `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
 
 ## License

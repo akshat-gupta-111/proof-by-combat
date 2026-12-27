@@ -50,11 +50,25 @@ describe('two-player session', () => {
   it('shares picks, and starts only when both are ready', async () => {
     const t = table('curie', 'tesla'), [p, q] = t.players; await t.settle(); expect(p.picks).toEqual(['curie', 'tesla']); expect(q.picks).toEqual(['curie', 'tesla']);
     p.setReady(true); await t.settle(); expect(t.starts[0].length).toBe(0); p.pick('raman'); expect(p.picks[0]).toBe('curie');
-    q.setReady(true); await t.settle(); expect(t.starts[0]).toEqual(t.starts[1]); expect(t.loaded).toEqual([true, true]); expect(p.phase).toBe('fight');
+    q.setReady(true); await t.settle(); p.confirm(); await t.settle(); expect(t.starts[0]).toEqual(t.starts[1]); expect(t.loaded).toEqual([true, true]); expect(p.phase).toBe('fight');
+  });
+
+  it('lets only the host choose the location, while the other player watches', async () => {
+    const t = table('curie', 'tesla'), [p, q] = t.players; await t.settle(); for (const x of t.players) x.setReady(true); await t.settle();
+    expect([p.phase, q.phase, p.place, q.place]).toEqual(['place', 'place', 'tesla', 'tesla']); p.setPlace('raman'); await t.settle(); expect(q.place).toBe('raman');
+    q.setPlace('newton'); q.confirm(); await t.settle(); expect([p.place, q.place, t.starts[0].length]).toEqual(['raman', 'raman', 0]);
+    p.confirm(); await t.settle(); expect(t.starts.map((s) => s[0].place)).toEqual(['raman', 'raman']);
+  });
+  it('goes back to the scientists when either player asks, even as the host moves on', async () => {
+    for (const who of [0, 1]) {
+      const t = table(), [p, q] = t.players; await t.settle(); for (const x of t.players) x.setReady(true); await t.settle(); p.setPlace('curie'); t.players[who].setReady(false); await t.settle();
+      expect([p.phase, q.phase]).toEqual(['select', 'select']); expect(p.ready).toEqual(q.ready); t.players[who].pick('raman'); t.players[who].setReady(true); await t.settle(); expect([p.phase, q.phase, q.place]).toEqual(['place', 'place', 'curie']); expect(p.picks).toEqual(q.picks);
+    }
+    const t = table(), [p, q] = t.players; await t.settle(); q.setReady(true); await t.settle(); q.setReady(false); p.setReady(true); await t.settle(); expect([p.phase, q.phase]).toEqual(['select', 'select']); expect(p.ready).toEqual(q.ready);
   });
 
   for (const [i, a] of ROSTER.entries()) it(`stays identical over a laggy line: ${a}`, async () => {
-    const r = seeded(77 + i * 31), b = ROSTER[(i * 3 + 1) % ROSTER.length], t = table(a, b, () => 1 + Math.floor(r() * 9)); await t.settle(); for (const p of t.players) p.setReady(true); await t.settle();
+    const r = seeded(77 + i * 31), b = ROSTER[(i * 3 + 1) % ROSTER.length], t = table(a, b, () => 1 + Math.floor(r() * 9)); await t.settle(); for (const p of t.players) p.setReady(true); await t.settle(); t.players[0].confirm(); await t.settle();
     const fights = [new Fight(a, b), new Fight(a, b)], bots = [new Bot(0, 5, newHabits(), seeded(5 + i)), new Bot(1, 5, newHabits(), seeded(9 + i))]; let stalls = 0;
     for (let n = 0; n < 60 * 400 && fights.some((f) => f.phase !== 'over'); n++) {
       t.players.forEach((p, k) => { const f = fights[k]; if (f.phase === 'over') return; const inp = p.next(() => bots[k].think(f)); if (!inp) { stalls++; return; } f.step(...inp); f.drain(); p.verify(f); });
@@ -64,14 +78,14 @@ describe('two-player session', () => {
   });
 
   it('notices when the two fights disagree', async () => {
-    const t = table(); await t.settle(); for (const p of t.players) p.setReady(true); await t.settle(); const fights = [new Fight('newton', 'einstein'), new Fight('newton', 'einstein')]; fights[1].fighters[0].hp = 50;
+    const t = table(); await t.settle(); for (const p of t.players) p.setReady(true); await t.settle(); t.players[0].confirm(); await t.settle(); const fights = [new Fight('newton', 'einstein'), new Fight('newton', 'einstein')]; fights[1].fighters[0].hp = 50;
     for (let n = 0; n < 200; n++) { t.players.forEach((p, k) => { const i = p.next(() => N); if (i) { fights[k].step(...i); p.verify(fights[k]); } }); t.pump(); }
     expect(t.players.map((p) => p.phase)).toEqual(['select', 'select']); expect(t.log.flat()).toContain('select:desync');
   });
-  it('needs both players for a rematch, and swaps the home arena', async () => {
-    const t = table(), [p, q] = t.players; await t.settle(); for (const x of t.players) x.setReady(true); await t.settle(); p.finish(0); q.rematch(); // q is still in its last tick: ignored
+  it('needs both players for a rematch, and stays in the same place', async () => {
+    const t = table(), [p, q] = t.players; await t.settle(); for (const x of t.players) x.setReady(true); await t.settle(); p.setPlace('curie'); p.confirm(); await t.settle(); p.finish(0); q.rematch(); // q is still in its last tick: ignored
     p.rematch(); await t.settle(); q.finish(0); q.catchUp(); expect(t.starts[0].length).toBe(1); q.rematch(); await t.settle();
-    expect(t.starts.map((s) => s.length)).toEqual([2, 2]); expect(t.starts[0][0].home).not.toBe(t.starts[0][1].home); expect(p.score).toEqual([1, 0]);
+    expect(t.starts.map((s) => s.length)).toEqual([2, 2]); expect(t.starts.flat().map((s) => s.place)).toEqual(Array(4).fill('curie')); expect(p.score).toEqual([1, 0]);
   });
   it('returns to the lobby when the connection drops', async () => { const t = table(); await t.settle(); t.wires[0].onclose!(); expect(t.log[0]).toContain('gone:lost'); expect(t.players[0].phase).toBe('lobby'); });
 });
