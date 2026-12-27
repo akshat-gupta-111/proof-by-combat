@@ -29,7 +29,7 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     frame: { cost: 28, windup: 0.7, recover: 0.3, dmg: 7 },
   },
   archimedes: {
-    force: { cost: 30, windup: 0.78, recover: 0.5, dmg: 19 },
+    force: { cost: 30, windup: 0.78, recover: 0.5, dmg: 20 },
     field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 21 },
     frame: { cost: 26, windup: 0.72, recover: 0.35, dmg: 9 },
   },
@@ -49,7 +49,7 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     frame: { cost: 28, windup: 0.72, recover: 0.3, dmg: 8 },
   },
   aryabhata: {
-    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 20 },
     field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 20 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },

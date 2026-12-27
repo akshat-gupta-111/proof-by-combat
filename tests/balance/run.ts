@@ -12,7 +12,7 @@ export function quarter(q: number): void {
   const mine = ROSTER.slice(q * 3, q * 3 + 3);
   describe('balance', () => {
     it(`${mine.join(', ')} win between 40 and 60%`, () => {
-      const games = Number(env.N ?? 12), share: Record<string, number> = {}, rate: Record<string, number> = {};
+      const games = Number(env.N ?? 20), share: Record<string, number> = {}, rate: Record<string, number> = {};
       for (const a of mine) {
         let won = 0, played = 0;
         for (const lv of [3, 6]) for (const b of ROSTER) {

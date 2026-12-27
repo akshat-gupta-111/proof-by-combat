@@ -27,7 +27,7 @@ export class UI {
   private life: HTMLElement[]; private ghost: HTMLElement[]; private pl: HTMLElement[]; private pips: HTMLElement[][]; private timeEl: HTMLElement; private warn: HTMLElement;
   private cap: HTMLElement; private call: HTMLElement; private clashEl: HTMLElement; private clashBar: HTMLElement; private coachEl: HTMLElement;
   private energy: HTMLElement; private lawBtn = {} as Record<Law, HTMLElement>; private ultBtn: HTMLElement; private ultFill: HTMLElement;
-  private verseEl = $('.verse'); private filmEl = $('.film'); private spBtn = $('.lw.sp'); private spOn = -1;
+  private verseEl: HTMLElement; private filmEl: HTMLElement; private spBtn: HTMLElement; private spOn = -1;
   private seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] };
   private me: FighterId = 'newton'; private you: Side = 0;
 
@@ -40,7 +40,7 @@ export class UI {
     $('#pad').innerHTML = `<div class="bar"><div class="en"><i></i></div><div class="laws">${ORDER.map((l, i) => `<button class="lw" data-k="${l}" style="--c:var(--${l})">${glyph(l)}<span><b></b><em>${LAW_LABEL[l]}</em></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="lw ult" data-k="ult"><i></i><span><b></b><em>Eureka</em></span><kbd>4</kbd></button><button class="lw sp" data-k="special"><span><b>Special</b><em>Once a match</em></span><kbd>5</kbd></button></div></div>
       <div class="keys"><button class="key k-left" data-k="left" aria-label="Move left">${arrow('M16 3 5 12l11 9z')}</button><button class="key k-right" data-k="right" aria-label="Move right">${arrow('M8 3l11 9-11 9z')}</button><button class="key k-jump" data-k="jump" aria-label="Jump">${arrow('M12 4 21 17H3z')}</button><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
     this.pl = [...document.querySelectorAll<HTMLElement>('.pl')]; this.life = this.pl.map((p) => $('.life', p)); this.ghost = this.pl.map((p) => $('.ghost', p)); this.pips = this.pl.map((p) => [...p.querySelectorAll<HTMLElement>('.pip')]);
-    this.timeEl = $('.time'); this.warn = $('.warn'); this.cap = $('.cap'); this.call = $('.call'); this.clashEl = $('.clash'); this.clashBar = $('.clash i'); this.coachEl = $('.coach'); this.energy = $('.en i'); this.ultBtn = $('.lw.ult'); this.ultFill = $('.lw.ult i');
+    this.timeEl = $('.time'); this.verseEl = $('.verse'); this.filmEl = $('.film'); this.spBtn = $('.lw.sp'); this.warn = $('.warn'); this.cap = $('.cap'); this.call = $('.call'); this.clashEl = $('.clash'); this.clashBar = $('.clash i'); this.coachEl = $('.coach'); this.energy = $('.en i'); this.ultBtn = $('.lw.ult'); this.ultFill = $('.lw.ult i');
     for (const l of ORDER) this.lawBtn[l] = $(`.lw[data-k=${l}]`);
     $('.pausebtn').onclick = onPause;
     for (const b of document.querySelectorAll<HTMLElement>('#pad [data-k]')) {

@@ -35,8 +35,8 @@ Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `phy
 **Adding a scientist, arena or law:** follow the checklists in [CLAUDE.md](CLAUDE.md).
 
 ## Roster and arenas
-Twelve scientists (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), four laws (`src/meta/laws.ts`) and effects (`src/render/attacks.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
-Newton and Einstein are free; the others are won in duels that open by rank (`src/meta/save.ts`). `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
+Twelve scientists (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), five attacks (`src/meta/laws.ts`), effects (`src/render/attacks.ts`) and a special move with its own cutscene (`src/render/cutscene.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
+Newton, Einstein, Aryabhata, Bhaskara, Sushruta and Patanjali are free; the others are won in duels that open by rank (`src/meta/save.ts`). `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
 
 ## License
 [MIT](LICENSE)

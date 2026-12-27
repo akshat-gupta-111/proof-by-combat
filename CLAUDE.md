@@ -1,6 +1,6 @@
 # Proof by Combat: developer guide
 
-A 3D browser fighting game where the attacks are laws of physics. Eight scientists, eight arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
+A 3D browser fighting game where the attacks are laws of physics. Twelve scientists, twelve arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
 
 Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
 
@@ -11,7 +11,7 @@ npm install
 npm run dev        # http://localhost:5199
 npm run lan        # build and serve to the local network at :5198, for two-player matches
 npm run typecheck
-npm test           # combat rules and roster balance
+npm test           # combat rules and roster balance; the balance half alone: npx vitest run tests/balance
 npm run build      # typecheck + production bundle in dist/
 npm run preview    # serve dist/ at http://localhost:5198
 npm run bake       # re-sculpt every model; for one: node tools/bake-models.mjs curie
@@ -21,14 +21,16 @@ Development shortcuts:
 - `/?as=curie&vs=tesla` picks your fighter and the rival. `vs` also works in production (it is the challenge link); `as` is dev only.
 - `window.game` and `window.stage` exist in dev. `stage.stats()` prints draw calls, triangles and the quality tier.
 - `/model.html?ids=curie,tesla` is a model turntable. Add `&face` for close-ups.
+- `const s = await import('/dev/sheet.js'); await s.scenes(['newton'], [0.7, 2.4, 3.9])` in the console draws a contact sheet of a cutscene; `s.moves(['newton'], ['force', 'ult'], [24, 58, 76])` does the same for attacks. Reload afterwards.
 - Clear `localStorage` to replay the first-time experience.
 
 ## The game in one minute
 
 - Each scientist has three laws, one per family, plus an ultimate. **Frame beats Force, Force beats Field, Field beats Frame** (`BEATS` in `src/sim/types.ts`).
 - Answering a rival's announced law with the family that beats it is free, faster and stronger. The same family at the same moment starts a clash. A guard tapped at the last instant is a parry.
+- Everyone also has a **special move**, once per match, at half health or less: a dash that, if it connects, plays a cutscene of that scientist's invention and then deals `SPECIAL_DMG`, the same for all. A guard stops it, a jump avoids it.
 - After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
-- Newton and Einstein are free. The rest are won in duels that open as the player ranks up. Nothing is sold and nothing earned is taken away.
+- Newton, Einstein and the four Indian scientists are free. The rest are won in duels that open as the player ranks up. Nothing is sold and nothing earned is taken away.
 
 ## Architecture
 
@@ -49,8 +51,11 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/ui/` | `screens.ts`: title, modes, lobby, two-player character select, location select. `ui.ts`: HUD, solo character select, Controls sheet and touch controls in plain DOM and CSS. `grid.ts`: sizes the selection grids to fit any number of tiles |
 | `src/audio/audio.ts` | Synthesised music and effects |
 | `src/render/stage.ts` | Owns the renderer. Loads fighters, turns events into effects |
-| `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the eight arenas, small geometry helpers |
+| `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the arenas, small geometry helpers. `venuesIndia.ts` holds four of them |
 | `src/render/attacks.ts`, `vfx.ts` | A visual for each attack; particles, rings, formulas, sound words |
+| `src/render/attacksIndia.ts` | The attack visuals of Aryabhata, Bhaskara, Sushruta and Patanjali |
+| `src/render/cutscene.ts` | The special moves' films, one set per scientist, driven by `fight.scene.t` |
+| `src/render/post.ts` | Glow, colour grade and vignette on the finished picture, top quality tier only |
 | `src/render/poses.ts`, `fighterView.ts`, `ragdoll.ts` | Animation: key poses, blending, knockdowns |
 | `src/render/director.ts` | Camera, shake and cinematic shots |
 | `src/render/toon.ts`, `textures.ts`, `mirror.ts` | Cel shader and outlines, surface patterns, floor reflections |
@@ -65,12 +70,13 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 3. **Talk through events.** When something happens that others should show or play, push a `GameEvent`; `Stage.onEvent`, `Director.onEvent` and `Game.react` respond to it.
 4. **The bot never cheats.** Difficulty changes reaction time and decisions, never damage or health.
 5. **Later fighters are harder to play, not stronger.** All ultimates total `ULT_DMG`. Every scientist must win between 40% and 60% in the balance test; aim for 46 to 54%.
-6. **Text must match behaviour.** `inGame` in `laws.ts` describes what the code does. Change one, change both. Real-world facts need to be true; label legends as legends.
+6. **Text must match behaviour.** `inGame` in `laws.ts` describes what the code does. Change one, change both. Real-world facts need to be true; label legends as legends. Patanjali, Sushruta and the others are revered: keep their verses exact and sourced (`chant` in `laws.ts`), never invent one, and never make them comic.
 7. **Colour is never the only signal.** Each law family also has its own shape.
 
 ### Two-player matches
 - Both browsers run the same `Fight` and send each other only controls, `DELAY` ticks ahead. Any difference between the two sims breaks the match, so in `src/sim` use `trig.ts` instead of `Math.sin`, `Math.cos`, `Math.pow` or `**`: browsers may round those differently.
 - The host decides when both players move on: `Versus.phase` goes `select`, `place`, `load`, `fight`, `result`. Only the host can choose the place or start.
+- A cutscene is part of the sim (`fight.scene`, `SCENE_TIME`), so both computers play it in step. Neither player can skip it.
 - Checksums are compared once a second. A mismatch stops the match and returns both players to character select.
 - The local player is `Game.you`, which is side 1 for the player who joined. Do not assume side 0 is the player.
 - Anything that helps one player (answer hints, slowed time) stays solo-only. Two-player results never touch the save.
@@ -96,7 +102,7 @@ TypeScript helps here: most tables are `Record<FighterId, …>`, so after adding
 Edit `src/sim/tuning.ts` (cost, windup, recovery, damage), or the law's case in `Fight.stepEntities` for reach and stun. Then measure with a large sample:
 
 ```bash
-N=40 SHARD=1 npx vitest run tests/balance.test.ts --reporter=verbose
+N=40 SHARD=1 npx vitest run tests/balance --reporter=verbose
 ```
 
 It prints win rates and damage per law. Different `SHARD` values play different matches. If a fighter is weak only in the CPU's hands, check its preferred ranges in `BRAIN` first.
@@ -109,16 +115,18 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 5. **Animation:** in `poses.ts` add `IDLE`, `WIN`, and `<id>.force`, `.field`, `.frame`, `.ult` in `CAST` **(not type-checked)**. Each cast is a windup pose and a release pose.
 6. **Effects:** list the kinds in `KINDS` and draw each one in `buildAttack()` in `attacks.ts`. The `default` case draws Noether's ultimate, so a forgotten kind will look like that **(not type-checked)**. Add colours to `HUES` (`vfx.ts`) and `RIM` (`model.ts`). For an ultimate, add its kind to `BIG` and choose a camera shot under `ultfire` in `director.ts` **(not type-checked)**.
 7. **Arena:** see the next section.
-8. **Texts:** four entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
-9. **Unlocking:** set the rank in `GATE` in `save.ts`. Noether is the hidden final challenger and Galileo opens after the first win; both have special cases in `save.ts` and `ui.ts`.
-10. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`.
-11. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
+8. **Texts:** five entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
+9. **Special move:** a `<id>.special` law text, two poses under `<id>.special` in `poses.ts`, and a set in `BUILD` in `cutscene.ts`. Everything in a set must be a function of the scene time `t`, with particles as the only exception.
+10. **Unlocking:** set the rank in `GATE` in `save.ts`. Noether is the hidden final challenger and Galileo opens after the first win; both have special cases in `save.ts` and `ui.ts`.
+11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`.
+12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 
 ### Add or change an arena
 Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. Its name and year are in `PLACES` in `src/meta/places.ts`. The picture on the location screen is `public/places/<id>.webp` **(not type-checked)**: with `npm run dev` running, take it with `node tools/shoot-places.mjs <id>`.
 - `S`: static geometry. `C`: static geometry that casts shadows. `E`: self-lit geometry such as lamps and windows.
 - `floor` paints a repeating 1024 px tile. `far` is the back edge of the floor (negative z).
 - `sky: null` uses the skies the player has unlocked. A named sky fixes the mood.
+- `air` adds petals, embers or snow in the air.
 - `extras` holds moving or transparent objects, and `tick(clock, timeLeft)` animates them.
 - Fighters move along x between -7.4 and 7.4 at z = 0. Keep scenery behind about z = -4.5 and check it on a narrow phone screen.
 
