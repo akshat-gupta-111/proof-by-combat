@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loadSave, store, today, TRAVEL, type Run } from '../src/meta/save';
 import { chapterOpen, nextChapter, STORIES, storyDone } from '../src/meta/stories';
+import { score, THEMES } from '../src/audio/music';
+import { STRIKES } from '../src/sim/tuning';
 import { Fight } from '../src/sim/fight';
 import { ROSTER, type Input } from '../src/sim/types';
 
@@ -38,3 +40,15 @@ describe('checkpoints', () => {
     for (let i = 0; i < 1500; i++) { a.step(press(i, 0), press(i, 1)); b.step(press(i, 0), press(i, 1)); } expect(look(b)).toBe(look(a));
   });
 });
+
+describe('music', () => {
+  it('has whole bars in every piece', () => { for (const [id, t] of Object.entries(THEMES)) { expect(t.fig.length, id).toBe(t.steps); expect(t.tune.length, id).toBe(t.steps * 2); expect(t.bars.length, id).toBe(8); } });
+  it('is equally loud, never broken and loops without a click', () => {
+    for (const id of ROSTER) {
+      const { L, R } = score(id); let sum = 0, peak = 0, jump = 0; for (let i = 0; i < L.length; i++) { sum += L[i] * L[i] + R[i] * R[i]; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); if (i) jump = Math.max(jump, Math.abs(L[i] - L[i - 1])); }
+      const rms = Math.sqrt(sum / L.length / 2); expect(rms, id).toBeGreaterThan(0.15); expect(rms, id).toBeLessThan(0.19); expect(peak, id).toBeLessThan(2.2); expect(Math.abs(L[0] - L[L.length - 1]), id).toBeLessThanOrEqual(jump);
+    }
+  }, 60000);
+  it('makes Noether’s melody and figure mirror images of themselves', () => { const T = THEMES.noether; expect([...T.fig].reverse()).toEqual(T.fig); expect([...T.tune].reverse()).toEqual(T.tune); expect([...T.bars].reverse()).toEqual(T.bars); });
+});
+describe('strikes', () => { it('hit in time, chain in time and never outdo each other by much', () => { for (const id of ROSTER) { const s = STRIKES[id]; let sum = 0; for (const b of s) { expect(b.end - b.hit, id).toBeGreaterThan(0.1); sum += b.dmg; } expect(sum, id).toBeGreaterThanOrEqual(12); expect(sum, id).toBeLessThanOrEqual(16); } }); });

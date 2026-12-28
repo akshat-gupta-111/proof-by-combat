@@ -12,6 +12,7 @@ import { LAW_COLOR, LAW_KEYS, LAW_LABEL, LAWS, QUESTIONS, WHY, type Question } f
 import { dailyRival, duelReady, experimentFor, GATE, mastery, nextUp, owns, RANKS, rankOf, today, trialFor, UNLOCKS, winsTo, type Save } from '../meta/save';
 import { BIO, matchup, NAME } from '../meta/roster';
 import { storyLabel } from './tales';
+import { STRIKE_TEXT } from '../meta/strikes';
 
 /** closes every character grid */
 export const SOON = '<div class="tile soon"><b>More characters coming soon!</b></div>';
@@ -212,7 +213,7 @@ export class UI {
     };
     this.sheet('Cheat sheet of rules', `<h2>Cheat sheet of rules</h2><p class="sub">Land a law to study it. ${s.right} of ${s.asked} questions answered correctly.</p><div class="codex">${ROSTER.map((id) => {
       const keys = LAW_KEYS.filter((k) => k.startsWith(id)), seen = keys.filter((k) => s.laws[k]).length, hide = id === 'noether' && !owns(s, id) && !seen;
-      return hide ? '<h4 style="--c:var(--noether)">?<span>Win over everyone else first</span></h4>' : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4>${keys.map(entry).join('')}`;
+      return hide ? '<h4 style="--c:var(--noether)">?<span>Win over everyone else first</span></h4>' : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4><article><div><div class="f">Strikes</div><div class="t">${STRIKE_TEXT[id].tool}</div></div><div><h3>${STRIKE_TEXT[id].tool}</h3><p><strong>In a fight:</strong> ${STRIKE_TEXT[id].moves}</p><p>${STRIKE_TEXT[id].real}</p></div></article>${keys.map(entry).join('')}`;
     }).join('')}<h4 style="--c:var(--gold)">For everyone</h4>${entry('third')}</div>`, done);
   }
   how(done: () => void, keys: Keys): void {

@@ -14,7 +14,8 @@ const GOLD = new THREE.Vector3(1, 0.78, 0.3), CYAN = new THREE.Vector3(0.35, 0.9
 
 /** Turns a sim Fighter into a posed, squashed, tinted 3D body. Owns no game state. */
 export class FighterView {
-  private cur = new Float32Array(NAMES.length * 3);
+  /** joint angles and their speeds: every joint is a spring that overshoots a little and settles */
+  private cur = new Float32Array(NAMES.length * 3); private vel = new Float32Array(NAMES.length * 3);
   private y = 0; private pitch = 0; private fwd = 0; private yaw = 0;
   private coat = [0, 0, 0, 0]; private hair = [0, 0];
   private px = 0; private last = ''; private flash = 0; private shake = 0; private squash = 0;
@@ -78,10 +79,13 @@ export class FighterView {
   private pose(f: Fighter, clock: number, dt: number): void {
     const { pose, rate } = targetPose(f, clock, this.last);
     const k = dt >= 1 ? 1 : 1 - Math.exp(-rate * dt);
-    const flip = f.face < 0, c = this.cur, b = this.model.bones;
+    // the exact motion of a damped spring over dt, so that the frame rate does not change the animation
+    const w = rate * 1.7, z = 0.7, wd = w * 0.714, e = Math.exp(-z * w * dt), cs = Math.cos(wd * dt), sn = Math.sin(wd * dt), snap = dt >= 1, hold = dt <= 0 || w <= 0;
+    const a0 = e * (cs + 0.98 * sn), a1 = hold ? 0 : (e * sn) / wd, b0 = (-e * w * sn) / 0.714, b1 = e * (cs - 0.98 * sn);
+    const flip = f.face < 0, c = this.cur, q = this.vel, b = this.model.bones, set = (i: number, to: number) => { if (snap) { c[i] = to; q[i] = 0; } else if (!hold) { const d = c[i] - to, s = q[i]; c[i] = to + a0 * d + a1 * s; q[i] = b0 * d + b1 * s; } };
     for (let i = 0; i < NAMES.length; i++) {
       const t = (pose as Pose)[flip ? MIRROR[NAMES[i]] : NAMES[i]], j = i * 3, m = flip ? -1 : 1;
-      c[j] += ((t ? t[0] : 0) - c[j]) * k; c[j + 1] += ((t ? t[1] * m : 0) - c[j + 1]) * k; c[j + 2] += ((t ? t[2] * m : 0) - c[j + 2]) * k;
+      set(j, t ? t[0] : 0); set(j + 1, t ? t[1] * m : 0); set(j + 2, t ? t[2] * m : 0);
       b[NAMES[i]].rotation.set(c[j] * D, c[j + 1] * D, c[j + 2] * D);
     }
     this.y += ((pose.y ?? 0) - this.y) * k; this.pitch += ((pose.pitch ?? 0) - this.pitch) * k; this.fwd += ((pose.fwd ?? 0) - this.fwd) * k;

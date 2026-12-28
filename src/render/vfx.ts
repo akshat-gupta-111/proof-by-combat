@@ -115,10 +115,11 @@ const FIRE = [0xffe38a, 0xffa23a, 0xff5a26, 0xd8321e], ICE = [0xffffff, 0xa8e6ff
 export const HUES: Record<FighterId, number[]> = { gupta: BLUE, newton: FIRE, einstein: ICE, galileo: CORAL, raman: ROSE, archimedes: AQUA, curie: GREEN, tesla: VOLT, noether: AMBER, aryabhata: STAR, bhaskara: SAFFRON, sushruta: LEAF, patanjali: LOTUS };
 const pick = (a: number[]) => a[(Math.random() * a.length) | 0];
 
+const FRONT = new THREE.Vector3(0, 0, 1);
 export class Vfx {
   readonly group = new THREE.Group();
   private parts = new Particles();
-  private rings: Ring[] = []; private cracks: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = []; private ci = 0;
+  private rings: Ring[] = []; private stars: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; t: number; a: number }[] = []; private sti = 0; private cracks: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = []; private ci = 0;
   private props: Prop[] = []; private live = new Map<number, Prop>();
   private formulas = new Map<string, THREE.Texture>(); private signs: { s: THREE.Sprite; t: number; x: number; y: number }[] = []; private si = 0; private words: { s: THREE.Sprite; t: number; w: number }[] = []; private wi = 0;
 
@@ -127,6 +128,11 @@ export class Vfx {
     for (let i = 0; i < 8; i++) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glsl('uniform vec3 c; void main(){ vec2 p=u*2.-1.; float r=length(p); float w=.2*(1.-t)+.015; float a=smoothstep(w,0.,abs(r-(1.-w)))*(1.-t*t); a=floor(a*4.+.5)/4.; gl_FragColor=vec4(c*a*1.4,a);}', { c: { value: new THREE.Color() } }));
       m.visible = false; m.renderOrder = 4; this.group.add(m); this.rings.push({ m, t: 0, life: 1, r: 1, on: false });
+    }
+    // the drawn flash behind a blow: uneven spikes, longest in the direction it travels
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), glsl('uniform vec3 c; uniform float s; void main(){ vec2 p=u*2.-1.; float r=length(p), a=atan(p.y,p.x); float w=abs(fract(a*1.4324+s)-.5)*2.; float l=.34+.5*hh(vec2(floor(a*1.4324+s),s))+.3*max(0.,p.x/(r+.01)); float g=min(1.,t*7.); float e=mix(l*.32,l,pow(w,2.2))*g; float o=step(r,e)*step(t*1.25-.35,r+w*.2); float h=step(r,e*.62); gl_FragColor=vec4(mix(c,vec3(1.,.99,.93),h),o); }', { c: { value: new THREE.Color() }, s: { value: 0 } }, { blending: THREE.NormalBlending }));
+      m.visible = false; m.renderOrder = 6; this.group.add(m); this.stars.push({ m, t: 1, a: 0 });
     }
     const ct = crackTexture();
     for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ct, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.position.y = 0.022; m.visible = false; this.group.add(m); this.cracks.push({ m, t: 9 }); }
@@ -139,7 +145,7 @@ export class Vfx {
     const kinds = ids.flatMap((id) => KINDS[id]);
     const ps = kinds.map((k) => this.take(k));
     for (const p of ps) p.o.visible = true;
-    for (const q of this.rings) q.m.visible = true; for (const q of this.cracks) q.m.visible = true;
+    for (const q of [...this.rings, ...this.stars]) q.m.visible = true; for (const q of this.cracks) q.m.visible = true;
     this.sparks(0, 1, 4, 2, FIRE); this.parts.update(0.001); this.bodies.rubble(0, 3, 1); this.bodies.update(1 / 60); for (const s of this.signs) s.s.visible = true;
     const tex = formulas.map(([t, c]) => this.formulaTexture(t, c)); this.signs[0].s.material.map = tex[0]; this.signs[0].s.material.needsUpdate = true;
     draw();
@@ -218,11 +224,16 @@ export class Vfx {
       r.m.scale.setScalar(r.r * (0.15 + 0.85 * (1 - (1 - r.t) ** 3))); r.m.material.uniforms.t.value = r.t;
       if (r.m.userData.face) r.m.quaternion.copy(cam.quaternion);
     }
+    for (const s of this.stars) if (s.m.visible) { s.t += dt / 0.15; if (s.t >= 1) s.m.visible = false; s.m.material.uniforms.t.value = s.t; s.m.quaternion.copy(cam.quaternion).multiply(this.roll.setFromAxisAngle(FRONT, s.a)); }
     for (const c of this.cracks) if (c.m.visible) { c.t += dt; c.m.material.opacity = Math.min(1, (7 - c.t) * 0.7); if (c.t > 7) c.m.visible = false; }
     for (const s of this.signs) if (s.s.visible) { s.t += dt; const k = Math.min(1, s.t * 7); s.s.position.set(s.x, s.y + s.t * 0.22, -1.1); s.s.material.opacity = s.t < 1.1 ? k : Math.max(0, 1 - (s.t - 1.1) * 3); const q = s.s.userData.w * (0.7 + 0.3 * k); s.s.scale.set(q, q * 0.25, 1); if (s.t > 1.5) s.s.visible = false; }
     for (const w of this.words) if (w.s.visible) { w.t += dt; const pop = w.t < 0.07 ? 0.5 + w.t * 11 : 1.27 - Math.min(1, (w.t - 0.07) * 7) * 0.27; w.s.scale.set(w.w * pop, w.w * pop * 0.5, 1); w.s.material.opacity = w.t < 0.42 ? 1 : Math.max(0, 1 - (w.t - 0.42) * 6); if (w.t > 0.6) w.s.visible = false; }
   }
 
+  private roll = new THREE.Quaternion();
+  star(x: number, y: number, r: number, color: number, dir: number): void {
+    const s = this.stars[(this.sti = (this.sti + 1) % this.stars.length)]; s.t = 0; s.a = (dir < 0 ? Math.PI : 0) + rand(-0.25, 0.25); s.m.visible = true; s.m.position.set(x, y, -0.4); s.m.scale.setScalar(r); const q = s.m.material.uniforms; q.c.value.set(color); q.s.value = rand(0, 9); q.t.value = 0;
+  }
   ring(x: number, y: number, r: number, color: number, o: { life?: number; face?: boolean } = {}): void {
     const q = this.rings.find((k) => !k.on) ?? this.rings[0];
     q.on = q.m.visible = true; q.t = 0; q.life = o.life ?? 0.4; q.r = r; q.m.position.set(x, o.face ? y : 0.05 + y, 0); q.m.userData.face = !!o.face; if (!o.face) q.m.rotation.set(-Math.PI / 2, 0, 0);
@@ -264,6 +275,6 @@ export class Vfx {
     const q = this.words[(this.wi = (this.wi + 1) % this.words.length)]; q.s.material.map = t; q.t = 0; q.w = w; q.s.position.set(x, y, 1.1); q.s.material.rotation = rand(-0.22, 0.22); q.s.visible = true;
   }
   hush(): void { for (const s of this.signs) s.t = Math.max(s.t, 1.35); }
-  clear(): void { this.parts.clear(); for (const p of this.props) { p.o.visible = false; p.free = true; } this.live.clear(); for (const c of this.cracks) c.m.visible = false; for (const s of this.signs) s.s.visible = false; for (const w of this.words) w.s.visible = false; }
+  clear(): void { this.parts.clear(); for (const p of this.props) { p.o.visible = false; p.free = true; } this.live.clear(); for (const s of this.stars) s.m.visible = false; for (const c of this.cracks) c.m.visible = false; for (const s of this.signs) s.s.visible = false; for (const w of this.words) w.s.visible = false; }
 }
 export { FIRE, ICE, VIOLET, CYAN };

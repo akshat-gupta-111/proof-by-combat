@@ -120,11 +120,26 @@ export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, nu
 };
 
 /** windup, active, total, damage, reach, knockback */
-export const STRIKES = [
-  { hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 },
-  { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 1.8 },
-  { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 },
-] as const;
+export interface Strike { hit: number; end: number; dmg: number; reach: number; kb: number }
+/**
+ * Three blows in a row, in each character's own rhythm: `hit` and `end` in seconds, reach in metres, `kb` is the push.
+ * Different, not better: check the balance after a change. What they hold, and why, is in `STRIKE_TEXT` in meta/strikes.ts.
+ */
+export const STRIKES: Record<FighterId, readonly [Strike, Strike, Strike]> = {
+  gupta: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 1.8 }, { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 }],
+  newton: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 1.8 }, { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 }],
+  einstein: [{ hit: 0.1, end: 0.27, dmg: 4, reach: 1.55, kb: 1.5 }, { hit: 0.1, end: 0.29, dmg: 4, reach: 1.6, kb: 1.6 }, { hit: 0.19, end: 0.51, dmg: 7, reach: 1.75, kb: 7.5 }],
+  galileo: [{ hit: 0.1, end: 0.27, dmg: 4, reach: 1.55, kb: 1.8 }, { hit: 0.1, end: 0.29, dmg: 4, reach: 1.6, kb: 2 }, { hit: 0.19, end: 0.52, dmg: 8, reach: 1.8, kb: 9 }],
+  raman: [{ hit: 0.1, end: 0.25, dmg: 4, reach: 1.4, kb: 1.4 }, { hit: 0.09, end: 0.26, dmg: 4, reach: 1.4, kb: 1.5 }, { hit: 0.16, end: 0.46, dmg: 6, reach: 1.55, kb: 7 }],
+  archimedes: [{ hit: 0.1, end: 0.27, dmg: 4, reach: 1.6, kb: 2 }, { hit: 0.1, end: 0.29, dmg: 4, reach: 1.6, kb: 2.2 }, { hit: 0.2, end: 0.53, dmg: 8, reach: 1.75, kb: 10 }],
+  curie: [{ hit: 0.1, end: 0.28, dmg: 4, reach: 1.65, kb: 1.7 }, { hit: 0.11, end: 0.3, dmg: 4, reach: 1.65, kb: 1.9 }, { hit: 0.2, end: 0.53, dmg: 7, reach: 1.85, kb: 8.5 }],
+  tesla: [{ hit: 0.1, end: 0.25, dmg: 3, reach: 1.45, kb: 1.4 }, { hit: 0.09, end: 0.26, dmg: 4, reach: 1.45, kb: 1.5 }, { hit: 0.17, end: 0.48, dmg: 8, reach: 1.65, kb: 9 }],
+  noether: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 }, { hit: 0.1, end: 0.27, dmg: 4, reach: 1.45, kb: 1.6 }, { hit: 0.17, end: 0.49, dmg: 6, reach: 1.6, kb: 8 }],
+  aryabhata: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.5, kb: 1.6 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.55, kb: 1.7 }, { hit: 0.18, end: 0.49, dmg: 7, reach: 1.75, kb: 8.5 }],
+  bhaskara: [{ hit: 0.1, end: 0.27, dmg: 4, reach: 1.45, kb: 2 }, { hit: 0.11, end: 0.29, dmg: 4, reach: 1.45, kb: 2.2 }, { hit: 0.19, end: 0.52, dmg: 7, reach: 1.6, kb: 10 }],
+  sushruta: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.4, kb: 1.3 }, { hit: 0.1, end: 0.27, dmg: 4, reach: 1.4, kb: 1.4 }, { hit: 0.17, end: 0.48, dmg: 4, reach: 1.5, kb: 6 }],
+  patanjali: [{ hit: 0.1, end: 0.26, dmg: 3, reach: 1.5, kb: 2.2 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.55, kb: 2.4 }, { hit: 0.18, end: 0.5, dmg: 6, reach: 1.7, kb: 11 }],
+};
 
 export const SPEED: Record<FighterId, number> = { gupta: 5.1, newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8 };
 export const PARRY_WINDOW = 0.17;

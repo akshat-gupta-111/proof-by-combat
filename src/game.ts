@@ -1,5 +1,5 @@
 import { Bot } from './ai/bot';
-import { Audio } from './audio/audio';
+import { Audio, type Sound } from './audio/audio';
 import { LAW_COLOR, LAW_LABEL, LAWS } from './meta/laws';
 import { keyName, lookup, readLayout, type Action } from './meta/controls';
 import { PLACES, type PlaceId } from './meta/places';
@@ -22,15 +22,17 @@ import { story } from './ui/story';
 import * as tales from './ui/tales';
 import { chapterOpen, nextChapter, STORIES, storyDone } from './meta/stories';
 
-type Sound = Parameters<Audio['play']>[0];
 /** what each scientist's laws sound like when they leave the hand */
 const VOICE: Partial<Record<LawKey, Sound>> = {
-  'einstein.force': 'photon', 'raman.force': 'photon', 'raman.frame': 'chime', 'raman.ult': 'splash', 'archimedes.ult': 'chime', 'curie.force': 'geiger', 'curie.field': 'geiger', 'curie.frame': 'geiger', 'curie.ult': 'chime',
-  'tesla.force': 'zap', 'tesla.field': 'zap', 'tesla.ult': 'zap', 'noether.force': 'chime', 'noether.frame': 'chime', 'noether.ult': 'chime', 'galileo.force': 'whoosh', 'archimedes.force': 'whoosh', 'newton.force': 'whoosh', 'newton.ult': 'train',
+  'einstein.force': 'photon', 'raman.force': 'prism', 'raman.frame': 'prism', 'raman.ult': 'splash', 'archimedes.ult': 'chime', 'curie.force': 'ray', 'curie.field': 'geiger', 'curie.frame': 'veil', 'curie.ult': 'ray',
+  'tesla.force': 'zap', 'tesla.field': 'coil', 'tesla.frame': 'rotor', 'tesla.ult': 'coil', 'noether.force': 'lute', 'noether.field': 'veil', 'noether.frame': 'chime', 'noether.ult': 'lute', 'galileo.force': 'pendulum', 'galileo.frame': 'pendulum', 'galileo.ult': 'lute', 'archimedes.force': 'whoosh', 'newton.force': 'whoosh', 'newton.ult': 'train',
   'gupta.force': 'zap', 'gupta.field': 'chime', 'gupta.frame': 'geiger', 'gupta.ult': 'chime',
-  'aryabhata.force': 'whoosh', 'aryabhata.frame': 'whoosh', 'aryabhata.ult': 'clang', 'bhaskara.force': 'clang', 'bhaskara.frame': 'chime', 'bhaskara.ult': 'bees', 'sushruta.force': 'whoosh', 'sushruta.frame': 'chime', 'sushruta.ult': 'clang', 'patanjali.force': 'whoosh', 'patanjali.frame': 'bell', 'patanjali.ult': 'bell',
+  'aryabhata.force': 'arrow', 'aryabhata.field': 'veil', 'aryabhata.frame': 'turning', 'aryabhata.ult': 'clang', 'bhaskara.force': 'clang', 'bhaskara.frame': 'chime', 'bhaskara.ult': 'bees', 'sushruta.force': 'needle', 'sushruta.field': 'veil', 'sushruta.frame': 'needle', 'sushruta.ult': 'clang', 'patanjali.force': 'whoosh', 'patanjali.frame': 'bell', 'patanjali.ult': 'bell',
 };
 const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', ball: 'clang', lever: 'clang', nobel: 'clang', rotor: 'zap', coil: 'zap', glow: 'geiger', wave: 'chime', smoke: 'chime', om: 'bell', bees: 'hit', search: 'zap', verbox: 'chime' };
+
+/** how much each place echoes: open air a little, halls and cities a lot */
+const ROOM: Record<FighterId, number> = { gupta: 0.6, newton: 0.12, einstein: 0.3, galileo: 0.3, raman: 0.1, archimedes: 0.4, curie: 0.6, tesla: 0.7, noether: 1, aryabhata: 0.4, bhaskara: 0.35, sushruta: 0.15, patanjali: 0.75 };
 
 export class Game {
   readonly save = loadSave();
@@ -49,6 +51,7 @@ export class Game {
   private bound = lookup(this.save.keys);
   /** the story chapter being played, and what the checkpoint needs to know about the match */
   private chapter: number | null = null; private skyNow: Sky = 'day'; private level = 0;
+  private home: FighterId = 'einstein';
   private daily = false; private focus = false; private coachStep = -1; private strikes = 0; private coachHold = 0; private endT = 0; private readSaid = false; private matchNo = 0;
 
   /** the two-player session, and which side of the fight this player controls (always 0 against the CPU) */
@@ -228,7 +231,7 @@ export class Game {
       if (pause || key !== this.last2 || !this.stage.ready(me, foe)) {
         const place = PLACES[home], card = this.ui.versus(me, foe, { duel: pause, trial: this.trial, place: place[0], year: place[1], tries: s.duels[foe] ?? 0 });
         await Promise.all([this.stage.fetch(me, foe), facesReady([me, foe]), new Promise((r) => setTimeout(r, 380))]); // let the card finish sliding in
-        this.stage.setVenue(home, sky); this.stage.warmUp(me, foe); card.ready(); await card.go;
+        this.stage.setVenue(home, sky); this.home = home; this.audio.theme(home); this.stage.warmUp(me, foe); card.ready(); await card.go;
       }
     } catch { this.busy = false; this.ui.close(); this.menu(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); return; }
     this.busy = false; this.last2 = key; this.duel = duel; this.daily = daily;
@@ -236,7 +239,7 @@ export class Game {
     if (!run) matchStarted(daily ? 'daily' : duel ? 'duel' : this.trial ? 'trial' : 'solo', me, foe);
     const lvl = run?.level ?? (duel ? duelLevel(s, foe) : botLevel(s)), dev = me === 'gupta', mods = { ...(daily ? experimentFor().mods : NO_MODS), edge: dev ? edgeOf(s.exp) : 1 };
     this.fight = new Fight(me, foe, mods); if (run) this.fight.restore(run.at); this.bot = new Bot(1, lvl, s.habits); this.level = lvl; this.skyNow = sky;
-    this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(home, sky); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden, stageOf(s.exp));
+    this.mode = 'fight'; this.home = home; this.stage.menu = false; this.stage.setVenue(home, sky); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden, stageOf(s.exp));
     this.tally = run ? { ...run.tally } : { counters: 0, parries: 0, perfect: false }; this.landed = { ...run?.landed }; this.hurt = run ? { ...run.hurt } : { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
     this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
     this.ui.close(); this.ui.begin(this.fight, 0, false, dev ? levelOf(s.exp) : 0); this.ui.screen('fight'); this.audio.intensity(0.8);
@@ -287,7 +290,7 @@ export class Game {
     this.rest(); this.want++; this.posed = ''; this.back = () => this.leave(); this.ui.close();
     const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[home][0], year: PLACES[home][1], tries: 0 });
     try { await Promise.all([this.stage.fetch(s.a, s.b), facesReady([s.a, s.b]), new Promise((r) => setTimeout(r, 380))]); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
-    if (!live()) return; this.stage.setVenue(home, sky); this.stage.warmUp(s.a, s.b); card.ready(); await card.go;
+    if (!live()) return; this.stage.setVenue(home, sky); this.home = home; this.audio.theme(home); this.stage.warmUp(s.a, s.b); card.ready(); await card.go;
     if (!live()) return; await v.whenLoaded(); if (!live()) return;
     this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b); matchStarted('two', s.a, s.b, v.side === 0);
     this.mode = 'fight'; this.back = null; this.stage.menu = false; this.stage.setGravity(1); this.stage.attach(this.fight, false);
@@ -392,11 +395,11 @@ export class Game {
   private react(e: GameEvent): void {
     const f = this.fight, A = this.audio, ui = this.ui, h = this.vs ? { ...this.save.habits } : this.save.habits, me = this.you;
     switch (e.type) {
-      case 'round': this.snap(); if (!this.vs) this.mark(); this.focus = false; ui.threat(null); ui.clash(false); ui.announce(f.fighters.every((p) => p.wins === 1) ? 'Final proof' : `Round ${e.n}`, e.n === 1 && this.daily ? experimentFor().name : '', 1500); A.play('round'); break;
+      case 'round': A.theme(this.home); A.room(ROOM[this.home]); this.snap(); if (!this.vs) this.mark(); this.focus = false; ui.threat(null); ui.clash(false); ui.announce(f.fighters.every((p) => p.wins === 1) ? 'Final proof' : `Round ${e.n}`, e.n === 1 && this.daily ? experimentFor().name : '', 1500); A.play('round'); break;
       case 'fight': ui.announce('Prove it!', '', 800); A.play('counter');
         if (!this.vs && this.bot.expected() && !this.readSaid) { this.readSaid = true; ui.caption(`${NAME[f.fighters[1].id]} has read your work`, `Expecting ${LAW_LABEL[this.bot.expected()!]}`, LAW_COLOR[this.bot.expected()!], 1); } break;
       case 'cast': {
-        const p = f.fighters[e.side], L = LAWS[`${p.id}.${e.law}`]; A.play(e.law);
+        const p = f.fighters[e.side], L = LAWS[`${p.id}.${e.law}`]; A.play(e.law, p.x); A.inhale(p.id, p.x);
         if (L.chant) { ui.verse(L.key, e.side); A.chant(L.chant.say, p.id); }
         if (!e.countering) ui.caption(L.shout, L.move, LAW_COLOR[e.law], e.side);
         if (e.side === me) h[e.law]++;
@@ -404,31 +407,31 @@ export class Game {
         else if (!e.countering) { const hint = this.hints && !this.vs; ui.threat({ side: e.side, law: e.law, hint }); this.focus = hint && !this.stage.reduced; }
         break;
       }
-      case 'release': if (e.side !== me) this.focus = false; { const v = VOICE[`${f.fighters[e.side].id}.${e.law}`]; if (v) A.play(v); } break;
+      case 'release': if (e.side !== me) this.focus = false; { const v = VOICE[`${f.fighters[e.side].id}.${e.law}`]; if (v) A.play(v, f.fighters[e.side].x); } break;
       case 'specialcast': { const p = f.fighters[e.side], L = LAWS[`${p.id}.special`]; ui.caption(L.shout, L.move, LAW_COLOR.special, e.side); if (!this.stage.reduced) ui.cutin(p.id, e.side); this.focus = false; ui.threat(null); A.play('ult'); break; }
       case 'scene': { const p = f.fighters[e.side], L = LAWS[`${p.id}.special`]; this.slowT = 0; this.scale = 1; ui.film(p.id); A.play('scene'); if (L.chant) A.chant(L.chant.say, p.id, 1.1); break; }
       case 'sceneEnd': ui.film(null); break;
       case 'heal': break;
       case 'ultcast': { const L = LAWS[`${f.fighters[e.side].id}.ult`]; if (L.chant) { ui.verse(L.key, e.side); A.chant(L.chant.say, f.fighters[e.side].id); } ui.caption(L.shout, L.move, LAW_COLOR.ult, e.side); if (!this.stage.reduced) ui.cutin(f.fighters[e.side].id, e.side); A.play('ult'); break; }
-      case 'ultfire': A.play(VOICE[`${f.fighters[e.side].id}.ult`] ?? 'field'); break;
+      case 'ultfire': A.play(VOICE[`${f.fighters[e.side].id}.ult`] ?? 'field', f.fighters[e.side].x); break;
       case 'counter': ui.caption('Counter-proof!', LAWS[`${f.fighters[e.side].id}.${e.law}`].move, LAW_COLOR[e.law], e.side); A.play('counter'); this.slow(0.24, 0.68); this.focus = false; ui.threat(null);
         if (e.side === me) { this.tally.counters++; const k: LawKey = `${f.fighters[me].id}.${e.law}`; this.landed[k] = (this.landed[k] ?? 0) + 1; if (this.coachStep >= 0) { this.coachStep = 9; this.coachHold = 3; } } break;
-      case 'hit': A.play(/\.(ult|special)$/.test(e.key) ? 'boom' : e.heavy ? 'heavy' : 'hit');
+      case 'hit': if (e.key === 'strike') A.strike(f.fighters[e.by].id, e.heavy, e.x); else A.play(/\.(ult|special)$/.test(e.key) ? 'boom' : e.heavy ? 'heavy' : 'hit', e.x);
         if (e.side !== me && e.key !== 'strike') this.landed[e.key] = (this.landed[e.key] ?? 0) + 1;
         if (e.side !== me && e.key === 'strike') this.strikes++;
         if (e.side === me) { const l = e.key.split('.')[1] as Law; if (l in this.hurt) this.hurt[l] += e.dmg; navigator.vibrate?.(e.heavy ? 40 : 12); }
         if (/\.(ult|special)$/.test(e.key) && !e.ko) this.slow(0.3, 0.75); else if (e.heavy && !e.ko) this.slow(0.4, 0.16); break;
-      case 'block': A.play('block'); break;
-      case 'parry': A.play('parry'); ui.caption('Third law!', 'Action and reaction', LAW_COLOR.ult, e.side); this.slow(0.35, 0.3); if (e.side === me) this.tally.parries++; break;
+      case 'block': A.play('block', e.x); break;
+      case 'parry': A.play('parry', e.x); ui.caption('Third law!', 'Action and reaction', LAW_COLOR.ult, e.side); this.slow(0.35, 0.3); if (e.side === me) this.tally.parries++; break;
       case 'freeze': A.play('freeze'); break;
-      case 'wall': A.play('heavy'); break;
-      case 'impact': if (BIG.has(e.kind)) A.play('boom'); A.play(LANDS[e.kind] ?? 'heavy'); break;
+      case 'wall': A.play('heavy', e.x); break;
+      case 'impact': if (BIG.has(e.kind)) A.play('boom', e.x); A.play(LANDS[e.kind] ?? 'heavy', e.x); break;
       case 'pulse': A.play(e.ok ? 'zap' : 'nope'); if (e.side === me && !e.ok) ui.caption('Off the beat', 'Tap strike as the ring closes', LAW_COLOR.frame, me); break;
       case 'topple': A.play('heavy'); if (e.side === me && this.hints) ui.caption('Off balance', 'Stand still to recover', LAW_COLOR.frame, me); break;
       case 'swap': A.play('whoosh'); break;
       case 'absorb': A.play('chime'); break;
-      case 'whoosh': A.play('whoosh'); break;
-      case 'jump': A.play('jump'); if (e.side === me) h.jump++; break;
+      case 'whoosh': { const p = f.fighters[e.side]; A.swing(p.id, p.state === 'strike' ? p.combo : 1, p.x); break; }
+      case 'jump': A.play('jump', f.fighters[e.side].x); if (e.side === me) h.jump++; break;
       case 'nope': if (e.side === me) A.play('nope'); break;
       case 'clash': this.focus = false; ui.threat(null); ui.clash(true); A.play('clash'); break;
       case 'clashEnd': ui.clash(false); A.play('boom'); break;

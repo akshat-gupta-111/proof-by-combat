@@ -13,6 +13,7 @@ import { Mirror } from './mirror';
 import { BIG, Director } from './director';
 import { Cutscene } from './cutscene';
 import { GuptaKit } from './gupta';
+import { Arms } from './arms';
 import { Post } from './post';
 import { Governor } from './quality';
 import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
@@ -26,7 +27,7 @@ const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularit
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private film: Cutscene; private filming = false; private kit = new GuptaKit(); private glow = 0; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
   private views: FighterView[] = [];
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
@@ -57,6 +58,7 @@ export class Stage {
     this.invert.frustumCulled = false; this.invert.renderOrder = 51; this.invert.visible = false;
     this.scene.add(this.overlay, this.invert);
     this.resize();
+    this.arms = new Arms(this.scene);
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement!);
   }
 
@@ -85,7 +87,7 @@ export class Stage {
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
     const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])));
-    this.film.prewarm(ids, () => this.draw()); if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
+    this.arms.prewarm(ids, (id) => this.models.get(id)![0], () => this.draw()); this.film.prewarm(ids, () => this.draw()); if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
     for (const t of tex) this.renderer.initTexture(t);
     this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
     this.views.forEach((v) => (v.model.root.visible = true));
@@ -99,7 +101,7 @@ export class Stage {
 
   /** `aura` is how far Gupta Ji's experience shows on side 0, see STAGES in exp.ts */
   attach(f: Fight, gold = false, aura = 0): void {
-    this.kit.strip(); this.glow = aura;
+    this.kit.strip(); this.arms.clear(); this.glow = aura;
     for (const m of this.all()) m.root.visible = false;
     this.views = f.fighters.map((p) => { const [first, twin] = this.models.get(p.id)!, m = p.side && twin && f.fighters[0].id === p.id ? twin : first; m.root.visible = true; m.cel.userData.gold.value = gold && p.side === 0 ? 1 : 0; m.cel.userData.aura.value = p.id === 'gupta' && p.side === 0 ? aura : 0; const v = new FighterView(m); v.gravity = this.gravity; v.reset(p); return v; });
     this.bodies.reset();
@@ -142,6 +144,7 @@ export class Stage {
       case 'counter': { const p = f.fighters[e.side], o = f.other(p); this.inv = 0.07; this.lines = 1.1; v.ring(o.x, 1.2, 3.4, new THREE.Color(LAW_COLOR[e.law]).getHex(), { face: true, life: 0.5 }); v.sparks(o.x, 1.4, 26, 11, LAW_HUE[e.law]); break; }
       case 'hit': {
         this.views[e.side]?.impact(e.heavy, e.dmg, e.dir, f.fighters[e.side].face); const ult = /\.(ult|special)$/.test(e.key);
+        v.star(e.x, e.y, ult ? 3.2 : e.heavy ? 2 : 1.1, HUES[f.fighters[e.by].id][1], e.dir);
         if (e.heavy) this.bodies.blast(e.x, 0.9, 3 + e.dmg * 0.34, ult ? 8 : 5);
         v.sparks(e.x, e.y, e.heavy ? 24 : 9, e.heavy ? 11 : 6.5, HUES[f.fighters[e.by].id], e.dir); v.ring(e.x, e.y, e.heavy ? 2.1 : 1, 0xffffff, { face: true, life: 0.24 });
         if (e.heavy) { const id = f.fighters[e.by].id, w = ult ? 'BOOM!' : id === 'tesla' && e.key !== 'strike' ? 'ZZAP!' : e.key === 'archimedes.field' ? 'SPLASH!' : ['KRAK!', 'BAM!', 'WHAM!'][Math.floor(e.x * 7 + e.dmg + 99) % 3]; if (!this.reduced) v.word(w, e.key.endsWith('special') ? LAW_COLOR.special : ult ? LAW_COLOR.ult : e.key === 'strike' ? '#ff5a36' : LAW_COLOR[(e.key.split('.')[1] as Law) ?? 'force'] ?? '#ffc531', e.x + e.dir * 0.2, e.y + (ult ? 0.65 : 0.95), ult ? 3 : 2.3); }
@@ -187,6 +190,7 @@ export class Stage {
       if (dt > 0) this.ambient(p, this.views[i]);
     });
     detail.uClock.value = c; if (f.fighters[0].id === 'gupta' || f.fighters[1].id === 'gupta') this.kit.update(f, this.views, c, dt, this.blow);
+    this.arms.update(f, this.views, dt);
     if (f.clash && dt > 0) this.beams(f);
     if (dt > 0) spiritFlames(v, f);
     f.fighters.forEach((p, i) => this.bodies.actor(i, p.x, p.y, p.vx, p.vy));

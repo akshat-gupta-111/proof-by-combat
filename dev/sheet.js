@@ -27,3 +27,13 @@ export async function moves(ids, laws, frames) {
     await wait(20);
   }
 }
+/** guard and the three blows of each, close up: await s.blows(['curie']) */
+export async function blows(ids) {
+  const shots = [[8, 'idle'], [40, 'guard'], [60, '1 up'], [63, '1'], [80, '2'], [94, '3 up'], [101, '3'], [108, '3 end']], c = board(shots.length, 4); let i = 0; const N = { move: 0, guard: false }, W = 160, H = 180;
+  for (const id of ids) {
+    const { s, f } = await setup(id, id === 'einstein' ? 'newton' : 'einstein'); f.fighters[0].x = -0.8; f.fighters[1].x = 0.7; let k = 0;
+    for (let n = 0; n <= 108; n++) { const p = prev(f); f.step({ ...N, guard: n > 26 && n < 42, strike: n === 57 || n === 71 || n === 88 }, N); for (const e of f.drain()) s.onEvent(e, f); s.render(f, p, 1, 1 / 60, 16);
+      if (n === shots[k][0]) { const e = s.renderer.domElement, h = e.height * 0.62, w = h * W / H, x = (i % 8) * W, y = Math.floor(i / 8) * H; const q = s.director.heads[0].clone().project(s.cam); c.drawImage(e, Math.max(0, Math.min(e.width - w, (q.x * 0.5 + 0.5) * e.width - w * 0.36)), e.height * 0.3, w, h, x, y, W, H); c.font = '700 12px sans-serif'; c.fillStyle = '#fff'; c.strokeText(`${id} ${shots[k][1]}`, x + 4, y + 14); c.fillText(`${id} ${shots[k][1]}`, x + 4, y + 14); i++; k++; } }
+    await wait(20);
+  }
+}

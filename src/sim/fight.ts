@@ -171,7 +171,7 @@ export class Fight {
         }
         break;
       case 'strike': {
-        const s = STRIKES[f.combo];
+        const s = STRIKES[f.id][f.combo];
         f.vx *= 0.8;
         if (!f.struck && f.t >= s.hit) {
           const d = (o.x - f.x) * f.face;
@@ -243,7 +243,7 @@ export class Fight {
       if (airborne) { this.set(f, 'airstrike'); f.struck = false; this.events.push({ type: 'whoosh', side: f.side }); }
       else {
         const chain = f.state === 'strike' && f.combo < 2;
-        if (f.state === 'strike' && (!chain || f.t < STRIKES[f.combo].hit + 0.05)) return;
+        if (f.state === 'strike' && (!chain || f.t < STRIKES[f.id][f.combo].hit + 0.05)) return;
         f.combo = chain ? f.combo + 1 : 0;
         f.face = o.x >= f.x ? 1 : -1;
         this.set(f, 'strike'); f.struck = false; f.vx = f.face * (f.combo === 2 ? 5.5 : 3.4);
