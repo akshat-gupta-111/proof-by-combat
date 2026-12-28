@@ -15,6 +15,10 @@ export const BIO: Record<FighterId, Bio> = {
   curie: { name: 'Curie', full: 'Marie Curie', years: '1867–1934', style: 'Owns the ground, wins the long game', line: 'Nothing in life is to be feared, only understood. Begin.', watch: 'curie.field', tip: 'Twice the distance is a quarter of the dose. Two steps back beats any guard.' },
   tesla: { name: 'Nikola Tesla', full: 'Nikola Tesla', years: '1856–1943', style: 'Rhythm, reach and lightning', line: 'You bring a spark. I bring the storm.', watch: 'tesla.force', tip: 'Alternating current comes back. Dodge the bolt, then dodge it again.' },
   noether: { name: 'Noether', full: 'Emmy Noether', years: '1882–1935', style: 'Turns everything back on you', line: 'Whatever you do to me is conserved.', watch: 'noether.ult', tip: 'Her finale echoes once for each different law you have used this round. Say less.' },
+  aryabhata: { name: 'Aryabhata', full: 'Aryabhata', years: '476–c. 550', style: 'Perfect distance, moving ground', line: 'You think the stars are turning. Hold on to something.', watch: 'aryabhata.force', tip: 'His arrow is strongest halfway along. Stand very close or very far away.' },
+  bhaskara: { name: 'Bhaskara', full: 'Bhaskaracharya', years: '1114–1185', style: 'Fast start, and you always come back', line: 'A small problem, dear friend. You have until I finish counting.', watch: 'bhaskara.force', tip: 'His wheel slows down as it rolls. Give it room and it barely hurts.' },
+  sushruta: { name: 'Sushruta', full: 'Sushruta', years: 'dates uncertain, by tradition c. 600 BC', style: 'Pulls you in, then takes your guard', line: 'Hold still. This will only hurt a little.', watch: 'sushruta.field', tip: 'He heals in his own smoke. Push him out of it.' },
+  patanjali: { name: 'Patanjali', full: 'Patanjali', years: 'dates debated, c. 2nd century BC to 5th century', style: 'Stillness first, then thunder', line: 'Breathe in. Now let us see what is left of your anger.', watch: 'patanjali.force', tip: 'The longer he stands still, the harder his breath hits. Never let him rest.' },
 };
 export const NAME = Object.fromEntries(Object.entries(BIO).map(([k, v]) => [k, v.name])) as Record<FighterId, string>;
 
@@ -26,6 +30,13 @@ const PAIR: Partial<Record<`${FighterId}/${FighterId}`, string>> = {
   'curie/raman': 'Both born on 7 November. Only one can celebrate tonight.',
   'curie/einstein': 'They hiked the Alps together in 1913. This is less relaxing.',
   'archimedes/galileo': 'Galileo called him superhuman. Time to check.',
+  'newton/bhaskara': 'Both said the Earth attracts. One of them put a number on it.',
+  'galileo/aryabhata': 'Both said the Earth turns. Only one was put on trial for it.',
+  'sushruta/curie': 'Two healers. This may sting.',
+  'aryabhata/bhaskara': 'Six centuries apart, one long conversation.',
+  'patanjali/sushruta': 'One steadies the mind, the other the hand.',
+  'raman/aryabhata': 'India’s first satellite was named after one of them. The other saw the light.',
+  'archimedes/aryabhata': 'Two ways to corner pi. One circle between them.',
   'einstein/tesla': 'One rode a beam of light in his head. The other lit up the street.',
 };
 export const matchup = (a: FighterId, b: FighterId): string => PAIR[`${a}/${b}`] ?? PAIR[`${b}/${a}`] ?? BIO[b].style + '.';

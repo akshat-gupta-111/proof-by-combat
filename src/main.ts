@@ -4,6 +4,9 @@ import '@fontsource/barlow-semi-condensed/latin-600.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
 import '@fontsource/stix-two-text/latin-600-italic.css';
 import '@fontsource/stix-two-text/greek-600-italic.css';
+import '@fontsource/tiro-devanagari-sanskrit/devanagari.css';
+import '@fontsource/tiro-devanagari-sanskrit/latin.css';
+import '@fontsource/tiro-devanagari-sanskrit/latin-ext.css';
 import './ui/ui.css';
 import './ui/brand.css';
 // the old inline icon still sits in index.html beside a line another branch is editing; delete both once that is merged
@@ -27,7 +30,7 @@ async function boot(): Promise<void> {
   let stage;
   try { stage = new Stage(document.querySelector<HTMLCanvasElement>('#view')!); } catch { fail('This game needs WebGL, which your browser has turned off or doesn’t support.'); return; }
   const game = new Game(stage);
-  await Promise.all([game.load(), document.fonts.load('italic 600 40px "STIX Two Text"', 'E=mc²'), document.fonts.load('40px "Dela Gothic One"', 'A')]);
+  await Promise.all([game.load(), document.fonts.load('italic 600 40px "STIX Two Text"', 'E=mc²'), document.fonts.load('40px "Dela Gothic One"', 'A'), document.fonts.load('40px "Tiro Devanagari Sanskrit"', 'ॐ').catch(() => [])]);
   bar.style.transform = 'scaleX(1)';
   game.start();
   if (import.meta.env.DEV) Object.assign(window, { game, stage });

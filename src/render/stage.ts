@@ -11,31 +11,35 @@ import { loadFighter, type FighterModel } from './model';
 import { PropWorld } from './physics';
 import { Mirror } from './mirror';
 import { BIG, Director } from './director';
+import { Cutscene } from './cutscene';
+import { Post } from './post';
 import { Governor } from './quality';
-import { CYAN, FIRE, HUES, ICE, Vfx, VIOLET } from './vfx';
+import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 
 const LAW_HUE: Record<Law, number[]> = { force: FIRE, field: VIOLET, frame: CYAN };
 
 /** colour of the ground ring each landing leaves behind */
-const GLOW: Partial<Record<EntityKind, number>> = { singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a };
+const GLOW: Partial<Record<EntityKind, number>> = { singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a };
 
 /** Owns the renderer, camera and everything visible. Reads the sim, never writes to it. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private filming = false; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
   private views: FighterView[] = [];
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
   private lines = 0; private flash = 0; private flashColor = new THREE.Color(1, 1, 1); private inv = 0; private dim = 0;
-  readonly gov = new Governor(); private mirror = new Mirror(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
+  readonly gov = new Governor(); private mirror = new Mirror(); private post = new Post(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
   set menu(v: boolean) { this.director.menu = v; }
+  /** frame only the player's fighter while they choose one */
+  set solo(v: boolean) { this.director.solo = v; }
   get reduced(): boolean { return this.director.reduced; }
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     const sm = this.renderer.shadowMap; sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = false;
-    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies);
+    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit);
     this.bodies.onBreak = (x, y) => { this.vfx.dust(x, 9, 4, y); this.vfx.sparks(x, y, 8, 6, [0xe0a060, 0xb87838, 0xffe0a8]); this.onSmash(); };
     const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.overlay = new THREE.Mesh(tri, new THREE.ShaderMaterial({
@@ -79,7 +83,8 @@ export class Stage {
     const ids = [...new Set([a, b])].filter((id) => !this.warm.has(id)); if (!ids.length) return;
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
-    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])));
+    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])));
+    this.film.prewarm(ids, () => this.draw());
     for (const t of tex) this.renderer.initTexture(t);
     this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
     this.views.forEach((v) => (v.model.root.visible = true));
@@ -101,6 +106,7 @@ export class Stage {
   private resize(): void {
     const b = this.canvas.parentElement!.getBoundingClientRect(); this.w = Math.max(1, b.width); this.h = Math.max(1, b.height);
     this.renderer.setPixelRatio(this.gov.dpr); this.renderer.setSize(this.w, this.h, false);
+    this.post.on = this.gov.now.post; this.post.resize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.mirror.configure(this.gov.now.mirror, this.w * this.gov.dpr, this.h * this.gov.dpr);
     this.aspect = this.w / this.h; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); this.overlay.material.uniforms.asp.value = this.aspect;
   }
@@ -111,7 +117,7 @@ export class Stage {
     detail.uDot.value = q.textures ? 4.5 * this.gov.dpr : 0;
     for (const m of this.all()) m.shadow.visible = q.shadow === 0;
   }
-  stats() { const i = this.renderer.info.render; return { calls: i.calls, tris: i.triangles, dpr: +this.gov.dpr.toFixed(2), tier: this.gov.tier, avgMs: +this.gov.ms.toFixed(1), programs: this.renderer.info.programs?.length }; }
+  stats() { const i = this.renderer.info.render; return { post: this.post.on, calls: i.calls, tris: i.triangles, dpr: +this.gov.dpr.toFixed(2), tier: this.gov.tier, avgMs: +this.gov.ms.toFixed(1), programs: this.renderer.info.programs?.length }; }
 
   onEvent(e: GameEvent, f: Fight): void {
     const v = this.vfx; this.director.onEvent(e, f);
@@ -125,13 +131,17 @@ export class Stage {
       }
       case 'release': { const p = f.fighters[e.side]; v.sparks(p.x + p.face * 0.8, 1.3, 10, 6, LAW_HUE[e.law], p.face); if (e.law === 'force') { this.lines = 1; v.dust(p.x, 12, 6); v.ring(p.x, 1.2, 2.2, 0xffffff, { face: true, life: 0.3 }); } break; }
       case 'ultcast': { const p = f.fighters[e.side]; this.lines = 1.2; v.formula(LAWS[`${p.id}.ult`].formula, LAW_COLOR.ult, p.x + p.face * 0.6, 2.75, 3.4); this.punch(0xffffff, 0.8); break; }
+      case 'specialcast': { const p = f.fighters[e.side]; this.lines = 1.2; v.formula(LAWS[`${p.id}.special`].formula, LAW_COLOR.special, p.x + p.face * 0.6, 2.75, 3.4); this.punch(0xffd8e8, 0.5); break; }
+      case 'scene': v.clear(); this.punch(0xffffff, 1); this.inv = 0; this.lines = 0; break;
+      case 'sceneEnd': v.clear(); this.punch(0xffffff, 1); break;
+      case 'heal': v.sparks(f.fighters[e.side].x, 1.2, 1, 3, HUES.sushruta); break;
       case 'ultfire': this.lines = 1; break;
       case 'counter': { const p = f.fighters[e.side], o = f.other(p); this.inv = 0.07; this.lines = 1.1; v.ring(o.x, 1.2, 3.4, new THREE.Color(LAW_COLOR[e.law]).getHex(), { face: true, life: 0.5 }); v.sparks(o.x, 1.4, 26, 11, LAW_HUE[e.law]); break; }
       case 'hit': {
-        this.views[e.side]?.impact(e.heavy, e.dmg, e.dir, f.fighters[e.side].face); const ult = e.key.endsWith('.ult');
+        this.views[e.side]?.impact(e.heavy, e.dmg, e.dir, f.fighters[e.side].face); const ult = /\.(ult|special)$/.test(e.key);
         if (e.heavy) this.bodies.blast(e.x, 0.9, 3 + e.dmg * 0.34, ult ? 8 : 5);
         v.sparks(e.x, e.y, e.heavy ? 24 : 9, e.heavy ? 11 : 6.5, HUES[f.fighters[e.by].id], e.dir); v.ring(e.x, e.y, e.heavy ? 2.1 : 1, 0xffffff, { face: true, life: 0.24 });
-        if (e.heavy) { const id = f.fighters[e.by].id, w = ult ? 'BOOM!' : id === 'tesla' && e.key !== 'strike' ? 'ZZAP!' : e.key === 'archimedes.field' ? 'SPLASH!' : ['KRAK!', 'BAM!', 'WHAM!'][Math.floor(e.x * 7 + e.dmg + 99) % 3]; if (!this.reduced) v.word(w, ult ? LAW_COLOR.ult : e.key === 'strike' ? '#ff5a36' : LAW_COLOR[(e.key.split('.')[1] as Law) ?? 'force'] ?? '#ffc531', e.x + e.dir * 0.2, e.y + (ult ? 0.65 : 0.95), ult ? 3 : 2.3); }
+        if (e.heavy) { const id = f.fighters[e.by].id, w = ult ? 'BOOM!' : id === 'tesla' && e.key !== 'strike' ? 'ZZAP!' : e.key === 'archimedes.field' ? 'SPLASH!' : ['KRAK!', 'BAM!', 'WHAM!'][Math.floor(e.x * 7 + e.dmg + 99) % 3]; if (!this.reduced) v.word(w, e.key.endsWith('special') ? LAW_COLOR.special : ult ? LAW_COLOR.ult : e.key === 'strike' ? '#ff5a36' : LAW_COLOR[(e.key.split('.')[1] as Law) ?? 'force'] ?? '#ffc531', e.x + e.dir * 0.2, e.y + (ult ? 0.65 : 0.95), ult ? 3 : 2.3); }
         if (e.heavy) { v.crack(e.x, ult ? 5 : 2.8); v.debrisBurst(e.x, ult ? 34 : 11, ult ? 10 : 6, e.dir); v.dust(e.x, ult ? 26 : 12, ult ? 9 : 5); }
        
         if (ult || e.ko) { this.inv = 0.09; this.lines = 1.2; }
@@ -143,7 +153,7 @@ export class Stage {
       case 'wall': v.dust(e.x, 14, 6, 1); v.debrisBurst(e.x, 10, 6, -Math.sign(e.x)); this.bodies.blast(e.x - Math.sign(e.x) * 0.6, 1, 13, 4); break;
       case 'land': if (e.v > 3) { this.views[e.side]?.land(e.v); v.dust(f.fighters[e.side].x, 6, 2.6); } break;
       case 'impact': {
-        const big = BIG.has(e.kind), soft = e.kind === 'glow' || e.kind === 'wave', hue = GLOW[e.kind] ?? 0xffb050; this.bodies.blast(e.x, 0.3, big ? 22 : soft ? 6 : 13, big ? 10 : 6.5);
+        const big = BIG.has(e.kind), soft = e.kind === 'glow' || e.kind === 'wave' || e.kind === 'smoke' || e.kind === 'om', hue = GLOW[e.kind] ?? 0xffb050; this.bodies.blast(e.x, 0.3, big ? 22 : soft ? 6 : 13, big ? 10 : 6.5);
         if (!soft) { v.crack(e.x, big ? 6 : 4); v.debrisBurst(e.x, big ? 30 : 16, big ? 10 : 7.5); } v.dust(e.x, big ? 26 : soft ? 6 : 16, big ? 9 : 6);
         v.ring(e.x, 0, big ? 7 : 3.4, hue, { life: 0.55 }); if (e.kind === 'annihilate' || e.kind === 'coil' || e.kind === 'mirrors') this.punch(0xffffff, 0.9); if (e.kind === 'singularity') v.sparks(e.x, 1.2, 26, 12, VIOLET);
         if (e.kind === 'nobel' || e.kind === 'symmetry') { this.punch(hue, 0.35); v.ring(e.x, 1.2, 5, hue, { face: true, life: 0.45 }); v.sparks(e.x, 1.4, 22, 12, HUES[f.fighters[e.owner].id]); }
@@ -176,14 +186,16 @@ export class Stage {
     let loco = false;
     if (dt > 0) for (const e of f.entities) { if ((e.kind === 'singularity' || e.kind === 'rotor') && !e.spent) this.bodies.attract(e.x, e.y, 130); if (e.kind === 'train') { loco = true; this.bodies.loco(e.x, e.vx); } }
     if (!loco) this.bodies.loco(null);
+    if (dt > 0 && !f.scene) this.weather(dt);
     v.sync(f.entities, c, dt); v.update(dt, this.cam);
     this.arena.update(c, f.time);
     this.views.forEach((w, i) => { w.model.bones.head.getWorldPosition(this.director.heads[i]); this.director.heads[i].y += 0.1; });
     this.director.update(f, c, realMs / 1000);
+    const filming = this.film.update(f, c, dt, this.cam, this.reduced); if (filming !== this.filming) { this.filming = filming; if (!filming) { this.arena.hidden = false; this.cam.updateProjectionMatrix(); } } if (filming) this.arena.hidden = true; v.curtain = filming;
 
     const u = this.overlay.material.uniforms, r = realMs / 1000;
     const drama = f.fighters.some((p) => p.state === 'ultcast') || f.entities.some((e) => BIG.has(e.kind)) ? 0.74 : f.clash ? 0.66 : f.fighters.some((p) => p.state === 'cast' || p.state === 'rush') || f.entities.length ? 0.5 : f.phase === 'ko' ? 0.35 : 0;
-    this.dim += (drama - this.dim) * Math.min(1, r * (drama > this.dim ? 14 : 5)); this.arena.dim = this.dim;
+    this.dim += (drama - this.dim) * Math.min(1, r * (drama > this.dim ? 14 : 5)); this.arena.dim = this.filming ? 0 : this.dim;
     this.lines = Math.max(0, this.lines - r * 2.4); this.flash = Math.max(0, this.flash - r * 4.5); this.inv -= r;
     const rush = f.fighters.some((p) => p.state === 'rush') || !!f.clash;
     const l = this.reduced ? 0 : Math.min(1, Math.max(this.lines, rush ? 0.75 : 0));
@@ -193,13 +205,20 @@ export class Stage {
   }
   private draw(): void {
     this.renderer.shadowMap.needsUpdate = true;
-    this.mirror.render(this.renderer, this.scene, this.cam);
-    this.renderer.render(this.scene, this.cam);
+    if (!this.filming) this.mirror.render(this.renderer, this.scene, this.cam);
+    this.renderer.render(this.scene, this.cam); this.post.render(this.renderer);
   }
 
+  /** petals, embers or snow, a handful at a time across the picture */
+  private airT = 0;
+  private weather(dt: number): void {
+    const a = this.arena.venue.air; if (!a || this.reduced || this.gov.tier === 0) return; this.airT += dt;
+    while (this.airT > 0.07) { this.airT -= 0.07; const x = this.cam.position.x + (Math.random() - 0.5) * 17, up = a.fall < 0, z = 1.5 - Math.random() * 7; this.vfx.emit({ x, y: up ? Math.random() * 2 : 1 + Math.random() * 5.5, z, vx: (Math.random() - 0.35) * 0.7, vy: -a.fall * (0.6 + Math.random() * 0.8), vz: 0, life: 3.2, s0: a.size * (0.7 + Math.random() * 0.8), s1: a.size * 0.5, str: up ? 1 : 1.7, a: 0.95, add: up ? 0.8 : 0 }, a.colors[(Math.random() * a.colors.length) | 0]); }
+  }
   private ambient(p: Fighter, view: FighterView): void {
     const v = this.vfx, h = view.hand;
     if (p.state === 'cast' && p.law) v.charge(h.x, h.y, LAW_HUE[p.law], 2);
+    if (p.state === 'spcast' || p.state === 'spdash') { v.charge(h.x, h.y, HUES[p.id], 4); v.aura(p.x, p.y, [0xff5c9a, 0xffffff, ...HUES[p.id]]); v.aura(p.x, p.y + 0.7, HUES[p.id]); }
     if (p.state === 'ultcast') { v.charge(h.x, h.y, HUES[p.id], 5); v.aura(p.x, p.y, HUES[p.id]); }
     if (p.state === 'rush') { for (let i = 0; i < 4; i++) v.aura(p.x - p.face * Math.random() * 1.2, p.y + 0.6, FIRE); if (Math.random() < 0.6) v.dust(p.x - p.face * 0.5, 2, 4); }
     if (p.state === 'cast') v.aura(p.x, p.y, HUES[p.id]);

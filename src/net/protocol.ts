@@ -1,11 +1,14 @@
-import { ROSTER, type FighterId, type Input, type Law, type Side } from '../sim/types';
+import { ROSTER, type FighterId, type Input, type Law } from '../sim/types';
+import type { PlaceId } from '../meta/places';
 import type { Fight } from '../sim/fight';
 
 /** What the two players' browsers say to each other. `m` is the match number, so late messages from an old match are ignored. */
 export type PeerMsg =
   | { t: 'pick'; id: FighterId }
   | { t: 'ready'; on: boolean }
-  | { t: 'start'; m: number; a: FighterId; b: FighterId; home: Side; sky: number }
+  /** the host is on the location screen and is looking at this one */
+  | { t: 'place'; id: PlaceId }
+  | { t: 'start'; m: number; a: FighterId; b: FighterId; place: PlaceId; sky: number }
   | { t: 'loaded'; m: number }
   | { t: 'in'; m: number; n: number; v: number }
   | { t: 'sum'; m: number; n: number; h: number }
@@ -14,12 +17,12 @@ export type PeerMsg =
   | { t: 'select'; m: number };
 
 const LAW_BITS: (Law | undefined)[] = [undefined, 'force', 'field', 'frame'];
-/** one tick of controls in ten bits */
+/** one tick of controls in ten bits: 0-1 walking, 2 guard, 3 jump, 4 strike, 5 ultimate, 6 mashing, 7-8 law, 9 special */
 export function pack(i: Input): number {
-  return (Math.sign(i.move) + 1) | (i.guard ? 4 : 0) | (i.jump ? 8 : 0) | (i.strike ? 16 : 0) | (i.ult ? 32 : 0) | (i.mash ? 64 : 0) | (LAW_BITS.indexOf(i.law) << 7);
+  return (Math.sign(i.move) + 1) | (i.guard ? 4 : 0) | (i.jump ? 8 : 0) | (i.strike ? 16 : 0) | (i.ult ? 32 : 0) | (i.mash ? 64 : 0) | (LAW_BITS.indexOf(i.law) << 7) | (i.special ? 512 : 0);
 }
 export function unpack(v: number): Input {
-  return { move: Math.min(2, v & 3) - 1, guard: !!(v & 4), jump: !!(v & 8), strike: !!(v & 16), ult: !!(v & 32), mash: !!(v & 64), law: LAW_BITS[(v >> 7) & 3] };
+  return { move: Math.min(2, v & 3) - 1, guard: !!(v & 4), jump: !!(v & 8), strike: !!(v & 16), ult: !!(v & 32), mash: !!(v & 64), law: LAW_BITS[(v >> 7) & 3], special: !!(v & 512) };
 }
 
 const int = (v: unknown, max = Number.MAX_SAFE_INTEGER): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max;
@@ -30,11 +33,11 @@ export function parse(raw: string): PeerMsg | null {
   if (!d || typeof d !== 'object') return null;
   const ok = (() => {
     switch (d.t) {
-      case 'pick': return who(d.id);
+      case 'pick': case 'place': return who(d.id);
       case 'ready': case 'pause': return typeof d.on === 'boolean';
-      case 'start': return int(d.m) && who(d.a) && who(d.b) && int(d.home, 1) && int(d.sky, 2);
+      case 'start': return int(d.m) && who(d.a) && who(d.b) && who(d.place) && int(d.sky, 2);
       case 'loaded': case 'again': case 'select': return int(d.m);
-      case 'in': return int(d.m) && int(d.n) && int(d.v, 511);
+      case 'in': return int(d.m) && int(d.n) && int(d.v, 1023);
       case 'sum': return int(d.m) && int(d.n) && int(d.h);
       default: return false;
     }
@@ -45,7 +48,7 @@ export function parse(raw: string): PeerMsg | null {
 /** fingerprint of a fight: equal on both computers as long as they agree on everything that matters */
 export function checksum(f: Fight): number {
   let h = 2166136261;
-  const s = [f.phase, f.time, f.hitstop, f.entities.length, ...f.fighters.flatMap((p) => [p.x, p.y, p.vx, p.hp, p.energy, p.ult, p.state, p.t])].join();
+  const s = [f.phase, f.time, f.hitstop, f.entities.length, f.scene?.t ?? -1, ...f.fighters.flatMap((p) => [p.x, p.y, p.vx, p.hp, p.energy, p.ult, p.state, p.t])].join();
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
 }

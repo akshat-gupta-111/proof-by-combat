@@ -26,7 +26,7 @@ export class Audio {
     const c = this.ctx!, t = c.currentTime + delay, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.Q.value = q;
     b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(b).connect(g).connect(this.out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
-  play(n: 'whoosh' | 'hit' | 'heavy' | 'block' | 'parry' | 'counter' | 'force' | 'field' | 'frame' | 'ult' | 'boom' | 'jump' | 'ui' | 'nope' | 'ko' | 'win' | 'lose' | 'clash' | 'round' | 'right' | 'wrong' | 'train' | 'freeze' | 'photon' | 'tick' | 'smash' | 'zap' | 'splash' | 'chime' | 'clang' | 'geiger'): void {
+  play(n: 'whoosh' | 'hit' | 'heavy' | 'block' | 'parry' | 'counter' | 'force' | 'field' | 'frame' | 'ult' | 'boom' | 'jump' | 'ui' | 'nope' | 'ko' | 'win' | 'lose' | 'clash' | 'round' | 'right' | 'wrong' | 'train' | 'freeze' | 'photon' | 'tick' | 'smash' | 'zap' | 'splash' | 'chime' | 'clang' | 'geiger' | 'bees' | 'bell' | 'scene'): void {
     if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
     const T = this.tone.bind(this), H = this.hiss.bind(this);
     switch (n) {
@@ -52,6 +52,9 @@ export class Audio {
       case 'chime': for (const [i, f] of [880, 1109, 1319, 1760].entries()) T(f, f, 0.6, 0.13, 'sine', i * 0.05); break;
       case 'clang': T(420, 410, 0.5, 0.25, 'triangle'); T(1130, 1120, 0.4, 0.16); T(1890, 1870, 0.3, 0.1); T(120, 40, 0.3, 0.7); break;
       case 'geiger': for (let i = 0; i < 9; i++) H(5000, 3500, 0.012, 0.6, 1.5, 'bandpass', Math.random() * 0.4); T(330, 660, 0.4, 0.12); break;
+      case 'bees': for (let i = 0; i < 4; i++) { T(210 + i * 17, 250 + i * 13, 1.3, 0.13, 'sawtooth', i * 0.06); T(233 + i * 11, 190 + i * 9, 1.2, 0.09, 'square', i * 0.05); } break;
+      case 'bell': for (const [i, f] of [294, 588, 794, 1190, 1600].entries()) T(f, f * 0.997, 2.4 - i * 0.35, 0.24 / (1 + i * 0.6)); break;
+      case 'scene': T(41, 82, 1.4, 0.7, 'sawtooth'); H(150, 5000, 1.35, 0.4, 0.8); T(147, 147, 3.6, 0.13, 'triangle', 1.3); T(220, 220, 3.4, 0.1, 'triangle', 1.35); T(294, 294, 3.2, 0.09, 'sine', 1.4); T(60, 1100, 1.1, 0.25, 'sawtooth', 3.15); H(300, 8000, 1.1, 0.5, 1, 'bandpass', 3.2); break;
       case 'tick': T(1200, 1100, 0.03, 0.12, 'square'); break;
       case 'nope': T(170, 130, 0.12, 0.2, 'square'); break;
       case 'clash': T(80, 240, 2.4, 0.3, 'sawtooth'); H(400, 3000, 2.4, 0.25, 0.7); break;
@@ -62,6 +65,29 @@ export class Audio {
       case 'right': T(784, 784, 0.12, 0.25, 'triangle'); T(1175, 1175, 0.3, 0.25, 'triangle', 0.09); break;
       case 'wrong': T(233, 220, 0.3, 0.22, 'triangle'); break;
     }
+  }
+
+  private voices: { stop(t?: number): void }[] = [];
+  /**
+   * Chants a transliterated verse: a male voice made of a glottal buzz through moving vowel resonances, over a tanpura-like drone.
+   * It is a synthesiser, not a recording, so it carries the rhythm and vowels of the words rather than perfect speech.
+   * Long vowels (ā ī ū e o ai au) last twice as long as short ones, as they do in Sanskrit verse.
+   */
+  chant(say: string, who: string, delay = 0): void {
+    if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
+    const c = this.ctx, t0 = c.currentTime + 0.02 + delay; for (const v of this.voices) try { v.stop(); } catch { /* already over */ } this.voices = [];
+    const F: Record<string, [number, number, number]> = { a: [660, 1180, 2450], i: [310, 2150, 2850], u: [340, 800, 2300], e: [430, 1920, 2600], o: [450, 830, 2400], r: [430, 1320, 1700], m: [240, 1000, 2150] };
+    const deep = { patanjali: 0.86, sushruta: 0.94, bhaskara: 1, aryabhata: 1.14 }[who] ?? 1, base = 131 * deep, syl: { v: string; d: number; c: string }[] = [], text = say.toLowerCase().replace(/ai/g, 'e').replace(/au/g, 'o').replace(/[^\p{L} ]/gu, ' ');
+    let cons = ''; for (const ch of text) { const long = 'āīūeo'.includes(ch), v = ({ ā: 'a', ī: 'i', ū: 'u', ṛ: 'r' } as Record<string, string>)[ch] ?? ch; if (ch === ' ') continue; if ('aiueo'.includes(v) || ch === 'ṛ') { syl.push({ v, d: long ? 0.3 : 0.165, c: cons }); cons = ''; } else { cons = ch; if ('ṃ'.includes(ch) && syl.length) syl.push({ v: 'm', d: 0.18, c: '' }); } } if (!syl.length) return; if (/[mṃ]$/.test(text.trim())) syl.push({ v: 'm', d: 0.55, c: '' });
+    const all = syl.reduce((s, q) => s + q.d, 0), k = Math.min(1.1, 2.9 / all), len = all * k + 0.35, out = c.createGain(), src = c.createGain(); out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(0.85, t0 + 0.07); out.gain.setValueAtTime(0.85, t0 + len - 0.3); out.gain.linearRampToValueAtTime(0.0001, t0 + len + 0.1); out.connect(this.out);
+    // a short echo gives the voice a room to stand in
+    const dl = c.createDelay(0.5), fb = c.createGain(); dl.delayTime.value = 0.17; fb.gain.value = 0.28; out.connect(dl).connect(fb).connect(this.out);
+    const osc = [1, 1.006, 0.5].map((m, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.value = base * m; g.gain.value = i === 2 ? 0.35 : 0.5; o.connect(g).connect(src); o.start(t0); o.stop(t0 + len + 0.15); this.voices.push(o); return { o, m }; }), vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 5.2; vg.gain.value = base * 0.011; vib.connect(vg); for (const { o } of osc) vg.connect(o.frequency); vib.start(t0); vib.stop(t0 + len + 0.15);
+    const bands = [0, 1, 2].map((i) => { const b = c.createBiquadFilter(), g = c.createGain(); b.type = 'bandpass'; b.Q.value = [6, 9, 11][i]; g.gain.value = [1.5, 0.85, 0.4][i]; src.connect(b).connect(g).connect(out); return b; });
+    // three reciting tones, like Vedic chant: home, the step below, the step above
+    let t = t0; syl.forEach((q, i) => { const d = q.d * k, f = F[q.v] ?? F.a, end = i === syl.length - 1, step = end ? 1 : q.d > 0.25 && i % 3 === 2 ? 1.122 : i % 4 === 3 ? 0.891 : 1; bands.forEach((b, j) => b.frequency.setTargetAtTime(f[j], t, 0.022)); for (const { o, m } of osc) o.frequency.setTargetAtTime(base * m * step, t, 0.03);
+      src.gain.setTargetAtTime(q.c && !'mnṃṇñyrlv'.includes(q.c) ? 0.05 : 0.45, Math.max(t0, t - 0.028), 0.008); src.gain.setTargetAtTime(q.v === 'm' ? 0.6 : 1, t + 0.012, 0.018); if (q.c && 'sśṣhc'.includes(q.c)) this.hiss(q.c === 'h' ? 1500 : 5200, q.c === 'h' ? 1200 : 4200, 0.07, 0.09, 1.2, 'bandpass', Math.max(0, t - c.currentTime - 0.04)); t += d; });
+    for (const [m, v] of [[0.5, 0.09], [0.749, 0.05], [1, 0.05]] as const) { const o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = base * m; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(v, t0 + 0.3); g.gain.linearRampToValueAtTime(0.0001, t0 + len + 0.6); o.connect(g).connect(this.out); o.start(t0); o.stop(t0 + len + 0.65); this.voices.push(o); }
   }
 
   /** Baroque harpsichord figuration (Newton) over a driving synth pulse (Einstein), D minor, 152 bpm. */

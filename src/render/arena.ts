@@ -103,7 +103,7 @@ export class Arena {
     map.repeat.y = depth / (46 / v.repeat[0]) * 1; // square texels whatever the depth
     const solid = (g: Geo[], m: THREE.Material, cast: boolean) => { if (!g.length) return; const o = new THREE.Mesh(mergeGeometries(g), m); o.castShadow = cast; o.receiveShadow = m === this.mat; o.matrixAutoUpdate = false; group.add(o); reflect(o); };
     solid(v.S, this.mat, false); solid(v.C, this.mat, true); solid(v.E, this.lit, false); v.S = v.C = v.E = [];
-    for (const o of v.extras) { group.add(o); const m = o as THREE.Mesh; const t = m.material as THREE.Material; if (!t.transparent) { reflect(o); continue; }
+    for (const o of v.extras) { group.add(o); const m = o as THREE.Mesh; const t = m.material as THREE.Material; if (!t?.transparent) { o.traverse((q) => { reflect(q); }); continue; }
       // blended in the opaque pass, so the cast dimmer darkens it with the rest of the scene
       t.transparent = false; if (t.blending === THREE.NormalBlending) t.blending = THREE.CustomBlending; o.userData.glass = true; }
     group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.renderOrder = o.userData.glass ? -3 : -5; });
@@ -119,6 +119,12 @@ export class Arena {
     if (this.built.size > 3) { const [old, o] = this.built.entries().next().value!; this.built.delete(old); this.group.remove(o.group); o.group.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const t = m.material as THREE.MeshBasicMaterial; if (t !== (this.mat as unknown) && t !== this.lit) { t.map?.dispose(); t.dispose(); } }); }
     const B = b.v.beyond; this.sea.visible = !!B; if (B) this.sea.position.set(0, B.y, B.z); this.hills.visible = b.v.hills; this.clouds.visible = b.v.clouds; this.far.rotation.z = 0;
   }
+
+  /** during a cutscene only the lights stay, in neutral colours so that gold is gold in every arena */
+  private away = false;
+  set hidden(on: boolean) {
+    if (on !== this.away) { this.away = on; const p = this.palette; this.sun.color.set(on ? 0xfff2de : p.sun); this.sun.intensity = on ? 2.8 : p.sunK; this.amb.color.set(on ? 0xfff0e6 : p.amb); this.amb.groundColor.set(on ? 0x8a80b4 : p.ground); this.amb.intensity = on ? 1.3 : p.ambK; }
+    this.now.group.visible = this.far.visible = !on; if (on) this.dimmer.visible = false; }
 
   set dim(k: number) { const u = this.dimmer.material.uniforms; u.k.value = k; this.dimmer.visible = k > 0.01 || u.hot.value > 0.01; }
   /** colour the backdrop with the attack's own hue; x is the caster's place on screen, -1…1 */

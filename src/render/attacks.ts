@@ -7,11 +7,12 @@ import { REFLECT } from './mirror';
 import { MAT as M } from './textures';
 import { celMaterial, inkMaterial } from './toon';
 import { boltMaterial } from './venues';
+import { buildIndian } from './attacksIndia';
 
 /** Everything a prop may emit, supplied by Vfx so all particles share one draw call. */
 export interface Emit { (o: { x: number; y: number; z?: number; vx?: number; vy?: number; vz?: number; g?: number; drag?: number; life?: number; s0?: number; s1?: number; a?: number; add?: number; str?: number; shape?: number }, color: number): void }
-type Tick = (e: Entity, clock: number, dt: number) => void;
-type Glsl = (frag: string, uniforms: Record<string, THREE.IUniform>, o?: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial;
+export type Tick = (e: Entity, clock: number, dt: number) => void;
+export type Glsl = (frag: string, uniforms: Record<string, THREE.IUniform>, o?: THREE.ShaderMaterialParameters) => THREE.ShaderMaterial;
 const rand = (a: number, b: number) => a + Math.random() * (b - a), pick = (a: readonly number[]) => a[(Math.random() * a.length) | 0], ease = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 /** which props each scientist needs, so only the two fighters in a match are prepared */
@@ -19,6 +20,7 @@ export const KINDS: Record<FighterId, EntityKind[]> = {
   newton: ['apple', 'inertia', 'train'], einstein: ['photon', 'photon', 'photon', 'singularity', 'bubble', 'annihilate'],
   galileo: ['pendulum', 'ball', 'ball', 'deck', 'moons'], raman: ['ray', 'ray', 'wave', 'shift', 'sea'], archimedes: ['lever', 'water', 'tip', 'mirrors'],
   curie: ['alpha', 'glow', 'decay', 'nobel'], tesla: ['arc', 'rotor', 'resonance', 'coil'], noether: ['momentum', 'burst', 'rotate', 'symmetry'],
+  aryabhata: ['sine', 'eclipse', 'spin', 'circle'], bhaskara: ['wheel', 'pull', 'cycle', 'bees'], sushruta: ['needle', 'smoke', 'marma', 'kit'], patanjali: ['breath', 'om', 'nirodha', 'limbs'],
 };
 export const SPECTRUM = [0xff4a3a, 0xffa03a, 0xffe74a, 0x5ae86a, 0x3ab8ff, 0x6a6aff, 0xc06aff] as const;
 export const GREEN = [0xf4ffe0, 0xb4ff8a, 0x5af07a, 0x2cc86a], VOLT = [0xffffff, 0xdcd0ff, 0xa88aff, 0x7a5aff], AQUA = [0xffffff, 0xb0fff4, 0x4ae0d8, 0x2a9ee0], AMBER = [0xffffff, 0xfff0b8, 0xffcf5a, 0xffa040], ROSE = [0xffffff, 0xffc8e8, 0xff7ac8, 0x5ab8ff], CORAL = [0xfff0d8, 0xffc08a, 0xff7a5a, 0xe04a4a];
@@ -27,6 +29,7 @@ const solid = (g: Geo[], rim: number, ink = 0.012) => { const geo = mergeGeometr
 const RAD = 'vec2 p=u*2.-1.; float r=length(p), a=atan(p.y,p.x);';
 
 export function buildAttack(kind: EntityKind, g: THREE.Group, emit: Emit, glsl: Glsl): Tick {
+  const own = buildIndian(kind, g, emit, glsl); if (own) return own;
   const plane = (w: number, h: number, m: THREE.Material, flat = false) => { const q = new THREE.Mesh(flat ? new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2) : new THREE.PlaneGeometry(w, h), m); if (flat) q.position.y = 0.035; g.add(q); return q; };
   const tk = (m: THREE.ShaderMaterial, t: number, k: number) => { m.uniforms.t.value = t; m.uniforms.k.value = k; };
   const trail = (e: Entity, hue: readonly number[], n = 2, s = 0.35) => { for (let i = 0; i < n; i++) emit({ x: e.x - Math.sign(e.vx) * rand(0.1, 0.9), y: e.y + rand(-0.35, 0.35), z: rand(-0.3, 0.3), vx: -e.vx * 0.12, vy: rand(-0.6, 0.6), life: rand(0.18, 0.4), s0: s, s1: 0.03 }, pick(hue)); };

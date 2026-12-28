@@ -14,7 +14,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 await MeshoptSimplifier.ready;
 
 /** global triangle budget multiplier */
-const LOD = 0.36;
+const LOD = 0.46;
 
 /* ---------- maths ---------- */
 const { min, max, abs, sqrt, sin, cos, PI, hypot } = Math;
@@ -88,8 +88,13 @@ function polygonise({ sdf, lo, hi, cell }) {
   const [nx, ny, nz] = n;
   const f = new Float32Array(nx * ny * nz);
   const id = (i, j, k) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++)
-    f[id(i, j, k)] = sdf(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  // blocks far from the surface are filled from one sample; only the shell is worth measuring
+  const B = 4, far = cell * 11;
+  for (let K = 0; K < nz; K += B) for (let J = 0; J < ny; J += B) for (let I = 0; I < nx; I += B) {
+    const d = sdf(lo[0] + (I + 1.5) * cell, lo[1] + (J + 1.5) * cell, lo[2] + (K + 1.5) * cell), skip = abs(d) > far;
+    for (let k = K; k < min(nz, K + B); k++) for (let j = J; j < min(ny, J + B); j++) for (let i = I; i < min(nx, I + B); i++)
+      f[id(i, j, k)] = skip ? d : sdf(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  }
   const vid = new Int32Array(nx * ny * nz).fill(-1);
   const pos = [], idx = [];
   const E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
@@ -121,7 +126,7 @@ function polygonise({ sdf, lo, hi, cell }) {
 }
 
 /** outline width multiplier per part; tiny facial features carry their own ink */
-const INK = { eyes: 0, iris: 0, glint: 0, lips: 0, glasses: 0.25, vial: 0.5, chain: 0.2, beard: 0.6, trim: 0.3, jtrim: 0.25, brooch: 0.5, buttons: 0.3, pupil: 0, lids: 0, creases: 0, brows: 0.3, skin: 0.6, moustache: 0.55, wbuttons: 0.45, lapel: 0.3, hem: 0.5, cufftrim: 0.3, lace: 0.6, buckles: 0.5, cravat: 0.65, tie: 0.5, shirtcollar: 0.5, hand: 0.7 };
+const INK = { eyes: 0, iris: 0, glint: 0, lips: 0, glasses: 0.25, vial: 0.5, chain: 0.2, beard: 0.6, trim: 0.3, jtrim: 0.25, brooch: 0.5, buttons: 0.3, pupil: 0, lids: 0, creases: 0, brows: 0.3, skin: 0.6, moustache: 0.55, wbuttons: 0.45, lapel: 0.3, hem: 0.5, cufftrim: 0.3, lace: 0.6, buckles: 0.5, cravat: 0.65, tie: 0.5, shirtcollar: 0.5, hand: 0.7, tilak: 0, thread: 0.2, beads: 0.45, jewel: 0.4, tools: 0.35, hoop: 0.4 };
 /** material id per part, see MAT in src/render/textures.ts */
 const MATS = {
   shared: { skin: 1, hand: 1, hair: 2, brows: 2, moustache: 2, beard: 2 },
@@ -132,6 +137,10 @@ const MATS = {
   curie: { dress: 4, gown: 4, sleeve: 4, collar: 4, cuff: 4, belt: 5, hem: 4, lace: 7, brooch: 6, shoes: 5, soles: 5 },
   tesla: { jacket: 4, lapel: 4, sleeve: 4, trousers: 4, waistcoat: 4, wbuttons: 6, chain: 6, shirt: 7, shirtcollar: 7, cuff: 7, tie: 7, shoes: 5, soles: 5 },
   noether: { blouse: 7, shirtcollar: 7, jacket: 3, sleeve: 3, cuff: 7, jtrim: 6, brooch: 6, gown: 4, glasses: 10, shoes: 5, soles: 5 },
+  aryabhata: { body: 1, limb: 1, dhoti: 7, hem: 6, shawl: 4, border: 6, belt: 6, thread: 7, jewel: 6, sandals: 9 },
+  bhaskara: { body: 1, limb: 1, dhoti: 7, hem: 6, shawl: 4, border: 6, belt: 6, thread: 7, jewel: 6, sandals: 9 },
+  sushruta: { body: 1, limb: 1, dhoti: 7, hem: 4, shawl: 4, border: 4, belt: 5, pouch: 5, tools: 6, thread: 7, sandals: 9 },
+  patanjali: { body: 1, limb: 1, dhoti: 7, hem: 7, shawl: 7, belt: 7, beads: 9, sandals: 9, pot: 6 },
   einstein: { sweater: 3, sleeve: 3, ribbing: 3, cuff: 3, shirt: 7, shirtcollar: 7, tie: 7, trousers: 4, shoes: 5, soles: 5 },
 };
 const hex = (h) => [16, 8, 0].map((s) => { const c = ((h >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -264,7 +273,10 @@ function hands(b, skin) {
   }
 }
 /** polyline tube with interpolated radius */
-const tube = (pts, r) => (x, y, z) => { let d = 9; for (let i = 0; i < pts.length - 1; i++) d = min(d, cap(x, y, z, pts[i], pts[i + 1], r[i], r[i + 1])); return d; };
+const tube = (pts, r) => {
+  const c = [0, 1, 2].map((q) => (min(...pts.map((p) => p[q])) + max(...pts.map((p) => p[q]))) / 2), R = max(...pts.map((p, i) => hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) + r[i]));
+  return (x, y, z) => { const near = hypot(x - c[0], y - c[1], z - c[2]) - R; if (near > 0.05) return near; let d = 9; for (let i = 0; i < pts.length - 1; i++) d = min(d, cap(x, y, z, pts[i], pts[i + 1], r[i], r[i + 1])); return d; };
+};
 /** Catmull-Rom resampling, so combed hair flows instead of kinking */
 const curve = (P, R, n = 5) => {
   const pts = [], rs = [], at = (i) => P[clamp(i, 0, P.length - 1)];
@@ -546,14 +558,14 @@ function shoes(b, color, { heel = 0, k = 1, top = 0.16 } = {}) {
   b.part('soles', 0x1d1420, W.leg, [-0.19, -0.01, -0.12], [0.19, 0.04, 0.21], 0.006, (x0, y, z) => smax(ell(abs(x0), 0.04, z, 0.112, 0.04, 0.043, 0.057 * k, 0.05, 0.132), abs(y - 0.012) - 0.011, 0.004), { keep: 0.3 });
 }
 /** long skirt or robe that follows both the legs and the cloth bones */
-function gown(b, name, color, { y0 = 0.14, rx = 0.15, rz = 0.115, fx = 0.15, fz = 0.15, pleats = 12, depth = 0.035, shade, band = 0 }) {
+function gown(b, name, color, { y0 = 0.14, rx = 0.15, rz = 0.115, fx = 0.15, fz = 0.15, pleats = 12, depth = 0.035, shade, band = 0, bare = false }) {
   const f = (g) => (x, y, z) => {
     const t = clamp((1.07 - y) / (1.07 - y0), 0, 1), a = Math.atan2(x, z), RX = rx + fx * t ** 0.8 + g, RZ = rz + fz * t ** 0.8 + g;
     return smax((hypot(x / RX, z / RZ) - 1 - depth * t * sin(a * pleats + sin(y * 7) * 0.4)) * min(RX, RZ), max(y - 1.09, y0 + 0.008 * sin(a * pleats) - y), 0.012);
   };
   b.part(name, color, W.gown, [-rx - fx - 0.05, y0 - 0.03, -rz - fz - 0.05], [rx + fx + 0.05, 1.12, rz + fz + 0.05], 0.0112, f(0), { keep: 0.24, shade: shade ?? ((x, y) => mix(0.8, 1.04, sstep(y0, 1, y))) });
   if (band) b.part('hem', band, W.gown, [-rx - fx - 0.06, y0 - 0.03, -rz - fz - 0.06], [rx + fx + 0.06, y0 + 0.09, rz + fz + 0.06], 0.0085, (x, y, z) => smax(f(0.006)(x, y, z), y - y0 - 0.045, 0.004), { keep: 0.24 });
-  b.part('stockings', 0x2a2433, W.leg, [-0.19, 0.08, -0.1], [0.19, 0.5, 0.1], 0.01, (x, y, z) => smax(cap(abs(x), y, z, [0.105, 0.5, 0], [0.11, 0.08, -0.018], 0.052, 0.04), abs(y - 0.28) - 0.2, 0.01), { keep: 0.2 });
+  if (!bare) b.part('stockings', 0x2a2433, W.leg, [-0.19, 0.08, -0.1], [0.19, 0.5, 0.1], 0.01, (x, y, z) => smax(cap(abs(x), y, z, [0.105, 0.5, 0], [0.11, 0.08, -0.018], 0.052, 0.04), abs(y - 0.28) - 0.2, 0.01), { keep: 0.2 });
 }
 /** jacket with notched lapels, closed by one button */
 function jacket(b, color, dark, torso, { open = 1.2, len = 0.9 } = {}) {
@@ -762,13 +774,132 @@ async function noether() {
   sleeves(b, 'sleeve', coat, { r: 0.062, wrist: 0.045, puff: 0.004 }); cuffs(b, 'cuff', blouse, { r: 0.043, y: 0.972, h: 0.016 }); hands(b, skin); shoes(b, 0x2c1c22, { heel: 1, k: 0.92 }); await b.write();
 }
 
-const sculptors = { newton, einstein, galileo, raman, archimedes, curie, tesla, noether };
-const only = process.argv[2];
-if (only) await sculptors[only]();
+/* ---------- shared by the four scientists of ancient and medieval India ---------- */
+function bare(b, skin, k = 1) {
+  for (const s of [1, -1]) {
+    const [l, h] = s > 0 ? [0.12, 0.34] : [-0.34, -0.12];
+    b.part('limb', skin, W.arm, [l, 0.93, -0.12], [h, 1.6, 0.12], 0.0092, (x0, y, z) => { const x = abs(x0); let d = sph(x, y, z, 0.208, 1.475, -0.01, 0.068 * k); d = smin(d, cap(x, y, z, [0.226, 1.45, -0.01], [0.236, 1.2, -0.01], 0.051 * k, 0.04 * k), 0.03); d = smin(d, ell(x, y, z, 0.236, 1.35, 0.01, 0.045 * k, 0.075, 0.047 * k), 0.025); return smin(d, cap(x, y, z, [0.236, 1.17, -0.008], [0.24, 0.95, 0], 0.042 * k, 0.028), 0.02); }, { keep: 0.28 });
+  }
+  hands(b, skin);
+  b.part('limb', skin, W.leg, [-0.2, 0.0, -0.13], [0.2, 0.7, 0.2], 0.0102, (x0, y, z) => { const x = abs(x0); let d = cap(x, y, z, [0.1, 0.75, 0], [0.105, 0.52, 0.005], 0.066 * k, 0.054 * k); d = smin(d, cap(x, y, z, [0.105, 0.5, 0], [0.11, 0.1, -0.018], 0.05 * k, 0.034), 0.03); d = smin(d, ell(x, y, z, 0.106, 0.37, -0.022, 0.049 * k, 0.11, 0.048 * k), 0.03); d = smin(d, ell(x, y, z, 0.112, 0.05, 0.05, 0.042, 0.034, 0.108), 0.03); return max(d, 0.026 - y); }, { keep: 0.26 });
+  // wooden sandals held by a toe peg
+  b.part('sandals', 0x7a4526, W.leg, [-0.2, -0.01, -0.13], [0.2, 0.12, 0.22], 0.0066, (x0, y, z) => { const x = abs(x0); let d = smax(ell(x, 0.03, z, 0.112, 0.03, 0.045, 0.055, 0.05, 0.132), abs(y - 0.021) - 0.0085, 0.004); for (const c of [-0.03, 0.1]) d = min(d, box(x, y, z, 0.112, 0.009, c, 0.036, 0.011, 0.014, 0.004)); return min(d, smin(cap(x, y, z, [0.096, 0.03, 0.118], [0.096, 0.082, 0.112], 0.006, 0.006), sph(x, y, z, 0.096, 0.088, 0.112, 0.012), 0.006)); }, { keep: 0.3 });
+}
+/** hair drawn up from the whole hairline into a knot; `at` is the knot's place on the skull */
+function knotted(b, color, { n = 19, at = [0, 1.873, -0.05], r = 0.034, coils = 16, base = skullCap(0.006, 1.745), shade } = {}) {
+  const P = [], [, ky, kz] = at;
+  for (const s of [1, -1]) for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), az = mix(0.05, 2.8, u), a = onSkull(az, mix(0.74, -0.2, sstep(0, 0.45, u)), 1.03), m = onSkull(az * 0.96 + 0.2, mix(0.95, 0.42, u), 1.08 + rnd() * 0.05);
+    P.push(curve([[s * a[0], a[1], a[2]], [s * m[0], m[1], m[2]], [s * m[0] * 0.5, mix(m[1], ky, 0.62), mix(m[2], kz, 0.6)], [0.02 * sin(i * 2), ky - 0.005, kz + 0.015 * cos(i * 2)]], [0.011, 0.0185, 0.0175, 0.012]));
+  }
+  for (let i = 0; i < coils; i++) { const a = i * 2.4; P.push(curve([[cos(a) * r, ky + 0.022 + 0.014 * sin(a * 1.7), kz + sin(a) * r], [cos(a + 1.1) * r * 0.95, ky + 0.043, kz + sin(a + 1.1) * r * 0.95], [cos(a + 2.1) * r * 0.5, ky + 0.058, kz + sin(a + 2.1) * r * 0.5]], [0.0145, 0.0145, 0.007])); }
+  combed(b, color, P, { base, blend: 0.0045, hi: [0.2, 2.04, 0.16], shade });
+}
+const tilak = (b, color, f) => b.part('tilak', color, rigid('head'), ...hb([-0.05, 1.71, 0.06], [0.05, 1.81, 0.14]), 0.0018, H((x, y, z) => smax(abs(headSkin(tilak.o)(x, y, z)) - 0.0026, f(x, y), 0.001)), { keep: 0.5 });
+/** unstitched cloth from the left shoulder to the right hip, with a woven border */
+function shawl(b, T, color, border, { k = 1.05, w = 0.08, at = 1.3, fold = 0.009 } = {}) {
+  b.part('shawl', color, W.torso, [-0.3, 0.98, -0.22], [0.31, 1.64, 0.23], 0.0095, (x, y, z) => smax(T(x, y, z, 0.038) + fold * sin((y - x * k * 0.8) * 120), abs(y - at - x * k) - w, 0.014), { keep: 0.28 });
+  if (border) b.part('border', border, W.torso, [-0.31, 0.96, -0.23], [0.32, 1.64, 0.24], 0.0085, (x, y, z) => smax(T(x, y, z, 0.045) + fold * 0.5 * sin((y - x * k * 0.8) * 120), abs(y - at + w - 0.008 - x * k) - 0.0125, 0.005), { keep: 0.3 });
+  // the loose end hangs down the back and flies with the body
+  b.part('shawl', color, (x, y) => { const d = 1 - sstep(1.0, 1.42, y); return [['chest', 1 - d], ['coatL', d]]; }, [0.0, 0.72, -0.26], [0.26, 1.54, -0.06], 0.0092, (x, y, z) => box(x, y, z, 0.13 + 0.012 * sin(y * 9), 1.13, -0.165 - (1.5 - y) * 0.035 + 0.011 * sin(x * 95), 0.075, 0.38, 0.011, 0.01), { keep: 0.26, shade: (x) => 0.9 + 0.12 * sin(x * 95) });
+}
+const thread = (b, T) => b.part('thread', 0xfff6dc, W.torso, [-0.24, 0.98, -0.2], [0.26, 1.6, 0.2], 0.0042, (x, y, z) => smax(abs(T(x, y, z, 0.006)) - 0.0042, abs(y - 1.27 - x * 1.45) - 0.0062, 0.003), { keep: 0.4 });
+const bodice = (b, T, skin, chest = 0.072) => b.part('body', skin, W.torso, [-0.28, 1.02, -0.18], [0.28, 1.58, 0.19], 0.0098, (x, y, z) => { let d = T(x, y, z, 0); d = smin(d, ell(abs(x), y, z, 0.074, 1.4, x > 0 ? 0.066 : 0.075, chest, 0.052, 0.036), 0.03); d = smax(d, -cap(x, y, z, [0, 1.42, 0.135], [0, 1.16, 0.122], 0.006), 0.014); return smax(d, 1.03 - y, 0.01); }, { keep: 0.28 });
+/** pleated lower cloth with the bundle of folds falling in front */
+function dhoti(b, color, border, { y0 = 0.24, fx = 0.075, fz = 0.095 } = {}) {
+  gown(b, 'dhoti', color, { y0, rx: 0.155, rz: 0.125, fx, fz, pleats: 15, depth: 0.05, band: border, bare: true });
+  b.part('dhoti', color, W.gown, [-0.08, y0 - 0.02, 0.08], [0.08, 1.1, 0.3], 0.0082, (x, y, z) => { const t = clamp((1.07 - y) / (1.07 - y0), 0, 1); return box(x, y, z, 0, (1.07 + y0) / 2, 0.128 + fz * t ** 0.8 + 0.012 * sin(x * 150), 0.024 + t * 0.03, (1.07 - y0) / 2, 0.016, 0.01); }, { keep: 0.26, shade: (x) => 0.92 + 0.12 * sin(x * 150) });
+}
+function ornaments(b, gold, { arms = true, collar = true, ears = true } = {}, T) {
+  if (arms) for (const s of [1, -1]) { const [l, h] = s > 0 ? [0.14, 0.34] : [-0.34, -0.14]; b.part('jewel', gold, W.arm, [l, 0.98, -0.1], [h, 1.4, 0.1], 0.0058, (x0, y, z) => { const x = abs(x0); return min(smax(hypot(x - 0.231, z + 0.008) - 0.057, abs(y - 1.335) - 0.011 - 0.012 * sstep(0.03, 0, abs(z - 0.05)) , 0.005), smax(hypot(x - 0.239, z + 0.002) - 0.041, abs(y - 1.0) - 0.0105, 0.005)); }, { keep: 0.32 }); }
+  if (collar) b.part('jewel', gold, CHEST, [-0.16, 1.36, -0.14], [0.16, 1.56, 0.17], 0.0052, (x, y, z) => { const r = hypot(x * 0.8, (y - 1.53) * 1.05), q = Math.atan2(x, 1.53 - y); return smax(abs(T(x, y, z, 0.008)) - 0.0055, min(abs(r - 0.098) - 0.007 - 0.003 * sin(q * 26), hypot(x, y - 1.415) - 0.017, abs(r - 0.076) - 0.003), 0.004) + max(0, -z) * 2; }, { keep: 0.34 });
+  if (ears) b.part('hoop', gold, rigid('head'), ...hb([-0.13, 1.63, -0.04], [0.13, 1.69, 0.03]), 0.0032, H((x, y, z) => hypot(hypot(y - 1.655, z + 0.004) - 0.0125, abs(x) - 0.103) - 0.0036), { keep: 0.4 });
+}
+
+/* ---------- ARYABHATA ---------- */
+async function aryabhata() {
+  const b = new Builder('aryabhata'); seed = 131;
+  const skin = 0xd0935f, black = 0x201820, gold = 0xe6ac3c, indigo = 0x2f3f9e;
+  const o = { jaw: 0.06, chin: 0.021, cheek: 0.03, nose: 0.004, noseTip: 0.0112, fold: 0.001 };
+  face(b, { skin, iris: 0x7a4420, browColor: black, eye: 1.75, o, brow: browArc(0.002, 1.04, 0.0054, 0.0075), wrinkles: mouth(0.025) });
+  tilak.o = o; tilak(b, 0xf2d58a, (x, y) => max(abs(y - 1.772) - 0.0032 - x * x * 2, abs(x) - 0.021));
+  knotted(b, black, { r: 0.036, shade: (x, y, z) => mix(0.9, 1.7, sstep(1.7, 1.95, y)) * (z < -0.05 ? 0.92 : 1) });
+  b.part('jewel', gold, rigid('head'), ...hb([-0.07, 1.86, -0.13], [0.07, 1.91, 0.03]), 0.0042, H((x, y, z) => hypot(hypot(x, z + 0.05) - 0.041, y - 1.886) - 0.0065), { keep: 0.35 });
+  const T = torsoOf({ c: 0.162, cz: 0.115, w: 0.124, wz: 0.098, sh: 0.192 });
+  bodice(b, T, skin); thread(b, T); shawl(b, T, indigo, gold); dhoti(b, 0xfaf0d6, gold); bare(b, skin, 0.98);
+  b.part('belt', gold, W.torso, [-0.21, 1.02, -0.18], [0.21, 1.11, 0.19], 0.0072, (x, y, z) => smax(T(x, y, z, 0.036), abs(y - 1.066) - 0.018 - 0.012 * sstep(0.05, 0.01, abs(x)) * (z > 0 ? 1 : 0), 0.006), { keep: 0.3 });
+  ornaments(b, gold, {}, T); await b.write();
+}
+
+/* ---------- BHASKARACHARYA ---------- */
+async function bhaskara() {
+  const b = new Builder('bhaskara'); seed = 149;
+  const skin = 0xbd7d4e, grey = 0x8d8790, gold = 0xe8b04a, maroon = 0x9c2338;
+  const o = { jaw: 0.067, chin: 0.024, cheek: 0.034, nose: 0.009, noseTip: 0.013, fold: 0.0032 };
+  face(b, { skin, iris: 0x6a3c1c, browColor: 0x5c5660, eye: 1.55, o, brow: browArc(0.0005, 1.05, 0.0066), wrinkles: (x, y, z) => cap(x, y, z, [0, 1.79, 0.093], [0.032, 1.792, 0.083], 0.0014, 0.0005) });
+  tilak.o = o; tilak(b, 0xd8402e, (x, y) => hypot(x, y - 1.756) - 0.0068);
+  knotted(b, grey, { at: [0, 1.79, -0.128], r: 0.036, base: skullCap(0.005, 1.765) });
+  beard(b, 0x9a949c, { len: 0.062, n: 46, wide: 1.05, r: 0.0165 });
+  const T = torsoOf({ c: 0.176, cz: 0.126, w: 0.15, wz: 0.12, sh: 0.196 });
+  bodice(b, T, skin, 0.076); thread(b, T); shawl(b, T, maroon, gold, { w: 0.1, at: 1.31 }); dhoti(b, 0xf6e3b4, maroon, { y0: 0.2 }); bare(b, skin, 1.04);
+  b.part('belt', maroon, W.torso, [-0.24, 1.0, -0.2], [0.24, 1.12, 0.21], 0.0076, (x, y, z) => smax(T(x, y, z, 0.038) + 0.004 * sin(y * 190), abs(y - 1.064) - 0.03, 0.008), { keep: 0.3 });
+  ornaments(b, gold, {}, T); await b.write();
+}
+
+/* ---------- SUSHRUTA ---------- */
+async function sushruta() {
+  const b = new Builder('sushruta'); seed = 167;
+  const skin = 0xc98d5c, white = 0xf3efe8, green = 0x2f8a54, leather = 0x7c4a28, steel = 0xc8d2dc;
+  const o = { jaw: 0.06, chin: 0.022, cheek: 0.03, nose: 0.011, noseTip: 0.0118, fold: 0.0036 };
+  face(b, { skin, iris: 0x3c7048, browColor: 0xe6e0da, eye: 1.55, o, brow: browArc(0.0015, 1.1, 0.0066, 0.006), wrinkles: (x, y, z) => { let d = 9; for (let i = 0; i < 2; i++) d = min(d, cap(x, y, z, [0, 1.788 + i * 0.012, 0.0935 - i * 0.004], [0.034, 1.79 + i * 0.012, 0.082 - i * 0.004], 0.0013, 0.0005)); return d; } });
+  tilak.o = o; tilak(b, 0xf4d9a0, (x, y) => min(max(abs(x) - 0.0032, abs(y - 1.766) - 0.017)));
+  knotted(b, white, { r: 0.031, base: skullCap(0.004, 1.768) });
+  beard(b, white, { len: 0.175, n: 48, wide: 0.98, curl: 0.005, r: 0.0165 });
+  const T = torsoOf({ c: 0.158, cz: 0.112, w: 0.128, wz: 0.102, sh: 0.186 });
+  bodice(b, T, skin, 0.066); thread(b, T); shawl(b, T, green, 0xe9dfae, { w: 0.09 }); dhoti(b, 0xffffff, green); bare(b, skin, 0.92);
+  b.part('belt', leather, W.torso, [-0.22, 1.0, -0.18], [0.22, 1.12, 0.2], 0.0072, (x, y, z) => smax(T(x, y, z, 0.038), abs(y - 1.062) - 0.024, 0.006), { keep: 0.3 });
+  // roll of instruments at the hip: probes, a hook, a small blade
+  b.part('pouch', 0x9a6236, rigid('hips'), [-0.26, 0.86, -0.1], [-0.1, 1.09, 0.13], 0.0072, (x, y, z) => box(x, y, z, -0.196, 0.975, 0.02, 0.024, 0.075, 0.072, 0.014), { keep: 0.3 });
+  b.part('tools', steel, rigid('hips'), [-0.26, 1.0, -0.1], [-0.14, 1.2, 0.13], 0.0042, (x, y, z) => { let d = 9; for (let i = 0; i < 5; i++) { const zz = -0.034 + i * 0.027, h = 1.11 + 0.03 * sin(i * 2.3); d = min(d, cap(x, y, z, [-0.196, 1.02, zz], [-0.2, h, zz], 0.0052, 0.0044)); d = min(d, i % 2 ? sph(x, y, z, -0.2, h, zz, 0.0098) : ell(x, y, z, -0.2, h, zz, 0.004, 0.018, 0.0095)); } return d; }, { keep: 0.4 });
+  await b.write();
+}
+
+/* ---------- PATANJALI ---------- */
+async function patanjali() {
+  const b = new Builder('patanjali'); seed = 181;
+  const skin = 0xb5764a, dark = 0x4a332c, ochre = 0xf08a24, deep = 0xc25a18, bead = 0x7a3a1e;
+  const o = { jaw: 0.057, chin: 0.021, cheek: 0.032, nose: 0.007, noseTip: 0.0116, fold: 0.0026 };
+  face(b, { skin, iris: 0x8a5a24, browColor: dark, eye: 1.4, o, brow: browArc(0.0015, 1.08, 0.006, 0.0085), wrinkles: mouth(0.001) });
+  tilak.o = o; tilak(b, 0xfff0cc, (x, y) => max(min(abs(y - 1.776), abs(y - 1.764), abs(y - 1.788)) - 0.0026, abs(x) - 0.03));
+  // matted locks: wound into a tall crown, the rest falling down the back
+  const P = []; const rope = (x, y, z) => { let d = 9; for (let i = 0; i < 5; i++) { const yy = 1.862 + i * 0.03, R = [0.064, 0.058, 0.048, 0.035, 0.018][i], a = Math.atan2(x, z + 0.04); d = smin(d, hypot(hypot(x, z + 0.04) - R, y - yy - 0.004 * sin(a * 2 + i)) - 0.0205 - 0.0028 * sin(a * 11 + i * 2), 0.004); } return d; };
+  for (const s of [1, -1]) for (let i = 0; i < 17; i++) { const u = i / 16, az = mix(0.05, 2.9, u), a = onSkull(az, mix(0.72, -0.15, sstep(0, 0.45, u)), 1.03), m = onSkull(az * 0.96 + 0.15, mix(0.98, 0.5, u), 1.07); P.push(curve([[s * a[0], a[1], a[2]], [s * m[0], m[1], m[2]], [s * m[0] * 0.55, 1.862, mix(m[2], -0.04, 0.6)]], [0.012, 0.0185, 0.013])); }
+  combed(b, dark, P, { base: (x, y, z) => min(skullCap(0.005, 1.745)(x, y, z), rope(x, y, z)), hi: [0.2, 2.06, 0.16], shade: (x, y, z) => mix(0.8, 1.35, sstep(1.68, 2.0, y)) * (z < -0.05 ? 0.92 : 1) });
+  const L = []; for (const s of [1, -1]) for (let i = 0; i < 8; i++) { const th = mix(1.45, 3.0, i / 7), ph = rnd() * 6, len = 1.44 + rnd() * 0.05, pts = [], r = []; for (let k = 0; k <= 9; k++) { const t = k / 9, R = mix(0.094, 0.13, sstep(0, 0.8, t)); pts.push([s * sin(th + 0.03 * sin(t * 9 + ph)) * R, mix(1.75, len, t), cos(th) * R * 1.08 - 0.02]); r.push((k === 9 ? 0.007 : 0.0135) * (1 + 0.12 * sin(t * 40 + ph))); } L.push(tube(pts, r)); }
+  combed(b, dark, L, { weights: W.hairLong, lo: [-0.2, 1.4, -0.22], hi: [0.2, 1.8, 0.1] });
+  beard(b, 0x5c423a, { len: 0.2, n: 50, wide: 0.98, curl: 0.004, r: 0.0165 });
+  const T = torsoOf({ c: 0.152, cz: 0.106, w: 0.116, wz: 0.092, sh: 0.182 });
+  bodice(b, T, skin, 0.064); shawl(b, T, ochre, deep, { w: 0.115, at: 1.31, fold: 0.011 }); dhoti(b, ochre, deep, { y0: 0.17, fx: 0.095, fz: 0.11 }); bare(b, skin, 0.88);
+  b.part('belt', deep, W.torso, [-0.21, 1.0, -0.18], [0.21, 1.12, 0.19], 0.0074, (x, y, z) => smax(T(x, y, z, 0.038) + 0.004 * sin(y * 190), abs(y - 1.062) - 0.026, 0.008), { keep: 0.3 });
+  // rudraksha: one long string, one at each wrist and upper arm
+  const string = Array.from({ length: 34 }, (_, i) => { const a = (i / 34) * 2 * PI, px = 0.105 * sin(a), py = 1.415 + 0.115 * cos(a) - 0.05 * (1 - abs(sin(a))) * (cos(a) < 0 ? 1 : 0); let pz = cos(a) > 0.55 ? -0.075 : 0.125; if (cos(a) <= 0.55) for (let q = 0; q < 6; q++) pz -= T(px, py, pz, 0.052); return [px, py, pz, i === 17 ? 0.0165 : 0.0118]; });
+  b.part('beads', bead, CHEST, [-0.16, 1.2, -0.14], [0.16, 1.58, 0.2], 0.0058, (x, y, z) => { let d = 9; for (const q of string) d = min(d, sph(x, y, z, ...q)); return d; }, { keep: 0.36 });
+  for (const s of [1, -1]) { const [l, h] = s > 0 ? [0.14, 0.34] : [-0.34, -0.14]; b.part('beads', bead, W.arm, [l, 0.96, -0.1], [h, 1.4, 0.1], 0.0056, (x0, y, z) => { const x = abs(x0), ring = (cx, cz, cy, R, n) => { const a = Math.atan2(z - cz, x - cx), q = Math.round((a / (2 * PI)) * n) * ((2 * PI) / n); return sph(x, y, z, cx + cos(q) * R, cy, cz + sin(q) * R, 0.0108); }; return min(ring(0.231, -0.008, 1.335, 0.047, 14), ring(0.239, -0.002, 1.0, 0.035, 11)); }, { keep: 0.34 }); }
+  // the water pot of a wandering ascetic
+  b.part('pot', 0xc88a3c, rigid('hips'), [-0.3, 0.8, -0.1], [-0.13, 1.09, 0.12], 0.0072, (x, y, z) => { let d = ell(x, y, z, -0.215, 0.9, 0.01, 0.056, 0.054, 0.056); d = smin(d, smax(hypot(x + 0.215, z - 0.01) - 0.022, abs(y - 0.957) - 0.024, 0.004), 0.014); d = smin(d, cap(x, y, z, [-0.215, 0.915, 0.055], [-0.215, 0.955, 0.088], 0.012, 0.007), 0.01); return min(d, hypot(hypot((x + 0.215) * 1.1, y - 0.98) - 0.046, z - 0.01) - 0.0048 + max(0, 0.97 - y)); }, { keep: 0.3 });
+  await b.write();
+}
+
+const sculptors = { newton, einstein, galileo, raman, archimedes, curie, tesla, noether, aryabhata, bhaskara, sushruta, patanjali };
+const only = process.argv.slice(2);
+if (only.length === 1) await sculptors[only[0]]();
 else {
   // one process per scientist: sculpting is CPU bound and independent
   const { spawn } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
-  const codes = await Promise.all(Object.keys(sculptors).map((n) => new Promise((r) => spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: 'inherit' }).on('exit', r))));
+  const { availableParallelism } = await import('node:os');
+  const queue = only.length ? only : Object.keys(sculptors), codes = [];
+  const worker = async () => { for (let n; (n = queue.shift());) codes.push(await new Promise((r) => spawn(process.execPath, [fileURLToPath(import.meta.url), n], { stdio: 'inherit' }).on('exit', r))); };
+  await Promise.all(Array.from({ length: max(1, availableParallelism() >> 1) }, worker));
   process.exit(codes.some(Boolean) ? 1 : 0);
 }

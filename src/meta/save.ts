@@ -1,6 +1,7 @@
 import type { FighterId, LawKey, Mods } from '../sim/types';
 import { NO_MODS, ROSTER } from '../sim/types';
 import { newHabits, type Habits } from '../ai/bot';
+import { defaultKeys, tidyKeys, type Keys } from './controls';
 import { LAWS } from './laws';
 import type { Sky } from '../render/arena';
 
@@ -10,8 +11,10 @@ export interface Save {
   laws: Partial<Record<LawKey, number>>; asked: number; right: number; habits: Habits; sound: boolean; daily: string; coached: boolean;
   /** scientists won in a duel, duels lost so far, gold outfits earned and hidden, and the day the free trial was used */
   unlocked: FighterId[]; duels: Partial<Record<FighterId, number>>; gold: FighterId[]; plain: boolean; trial: string;
+  /** the player's own key for every action */
+  keys: Keys;
 }
-const fresh = (): Save => ({ rating: 0, side: 'newton', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '' });
+const fresh = (): Save => ({ rating: 0, side: 'newton', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '', keys: defaultKeys() });
 
 export function loadSave(): Save {
   const d = fresh();
@@ -25,7 +28,7 @@ export function loadSave(): Save {
     if (raw.side && owns(d, raw.side)) d.side = raw.side;
     if (typeof raw.sound === 'boolean') d.sound = raw.sound;
     if (typeof raw.daily === 'string') d.daily = raw.daily;
-    d.coached = raw.coached === true;
+    d.coached = raw.coached === true; d.keys = tidyKeys(raw.keys);
     if (raw.laws && typeof raw.laws === 'object') d.laws = Object.fromEntries(Object.entries(raw.laws).filter(([k, v]) => k in LAWS && Number.isFinite(v))) as Save['laws'];
     if (raw.habits) for (const k of Object.keys(d.habits) as (keyof Habits)[]) if (Number.isFinite(raw.habits[k])) d.habits[k] = raw.habits[k];
   } catch { /* private mode or damaged data: start clean */ }
@@ -41,9 +44,9 @@ export const skiesFor = (rank: number): Sky[] => (rank >= 4 ? ['day', 'sunset', 
 export const UNLOCKS: Record<number, string> = { 2: 'Sunset skies unlocked', 3: 'The CPU now studies your habits', 4: 'Night skies unlocked' };
 
 /* ---------------- the roster: earned in duels, never sold, never taken away ---------------- */
-export const FREE: readonly FighterId[] = ['newton', 'einstein'];
+export const FREE: readonly FighterId[] = ['newton', 'einstein', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'];
 /** rank (0-9) at which each scientist's duel opens */
-export const GATE: Record<FighterId, number> = { newton: 0, einstein: 0, galileo: 0, raman: 1, archimedes: 3, curie: 5, tesla: 7, noether: 9 };
+export const GATE: Record<FighterId, number> = { newton: 0, einstein: 0, galileo: 0, raman: 1, archimedes: 3, curie: 5, tesla: 7, noether: 9, aryabhata: 0, bhaskara: 0, sushruta: 0, patanjali: 0 };
 export const owns = (s: Save, id: FighterId): boolean => FREE.includes(id) || s.unlocked.includes(id);
 export const owned = (s: Save): FighterId[] => ROSTER.filter((id) => owns(s, id));
 /** a rank opens the duel; winning the duel unlocks the scientist */

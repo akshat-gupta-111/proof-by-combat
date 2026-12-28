@@ -8,7 +8,7 @@ interface Frame { px: number; py: number; pz: number; lx: number; ly: number; lz
 type Shot = { life: number; letterbox: boolean; frame: (u: number, t: number) => Partial<Frame> };
 const BASE_FOV = 34;
 /** ultimates: everything that should shake the whole room */
-export const BIG: ReadonlySet<EntityKind> = new Set<EntityKind>(['train', 'annihilate', 'moons', 'sea', 'mirrors', 'nobel', 'coil', 'symmetry']);
+export const BIG: ReadonlySet<EntityKind> = new Set<EntityKind>(['train', 'annihilate', 'moons', 'sea', 'mirrors', 'nobel', 'coil', 'symmetry', 'circle', 'bees', 'kit', 'limbs']);
 const ease = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const out3 = (t: number) => 1 - (1 - Math.min(1, t)) ** 3;
 const bump = (u: number, a: number, b: number) => ease(u / a) * (1 - ease((u - b) / (1 - b)));
@@ -24,6 +24,8 @@ class Spring { x = 0; v = 0; constructor(private k: number, private c: number) {
  */
 export class Director {
   menu = true; letterbox = false;
+  /** on the menu stage: both fighters, or the player's own beside the character panel */
+  solo = false;
   /** live head positions, so close-ups follow the pose instead of a fixed height */
   readonly heads = [new THREE.Vector3(0, 1.7, 0), new THREE.Vector3(0, 1.7, 0)];
   reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,10 +48,12 @@ export class Director {
     switch (e.type) {
       case 'round': this.reset(); if (e.n === 1) this.play(this.sizeUp(F[0], P), this.sizeUp(F[1], P), this.crane()); else this.play(this.crane()); break;
       case 'counter': this.play(this.arc(f, e.side, P)); this.punch(F[e.side].face, 0.5); break;
+      case 'specialcast': this.play(this.eyes(F[e.side], e.side, P)); break;
+      case 'sceneEnd': this.reset(); break;
       case 'ultcast': this.play(this.eyes(F[e.side], e.side, P), this.hero(F[e.side], P)); break;
-      case 'ultfire': { const p = F[e.side], o = f.other(p); this.play(p.id === 'newton' || p.id === 'raman' ? this.onTheTracks(p, o, f, P) : p.id === 'einstein' ? this.fallingSun(o, f, P) : p.id === 'archimedes' || p.id === 'tesla' ? this.heavens(o, P) : this.orbit(o, P, p.id === 'noether' ? 1.45 : p.id === 'curie' ? 1.25 : 0.95)); break; }
+      case 'ultfire': { const p = F[e.side], o = f.other(p); this.play(p.id === 'newton' || p.id === 'raman' || p.id === 'aryabhata' ? this.onTheTracks(p, o, f, P) : p.id === 'einstein' ? this.fallingSun(o, f, P) : p.id === 'archimedes' || p.id === 'tesla' || p.id === 'sushruta' ? this.heavens(o, P) : this.orbit(o, P, p.id === 'noether' ? 1.45 : p.id === 'curie' ? 1.25 : 0.95)); break; }
       case 'hit': {
-        const ult = e.key.endsWith('.ult'), d = F[e.side];
+        const ult = /\.(ult|special)$/.test(e.key), d = F[e.side];
         this.punch(e.dir || 1, ult ? 1.5 : e.heavy ? 0.55 + e.dmg * 0.016 : 0.1 + e.dmg * 0.012);
         if (e.ko) this.play(this.crash(d, e.dir, P), this.ground(d, e.dir, P), this.victor(F[e.by], P));
         else if (ult) this.play(this.flung(d, e.dir, P));
@@ -75,7 +79,7 @@ export class Director {
   private eyes(p: Fighter, side: Side, P: number): Shot { const s = p.face, H = this.heads[side]; return { life: 0.5, letterbox: true, frame: (u) => ({ px: H.x + s * (1.45 - u * 0.15) * P, py: H.y - 0.04, pz: H.z + (0.85 - u * 0.1) * P, lx: H.x + s * 0.04, ly: H.y, lz: H.z, fov: 24 - u * 3, roll: s * 0.13, w: 1 }) }; }
   private hero(p: Fighter, P: number): Shot { const s = p.face; return { life: 1.3, letterbox: true, frame: (u) => { const a = 0.95 - u * 0.75; return { px: p.x + s * Math.sin(a) * 2.7 * P, py: 0.32 + u * 0.12, pz: Math.cos(a) * 2.7 * P, lx: p.x, ly: 1.5, lz: 0, fov: 46, roll: -s * 0.1 * (1 - u), w: 1 }; } }; }
   private onTheTracks(p: Fighter, o: Fighter, f: Fight, P: number): Shot {
-    const s = p.face; return { life: 1.4, letterbox: true, frame: () => { const e = f.entities.find((q) => q.kind === 'train' || q.kind === 'sea'), tx = e ? e.x : p.x - s * 9, near = Math.max(0, 1 - Math.abs(o.x - tx) / 14); this.shake(0.15 + near * 0.6); return { px: clampX(o.x + s * 1.5), py: 0.55 + near * 0.25, pz: 2.5 * P, lx: tx + s * (1 + near * 2), ly: 1.7, lz: 0, fov: 52 + near * 10, roll: s * 0.09 * (1 - near), w: 1 }; } };
+    const s = p.face; return { life: 1.4, letterbox: true, frame: () => { const e = f.entities.find((q) => q.kind === 'train' || q.kind === 'sea' || q.kind === 'circle'), tx = e ? e.x : p.x - s * 9, near = Math.max(0, 1 - Math.abs(o.x - tx) / 14); this.shake(0.15 + near * 0.6); return { px: clampX(o.x + s * 1.5), py: 0.55 + near * 0.25, pz: 2.5 * P, lx: tx + s * (1 + near * 2), ly: 1.7, lz: 0, fov: 52 + near * 10, roll: s * 0.09 * (1 - near), w: 1 }; } };
   }
   private fallingSun(o: Fighter, f: Fight, P: number): Shot {
     const s = o.face; return { life: 0.62, letterbox: true, frame: (u) => { const e = f.entities.find((q) => q.kind === 'annihilate'), y = e ? Math.max(1.2, 6 - e.t * 11.6) : 6; this.shake(0.15 + u * 0.5); return { px: o.x - s * 1.7 * P, py: 0.45, pz: 3.1 * P, lx: o.x, ly: 1.1 + y * 0.52, lz: 0, fov: 60, roll: -s * 0.1, w: 1 }; } };
@@ -101,7 +105,10 @@ export class Director {
     const go = (v: number, to: number, r: number) => v + (to - v) * (1 - Math.exp(-dt * r));
 
     // --- gameplay framing
-    if (this.menu) { const d = Math.max(7.2, 3.5 / (tan * asp)); this.a.set(Math.sin(clock * 0.22) * 1.3, 1.65 + Math.sin(clock * 0.3) * 0.12, d); this.b.set(0, tall ? 1.05 : 1.12, 0); }
+    if (this.menu && this.solo) {
+      // wide screens: left of the panel. Tall screens: above it.
+      const d = tall ? 9.6 : 5.3, half = tan * d; this.a.set(tall ? A.x : A.x + half * asp * 0.66, 1.35, d); this.b.set(this.a.x + Math.sin(clock * 0.22) * 0.05, tall ? 1 - half * 0.36 : 0.72, 0); this.a.x += Math.sin(clock * 0.22) * 0.35;
+    } else if (this.menu) { const d = Math.max(7.2, 3.5 / (tan * asp)); this.a.set(Math.sin(clock * 0.22) * 1.3, 1.65 + Math.sin(clock * 0.3) * 0.12, d); this.b.set(0, tall ? 1.05 : 1.12, 0); }
     else {
       const mid = (A.x + B.x) / 2, top = Math.max(A.y, B.y), half = Math.abs(A.x - B.x) / 2 + (tall ? 0.95 : 1.65), d = Math.max(tall ? 7 : 5.9, half / (tan * asp) + 0.6, ((2.75 + top) / (tan * 2)) * 0.9);
       this.a.set(mid * 0.94, 1.75 + d * 0.035, d); this.b.set(mid, 1.28 + top * 0.32 + d * 0.012, 0);

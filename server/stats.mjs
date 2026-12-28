@@ -14,7 +14,7 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-export const FIGHTERS = ['newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether'];
+export const FIGHTERS = ['newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'];
 const MODES = ['solo', 'duel', 'daily', 'trial', 'two'], DEVICES = ['phone', 'tablet', 'computer'], KINDS = ['new', 'back', 'again'];
 const LIVE = 200, KEEP_DAYS = 400, SHOWN = 100, MAX_BODY = 4000, DAY = 864e5;
 /** commands a day; 9,000 is about half of Upstash's free 500,000 a month */
