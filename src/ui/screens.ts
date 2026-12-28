@@ -34,7 +34,7 @@ export function title(ui: UI, start: () => void): void {
 }
 
 export function modes(ui: UI, s: Save, h: IconHooks & { solo(): void; two(): void; back(): void }): void {
-  const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
+  const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
     <div class="cards">
       <button class="card" data-a="solo" style="--c:var(--${s.side})"><span class="art">${face(s.side)}</span><span class="txt"><b>Solo</b><small>Fight the computer, climb the ranks and win new scientists over.</small><em>${RANKS[rankOf(s.rating)]}</em></span></button>
       <button class="card duo" data-a="two" style="--c:var(--newton);--d:var(--einstein)"><span class="art">${face('newton')}${face('einstein')}</span><span class="txt"><b>Two players</b><small>Two computers on the same network, one player on each.</small><em>All scientists open</em></span></button>

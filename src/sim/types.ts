@@ -83,6 +83,7 @@ export interface Entity {
   ox: number; amp: number; hits: number;
 }
 
+import type { SpiritEvent } from './spirit';
 export type Phase = 'intro' | 'fight' | 'ko' | 'over';
 
 export type GameEvent =
@@ -103,6 +104,7 @@ export type GameEvent =
   | { type: 'counter'; side: Side; law: Law; beaten: Law }
   | { type: 'clash'; law: Law | 'ult' }
   | { type: 'clashEnd'; winner: Side | -1 }
+  | SpiritEvent
   | { type: 'whoosh'; side: Side }
   | { type: 'jump'; side: Side }
   | { type: 'land'; side: Side; v: number }

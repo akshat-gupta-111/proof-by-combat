@@ -287,3 +287,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .binds { margin-top: 12px; display: grid; gap: 6px; } .binds > div { display: grid; grid-template-columns: minmax(96px, 1.2fr) repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
 .bind { min-height: 40px; padding: 2px 6px; border: 2.5px solid var(--ink); background: #fffaf0; font-weight: 700; white-space: nowrap; overflow: hidden; } .bind:hover { background: var(--paper2); } .bind.empty { border-style: dashed; color: var(--muted); background: none; } .bind.wait { background: var(--gold); color: var(--ink); border-style: solid; }
 .bind:focus-visible, .sheet .x:focus-visible, .sheet .btn:focus-visible { outline: 3px solid var(--force); outline-offset: 2px; } .said { min-height: 1.4em; }
+
+/* the header buttons stay on one row, so that a selection grid below keeps its height */
+@media (max-width: 560px) { .screen .icons { gap: 5px; } .screen .icons .ico { min-height: 40px; padding: 0 7px; font-size: 14px; } }
+@media (max-height: 480px) { .screen.modes h2 { font-size: 26px; } .screen.modes .icons .ico { min-height: 36px; padding: 0 10px; font-size: 15px; } }

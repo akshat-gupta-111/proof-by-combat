@@ -14,6 +14,7 @@ import { touch, UI, type MenuHooks, type PadKey } from './ui/ui';
 import { BIG } from './render/director';
 import { Versus, type Start } from './net/versus';
 import { matchEnded, matchStarted, startStats } from './meta/stats';
+import { SpiritHud } from './spirit/hud';
 import * as screens from './ui/screens';
 
 type Sound = Parameters<Audio['play']>[0];
@@ -71,8 +72,10 @@ export class Game {
     // challenge and invitation links go straight to what they promise
     const q = new URLSearchParams(location.search), join = q.get('join');
     if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
-    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save);
+    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save); this.spirit = new SpiritHud(this.ui, this.audio);
   }
+
+  private spirit!: SpiritHud;
 
   /* ------------------------------------------------------------ input */
   private press(k: PadKey, down: boolean): void {
@@ -298,7 +301,7 @@ export class Game {
     while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
     if (n >= 5) this.acc = 0;
     if (this.mode === 'fight') {
-      this.ui.tick(this.fight); this.guide(real); this.waiting(real);
+      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.guide(real); this.waiting(real);
       if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
     }
     this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
@@ -314,7 +317,7 @@ export class Game {
       if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
       this.snap(); f.step(...both); this.vs.verify(f);
     } else { this.snap(); f.step(this.input(), this.vs ? { move: 0, guard: false } : this.bot.think(f)); }
-    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); }
+    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); }
     return true;
   }
 

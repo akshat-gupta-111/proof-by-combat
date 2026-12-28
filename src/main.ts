@@ -8,6 +8,7 @@ import '@fontsource/tiro-devanagari-sanskrit/devanagari.css';
 import '@fontsource/tiro-devanagari-sanskrit/latin.css';
 import '@fontsource/tiro-devanagari-sanskrit/latin-ext.css';
 import './ui/ui.css';
+import './ui/brand.css';
 
 const bar = document.querySelector<HTMLElement>('#boot b')!;
 const fail = (msg: string) => { const b = document.querySelector('#boot')!; b.innerHTML = '<strong>Proof by Combat</strong><p></p>'; b.querySelector('p')!.textContent = msg; };

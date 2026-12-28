@@ -1,0 +1,23 @@
+/* Fighting spirit on the HUD. Only transform and opacity ever move. */
+.spirit { position: relative; display: flex; align-items: center; gap: 7px; margin-top: 7px; height: 14px; }
+.pl.r .spirit { flex-direction: row-reverse; }
+.spirit .tube { position: relative; flex: 0 1 min(46%, 190px); height: 9px; background: rgba(26, 18, 38, .82); outline: 2px solid var(--line); transform: skewX(-14deg); overflow: hidden; }
+.pl.r .spirit .tube { transform: skewX(14deg); }
+.spirit .tube i { position: absolute; inset: 0; background: #ffc531; transform: scaleX(0); transform-origin: left; will-change: transform; }
+.pl.r .spirit .tube i { transform-origin: right; }
+.spirit b { font: 700 14px/1 var(--body); color: #fffaf0; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; white-space: nowrap; opacity: 0; }
+.spirit.ready b, .spirit.lit b { opacity: 1; }
+.spirit.ready .tube { outline-color: #fffaf0; }
+.spirit.ready b { color: #ffd75e; animation: spirit-beat .45s infinite alternate ease-in-out; }
+.spirit.lit .tube i { background: #ff7a2e; } .spirit.lit b { color: #ffb070; }
+@keyframes spirit-beat { to { opacity: .55; } }
+/* the ultimate button does the job, so it says what it would do right now */
+.lw.ult .now { position: absolute; inset: 0; display: grid; place-content: center; background: #ffc531; color: var(--ink); font: 400 15px/1.05 var(--shout); font-style: normal; text-align: center; opacity: 0; }
+.lw.ult.spirited .now { opacity: 1; } .lw.ult.spirited { border-color: #ff7a2e; } .lw.ult.spirited.pinned .now { background: #ff7a2e; }
+.spirit-ask { position: absolute; left: 50%; top: 27%; transform: translateX(-50%); padding: 7px 15px; background: #fffaf0; color: var(--ink); border: 3px solid var(--ink); font: 400 clamp(17px, 2.2vw, 25px)/1.15 var(--shout); white-space: nowrap; opacity: 0; pointer-events: none; }
+.spirit-ask.on { opacity: 1; }
+.spirit-ask kbd { font: 700 .85em var(--body); padding: 0 8px; border: 2px solid var(--ink); background: #ffd75e; margin-left: 6px; }
+.how .spirit-how { border-top: 3px solid var(--ink); padding-top: 12px; }
+#app.cine .spirit-ask { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .spirit.ready b { animation: none; } }
+@media (max-width: 700px) { .spirit { height: 12px; margin-top: 6px; } .spirit .tube { height: 8px; } .spirit b { font-size: 13px; } .lw.ult .now { font-size: 13px; } }
