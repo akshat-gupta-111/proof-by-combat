@@ -21,7 +21,7 @@ Development shortcuts:
 - `/?as=curie&vs=tesla` picks your fighter and the rival. `vs` also works in production (it is the challenge link); `as` is dev only.
 - `window.game` and `window.stage` exist in dev. `stage.stats()` prints draw calls, triangles and the quality tier.
 - `/model.html?ids=curie,tesla` is a model turntable. Add `&face` for close-ups.
-- `const s = await import('/dev/sheet.js'); await s.scenes(['newton'], [0.7, 2.4, 3.9])` in the console draws a contact sheet of a cutscene; `s.moves(['newton'], ['force', 'ult'], [24, 58, 76])` does the same for attacks. Reload afterwards.
+- `const s = await import('/dev/sheet.js'); await s.scenes(['newton'], [0.7, 2.4, 3.9])` in the console draws a contact sheet of a cutscene; `s.moves(['newton'], ['force', 'ult'], [24, 58, 76])` does the same for attacks, and `s.blows(['curie'])` shows guard and strikes close up. Reload afterwards.
 - `node tools/film.mjs` records the story film again (needs ffmpeg and the dev server); `--tall` makes the upright one. The music is `dev/score.js`, timed to the cuts; `--sound` puts new music under films already recorded. `/dev/film.html?at=3,12,20` shows single moments of it.
 - Clear `localStorage` to replay the first-time experience.
 
@@ -33,6 +33,9 @@ Development shortcuts:
 - After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
 - Everyone starts as **Gupta Ji, the Dev**. The scientists are won in duels, in the order of `TRAVEL` in `save.ts`: Einstein at once, Newton after him, the rest as the player ranks up. Nothing is sold and nothing earned is taken away: players from before keep the six who used to be free.
 - Solo always offers two ways on: continue with the Dev, or play as somebody already unlocked (`screens.who`).
+- **Everyone has a story** (`src/meta/stories.ts`): twelve chapters for Gupta Ji, which are his duels, and four for each of the others. A chapter tells something true before the fight and what came of it after a win.
+- **Every round of a solo match is a checkpoint** in the browser. Whoever leaves or closes the page can continue from the start of that round; no server is involved.
+- Everyone strikes with **something from their own life**, in their own rhythm: Curie's iron rod, Raman's pocket spectroscope, Sushruta's forceps (`src/meta/strikes.ts`).
 - Gupta Ji collects **experience** (`src/meta/exp.ts`): levels 1 to 20, up to 25% more damage, and six stages of blue light. Solo only, so two-player matches stay equal.
 
 ## Architecture
@@ -57,7 +60,10 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/ui/faces.ts`, `story.ts` | Portraits kept in memory (always use `portrait()` or `paintFace()`, never a bare `/faces/` address); the film player |
 | `src/render/gupta.ts`, `attacksGupta.ts`, `venuesGupta.ts` | Gupta Ji: laptop and Claude Suite, attack visuals, throne room. His blue light is in `toon.ts` (`uAura`) |
 | `dev/film.js`, `tools/film.mjs` | The story film, made of real scenes and fights, and its recorder |
-| `src/audio/audio.ts` | Synthesised music and effects |
+| `src/meta/stories.ts`, `src/ui/tales.ts` | The stories and their rules; the chapter list, the pages before a fight, the strip that offers to continue a match |
+| `src/meta/strikes.ts`, `src/render/arms.ts` | What each character strikes with and why; those tools in 3D and the streak behind a blow |
+| `src/audio/audio.ts`, `voices.ts` | Synthesised effects; what each character's blows and breath sound like |
+| `src/audio/music.ts`, `music.worker.ts` | The music of each place, computed in a worker |
 | `src/render/stage.ts` | Owns the renderer. Loads fighters, turns events into effects |
 | `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the arenas, small geometry helpers. `venuesIndia.ts` holds four of them |
 | `src/render/attacks.ts`, `vfx.ts` | A visual for each attack; particles, rings, formulas, sound words |
@@ -101,6 +107,12 @@ One gauge that every scientist has. **A new scientist gets it automatically: the
 - `Versus` talks to a `Wire`: `MeetWire` on the website, a WebSocket to `tools/lan.mjs` on a player's own server. Add `?web` to a local address to use the website's route with an in-memory store.
 - To try it on one computer, open the game in two windows side by side. A hidden window pauses the match.
 
+### Stories and checkpoints
+- `Save.chapters` counts finished chapters. Gupta Ji's are not counted there: a chapter of his is done once its rival is won over, so his chapters must follow `TRAVEL` (tested).
+- Real events must be true. If something is a legend, say so. What happens between characters who never met is the game's invention: keep it to the fight and never put words in a real person's mouth.
+- `Fight.checkpoint()` and `restore()` hold what a round starts with. **If you add something to `Fighter` that survives a round, add it to `Carry`**, or a continued match will differ from the original (tested).
+- `loadSave()` drops a stored match that is damaged, out of date or no longer allowed (`tidyRun`). Two-player matches are never stored.
+
 ### Performance
 - Target 60 FPS on ordinary laptops and phones. Do not allocate per frame in hot paths or touch the DOM unless a visible value changed (see `UI.tick`).
 - CSS animations may use only `transform` and `opacity`.
@@ -125,7 +137,7 @@ One gauge that every scientist has. **A new scientist gets it automatically: the
 TypeScript helps here: most tables are `Record<FighterId, …>`, so after adding an id, `npm run typecheck` lists many of the missing pieces. The items marked **(not type-checked)** fail silently.
 
 ### Tune a move
-Edit `src/sim/tuning.ts` (cost, windup, recovery, damage), or the law's case in `Fight.stepEntities` for reach and stun. Then measure with a large sample:
+Edit `src/sim/tuning.ts` (cost, windup, recovery, damage), or the law's case in `Fight.stepEntities` for reach and stun. Strikes are in `STRIKES`, one row for each character; a tenth of a second faster is worth a lot, so change them in small steps and keep `STRIKE_TEXT` true. Then measure with a large sample:
 
 ```bash
 N=40 SHARD=1 npx vitest run tests/balance --reporter=verbose
@@ -136,15 +148,16 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 ### Add a scientist
 1. **Id:** add it to `ROSTER` in `src/sim/types.ts` and to `FIGHTERS` in `server/stats.mjs`, or its matches are not counted. The order is the menu and unlock order.
 2. **Rules:** add `MOVES`, `SPEED` and `BRAIN` in `tuning.ts`. In `fight.ts`, add three cases to `release()` **(not type-checked)** and one to `releaseUlt()` **(not type-checked)**. New attack objects need a name in `ENTITY_KINDS` and a case in `stepEntities()` **(not type-checked)**.
-3. **Model:** write a sculptor in `tools/bake-models.mjs`, add it to `sculptors` and give its parts materials in `MATS`. Bake it and look at it in `/model.html?ids=<id>`. Reuse the shared helpers (`gown`, `jacket`, `trousers`, `shoes`, `beard`, `glasses`).
+3. **Model:** write a sculptor in `tools/bake-models.mjs`, add it to `sculptors` and give its parts materials in `MATS`. Bake it and look at it in `/model.html?ids=<id>`. A tool for strikes goes in `TOOLS` in `arms.ts`. Reuse the shared helpers (`gown`, `jacket`, `trousers`, `shoes`, `beard`, `glasses`).
 4. **Portrait:** open `/model.html?portrait=<id>&ids=<id>`, click the save link, and put the file at `public/faces/<id>.webp` **(not type-checked)**.
-5. **Animation:** in `poses.ts` add `IDLE`, `WIN`, and `<id>.force`, `.field`, `.frame`, `.ult` in `CAST` **(not type-checked)**. Each cast is a windup pose and a release pose.
+5. **Animation:** in `poses.ts` add `IDLE`, `WIN`, `GAIT`, `BLOWS` and `GUARDED` (without the last two they strike and guard bare-handed), and `<id>.force`, `.field`, `.frame`, `.ult` in `CAST` **(not type-checked)**. Each cast is a windup pose and a release pose.
 6. **Effects:** list the kinds in `KINDS` and draw each one in `buildAttack()` in `attacks.ts`. The `default` case draws Noether's ultimate, so a forgotten kind will look like that **(not type-checked)**. Add colours to `HUES` (`vfx.ts`) and `RIM` (`model.ts`). For an ultimate, add its kind to `BIG` and choose a camera shot under `ultfire` in `director.ts` **(not type-checked)**.
 7. **Arena:** see the next section.
 8. **Texts:** five entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
+   Also a story in `STORIES` and a line in `STRIKE_TEXT`.
 9. **Special move:** a `<id>.special` law text, two poses under `<id>.special` in `poses.ts`, and a set in `BUILD` in `cutscene.ts`. Everything in a set must be a function of the scene time `t`, with particles as the only exception.
 10. **Unlocking:** set the rank in `GATE` and the place in the journey in `TRAVEL`, both in `save.ts`. Noether is the hidden final challenger and Newton opens after Einstein; both have special cases in `save.ts` and `ui.ts`.
-11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`.
+11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`, a row in `STRIKE_VOICE`, a piece in `THEMES` and an echo in `ROOM`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 
 ### Add or change an arena
@@ -160,7 +173,7 @@ Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered i
 Edit `ACTIONS` in `src/meta/controls.ts` and add the name to `Action`. The Controls sheet lists it by itself, and players with saved keys get its standard keys unless they already use them. Hints on screen must print `keyName(save.keys[action][0])`, never a fixed letter.
 
 ### Add a sound
-Add a name to the `play()` type and a case that uses `T` (tone) or `H` (noise) in `audio.ts`, then trigger it from `Game.react`.
+Add a name to `Sound` and a case in `make()` that uses `T` (tone) or `H` (noise) in `audio.ts`, then trigger it from `Game.react` with the place on the stage, `A.play('zap', x)`, so that it comes from the right side.
 
 ### Add saved data
 Add the field to `Save` and `fresh()` in `save.ts`, and **validate it in `loadSave()`**. Players already have saves, so missing or damaged fields must fall back to the default. Do not change the storage key.
