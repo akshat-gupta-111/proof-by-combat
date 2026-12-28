@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { spiritBurst, spiritFlames } from '../spirit/fx';
+import { comboBurst, comboFormulas } from '../combos/fx';
 import type { Fight } from '../sim/fight';
 import type { EntityKind, Fighter, FighterId, GameEvent, Law } from '../sim/types';
 import { LAWS, LAW_COLOR } from '../meta/laws';
@@ -84,7 +85,7 @@ export class Stage {
     const ids = [...new Set([a, b])].filter((id) => !this.warm.has(id)); if (!ids.length) return;
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
-    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])));
+    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
     this.film.prewarm(ids, () => this.draw()); if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
     for (const t of tex) this.renderer.initTexture(t);
     this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
@@ -163,6 +164,8 @@ export class Stage {
         break;
       }
       case 'pulse': { const p = f.fighters[e.side]; if (e.ok) { v.ring(p.x, 1.2, 2.6 + e.n * 1.6, e.n > 1 ? 0xffd060 : 0x8ffff0, { face: true, life: 0.35 }); v.ring(p.x, 0, 4 + e.n * 1.6, 0xa88aff, { life: 0.45 }); v.dust(p.x, 8 + e.n * 4, 5 + e.n * 2); this.bodies.blast(p.x, 0.3, 5 + e.n * 5, 5); } else v.sparks(p.x, 1.3, 8, 4, [0x8a80a8, 0x6a6088]); break; }
+      case 'link': { const p = f.fighters[e.side]; v.sparks(p.x + p.face * 0.6, 1.2, 8, 5, LAW_HUE[e.law], p.face); v.ring(p.x + p.face * 0.5, 1.2, 1.3, new THREE.Color(LAW_COLOR[e.law]).getHex(), { face: true, life: 0.25 }); break; }
+      case 'combo': comboBurst(v, f, e); this.lines = 1.1; if (e.id === 'unify') { this.inv = 0.07; this.punch(0xffffff, 0.5); } this.director.punch(f.fighters[e.side].face, e.id === 'unify' ? 1.1 : 0.7); this.bodies.blast(e.x, 0.6, e.id === 'unify' ? 14 : 9, 6); break;
       case 'spirit': spiritBurst(v, f, e); if (e.what === 'break') { this.lines = 1.1; this.inv = 0.06; this.punch(0xffffff, 0.6); this.director.punch(f.fighters[e.side].face, 0.9); this.bodies.blast(f.fighters[e.side].x, 0.6, 12, 6); } else if (e.what === 'ignite') { this.lines = 0.9; this.punch(0xffb050, 0.35); this.director.punch(0, 0.6); } break;
       case 'topple': v.dust(f.fighters[e.side].x, 12, 5); v.ring(f.fighters[e.side].x, 0, 2, 0x8ffff0, { life: 0.4 }); break;
       case 'swap': for (const x of [e.from, e.to]) { v.ring(x, 1.1, 2.4, new THREE.Color(HUES[f.fighters[e.side].id][2]).getHex(), { face: true, life: 0.4 }); v.sparks(x, 1.2, 18, 8, HUES[f.fighters[e.side].id]); } this.lines = 0.8; break;

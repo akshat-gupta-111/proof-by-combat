@@ -5,6 +5,7 @@ import { defaultKeys, tidyKeys, type Keys } from './controls';
 import { LAWS } from './laws';
 import type { Sky } from '../render/arena';
 import { MAX_LEVEL } from './exp';
+import { COMBOS, type ComboId } from '../sim/combos';
 
 const KEY = 'proof-by-combat/1';
 export interface Save {
@@ -16,8 +17,10 @@ export interface Save {
   keys: Keys;
   /** Gupta Ji's experience points, and whether the opening film has been offered */
   exp: number; story: boolean;
+  /** how often each combo has been finished */
+  combos: Partial<Record<ComboId, number>>;
 }
-const fresh = (): Save => ({ rating: 0, side: 'gupta', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '', keys: defaultKeys(), exp: 0, story: false });
+const fresh = (): Save => ({ rating: 0, side: 'gupta', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '', keys: defaultKeys(), exp: 0, story: false, combos: {} });
 
 export function loadSave(): Save {
   const d = fresh();
@@ -36,6 +39,7 @@ export function loadSave(): Save {
     if (typeof raw.daily === 'string') d.daily = raw.daily;
     d.coached = raw.coached === true; d.keys = tidyKeys(raw.keys);
     if (raw.laws && typeof raw.laws === 'object') d.laws = Object.fromEntries(Object.entries(raw.laws).filter(([k, v]) => k in LAWS && Number.isFinite(v))) as Save['laws'];
+    if (raw.combos && typeof raw.combos === 'object') for (const { id } of COMBOS) if (Number.isFinite(raw.combos[id]) && raw.combos[id]! > 0) d.combos[id] = raw.combos[id];
     if (raw.habits) for (const k of Object.keys(d.habits) as (keyof Habits)[]) if (Number.isFinite(raw.habits[k])) d.habits[k] = raw.habits[k];
   } catch { /* private mode or damaged data: start clean */ }
   return d;

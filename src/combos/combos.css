@@ -1,0 +1,22 @@
+/* Combos on the HUD. Only transform and opacity ever move. */
+.g.fist { color: #fffaf0; clip-path: polygon(50% 0, 61% 30%, 93% 14%, 74% 43%, 100% 62%, 69% 65%, 72% 100%, 48% 76%, 22% 96%, 28% 64%, 0 55%, 27% 41%, 10% 12%, 40% 29%); }
+.combo { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%) translateY(10px); display: grid; justify-items: center; gap: 5px; opacity: 0; pointer-events: none; transition: opacity .1s, transform .1s; }
+.combo.on { opacity: 1; transform: translateX(-50%); }
+.combo b { font: 400 clamp(17px, 2vw, 24px)/1.1 var(--shout); font-style: italic; color: #fffaf0; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; white-space: nowrap; }
+.combo > div { display: flex; gap: 7px; }
+.combo i { width: 40px; height: 40px; display: grid; place-content: center; background: var(--ink); border: 3px solid #54406f; font-size: 20px; }
+.combo i { position: relative; } .combo kbd { position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%); font: 700 14px/1 var(--body); font-style: normal; color: #fffaf0; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.combo i .g { opacity: .45; } .combo i.hit { border-color: var(--gold); } .combo i.hit .g, .combo i.next .g { opacity: 1; }
+.combo i.next { border-color: #fffaf0; background: var(--ink2); animation: link .3s infinite alternate ease-in-out; }
+.combo.done b { color: var(--gold); } .combo.done i { background: var(--gold); } .combo.done i .g { color: var(--ink); }
+@keyframes link { to { transform: scale(1.16); } }
+@keyframes press { to { transform: scale(1.05); } }
+.lw.link, .key.link { border-color: #fffaf0; animation: press .3s infinite alternate ease-in-out; } .lw.link > :not(i) { opacity: 1; }
+#app.cine .combo, #app.filming .combo { opacity: 0; }
+.combo-keys { display: inline-flex; gap: 5px; font-size: 21px; vertical-align: middle; } .combo-keys .fist { color: var(--ink); }
+.how .combos { border-top: 3px solid var(--ink); padding-top: 14px; display: grid; gap: 9px; }
+.how .combos li { list-style: none; display: grid; grid-template-columns: 116px 1fr; gap: 2px 14px; align-items: center; } .how .combos ul { padding: 0; display: grid; gap: 11px; }
+.how .combos em { font-style: normal; color: var(--muted); font-size: 15px; } .how .combos u { text-decoration: none; font-weight: 700; font-size: 14px; padding: 0 7px; background: var(--gold); margin-left: 6px; }
+@media (max-width: 700px) and (orientation: portrait) { .combo { bottom: 5%; } .combo i { width: 34px; height: 34px; font-size: 17px; } .combo > div { gap: 5px; } }
+@media (max-height: 480px) { .combo { bottom: 82px; gap: 3px; } .combo i { width: 32px; height: 32px; font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .combo i.next, .lw.link, .key.link { animation: none; } }

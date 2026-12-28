@@ -1,3 +1,4 @@
+import type { Btn, ComboId } from './combos';
 /** The whole roster, in unlock order. */
 export const ROSTER = ['gupta', 'newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'] as const;
 export type FighterId = (typeof ROSTER)[number];
@@ -23,7 +24,7 @@ export interface Input {
 
 export type State =
   | 'idle' | 'move' | 'air' | 'strike' | 'airstrike' | 'guard' | 'cast' | 'rush' | 'recover'
-  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead';
+  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead' | 'link';
 
 export type LawKey = `${FighterId}.${Law | 'ult' | 'special'}` | 'third';
 
@@ -67,6 +68,8 @@ export interface Fighter {
   loopT: number; loopX: number;
   /** seconds of Verbox left: nothing but an ultimate gets through, and he moves faster */
   shield: number;
+  /** buttons of the combo so far, whether its last blow landed, and seconds left to press the next one */
+  chain: readonly Btn[]; landed: boolean; link: number;
 }
 
 export const ENTITY_KINDS = [
@@ -108,6 +111,9 @@ export type GameEvent =
   | { type: 'clash'; law: Law | 'ult' }
   | { type: 'clashEnd'; winner: Side | -1 }
   | SpiritEvent
+  /** the last button of a combo landed */
+  | { type: 'combo'; side: Side; id: ComboId; x: number }
+  | { type: 'link'; side: Side; law: Law }
   | { type: 'whoosh'; side: Side }
   | { type: 'jump'; side: Side }
   | { type: 'land'; side: Side; v: number }

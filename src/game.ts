@@ -15,6 +15,7 @@ import { BIG } from './render/director';
 import { Versus, type Start } from './net/versus';
 import { matchEnded, matchStarted, startStats } from './meta/stats';
 import { SpiritHud } from './spirit/hud';
+import { ComboHud } from './combos/hud';
 import * as screens from './ui/screens';
 import { earn, edgeOf, levelOf, stageOf } from './meta/exp';
 import { facesReady } from './ui/faces';
@@ -77,9 +78,10 @@ export class Game {
     const q = new URLSearchParams(location.search), join = q.get('join');
     if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save); setTimeout(() => void facesReady([...ROSTER]), 1500); this.spirit = new SpiritHud(this.ui, this.audio);
+    this.combos = new ComboHud(this.ui, this.audio, () => this.save.combos, (k) => keyName(this.save.keys[k][0]));
   }
 
-  private spirit!: SpiritHud;
+  private spirit!: SpiritHud; private combos!: ComboHud; private study = false;
 
   /* ------------------------------------------------------------ input */
   private press(k: PadKey, down: boolean): void {
@@ -134,7 +136,7 @@ export class Game {
 
   /** leave any fight and stand on the menu stage */
   private rest(): void {
-    this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0;
+    this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0; this.study = false;
     this.ui.coach(null); this.ui.threat(null); this.ui.clash(false); this.ui.screen('menu');
   }
   title(): void { this.rest(); this.back = null; screens.title(this.ui, () => { this.audio.play('ui'); if (this.save.story || this.save.matches) this.modes(); else this.story(true); }); }
@@ -317,13 +319,15 @@ export class Game {
     const real = Math.min(ms / 1000, 0.05);
     if (this.paused) { this.stage.render(this.fight, this.prev, 1, 0, ms); return; }
     this.slowT -= real;
-    const want = this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
+    const want = this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
     const dt = real * this.scale; this.acc += dt;
     let n = 0;
     while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
     if (n >= 5) this.acc = 0;
     if (this.mode === 'fight') {
-      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.guide(real); this.waiting(real);
+      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.guide(real);
+      // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
+      this.study = this.combos.tick(this.fight, this.you, real, !this.vs && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
       if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
     }
     this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
@@ -339,7 +343,7 @@ export class Game {
       if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
       this.snap(); f.step(...both); this.vs.verify(f);
     } else { this.snap(); f.step(this.input(), this.vs ? { move: 0, guard: false } : this.bot.think(f)); }
-    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); }
+    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); }
     return true;
   }
 
@@ -385,6 +389,7 @@ export class Game {
       case 'swap': A.play('whoosh'); break;
       case 'absorb': A.play('chime'); break;
       case 'whoosh': A.play('whoosh'); break;
+      case 'link': A.play('whoosh'); A.play(e.law); break;
       case 'jump': A.play('jump'); if (e.side === me) h.jump++; break;
       case 'nope': if (e.side === me) A.play('nope'); break;
       case 'clash': this.focus = false; ui.threat(null); ui.clash(true); A.play('clash'); break;
@@ -403,7 +408,7 @@ export class Game {
     const t = touch.matches, [me, op] = f.fighters, key = (a: Action) => `<kbd>${keyName(this.save.keys[a][0])}</kbd>`, k = (a: Action, b: string) => (t ? `<b>${b}</b>` : key(a)), th = f.threat(op);
     if (s === 9) { this.coachHold -= real; ui.coach('Counter-proof! The right answer is free, faster and hits harder.'); if (this.coachHold <= 0) { this.coachStep = -1; ui.coach(null); } return; }
     if (th && op.state === 'cast') { const a = answerTo(th); ui.coach(`${NAME[op.id]} is using ${LAW_LABEL[th]}. Answer with <span class="g ${a}"></span> ${k(a, LAW_LABEL[a])}`); return; }
-    if (s === 0) { ui.coach(`Close the distance with ${t ? '<b>the arrows</b>' : `${key('left')} ${key('right')}`}`); if (Math.abs(me.x - op.x) < 1.9) this.coachStep = 1; }
+    if (s === 0) { ui.coach(`Close the distance with ${t ? '<b>the ball</b>' : `${key('left')} ${key('right')}`}`); if (Math.abs(me.x - op.x) < 1.9) this.coachStep = 1; }
     else if (s === 1) { ui.coach(`Strike with ${k('strike', 'Strike')}, three times for a combo`); if (this.strikes >= 3) this.coachStep = 2; }
     else if (s === 2) { ui.coach(`Now attack with a law: ${k('force', LAWS[`${me.id}.force`].short)} is ${LAWS[`${me.id}.force`].move.toLowerCase()}`); if (Object.keys(this.landed).length || me.state === 'cast') this.coachStep = 3; }
     else ui.coach(null);

@@ -364,6 +364,8 @@ function pose(f: Fighter, clock: number, last: string): Target {
       if (f.t < s.hit * 0.55 && f.combo > 0) return { pose: COIL, rate: 26 };
       return { pose, rate: f.t < s.end * 0.8 ? 46 : 14 };
     }
+    // the middle of a combo borrows the end of each law's gesture
+    case 'link': return { pose: f.t < 0.05 && f.chain.length > 3 ? COIL : CAST[`${f.id}.${f.chain.at(-1) ?? last.split('.')[1]}`]?.[1] ?? PUNCH_R, rate: f.t < 0.3 ? 46 : 14 };
     case 'cast': return { pose: CAST[`${f.id}.${f.law}`]?.[0] ?? COIL, rate: f.countered ? 34 : 13 };
     case 'ultcast': return { pose: CAST[`${f.id}.ult`][0], rate: 9 };
     // the special: wind up, dash in, then play a part in one's own cutscene

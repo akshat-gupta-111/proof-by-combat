@@ -5,6 +5,7 @@ import { answerTo, BEATS, ROSTER, type FighterId, type Law, type LawKey, type Si
 import type { Fight } from '../sim/fight';
 import { ACTIONS, bindKey, defaultKeys, freeKey, keyName, SLOTS, type Action, type Keys } from '../meta/controls';
 import { arrows, face, fit, kit, tag } from './grid';
+import { noZoom, stick } from './stick';
 import { paintFace, portrait } from './faces';
 import { progress as expAt, STAGES, stageOf } from '../meta/exp';
 import { MOVES } from '../sim/tuning';
@@ -50,9 +51,8 @@ export class UI {
     $('#ui').innerHTML = `<i class="lb t"></i><i class="lb b"></i><div class="hud"><div class="top">${side(0)}<div class="time">60</div>${side(1)}</div><button class="pausebtn" aria-label="Pause"></button>
       <div class="cutin"><i></i></div><div class="warn"></div><div class="cap"></div><div class="verse"><b lang="sa"></b><small></small></div><div class="film" role="status"></div><div class="call"><b></b><small></small></div>
       <div class="clash" hidden><b></b><div><i></i></div></div><div class="coach" role="status" hidden></div></div>`;
-    const arrow = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
     $('#pad').innerHTML = `<div class="bar"><div class="en"><i></i></div><div class="laws">${ORDER.map((l, i) => `<button class="lw" data-k="${l}" style="--c:var(--${l})">${glyph(l)}<span><b></b><em>${LAW_LABEL[l]}</em></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="lw ult" data-k="ult"><i></i><span><b></b><em>Eureka</em></span><kbd>4</kbd></button><button class="lw sp" data-k="special"><span><b>Special</b><em>Once a match</em></span><kbd>5</kbd></button></div></div>
-      <div class="keys"><button class="key k-left" data-k="left" aria-label="Move left">${arrow('M16 3 5 12l11 9z')}</button><button class="key k-right" data-k="right" aria-label="Move right">${arrow('M8 3l11 9-11 9z')}</button><button class="key k-jump" data-k="jump" aria-label="Jump">${arrow('M12 4 21 17H3z')}</button><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
+      <div class="keys"><div class="stick" role="group" aria-label="Move: slide sideways to walk, up to jump"></div><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
     this.pl = [...document.querySelectorAll<HTMLElement>('.pl')]; this.life = this.pl.map((p) => $('.life', p)); this.ghost = this.pl.map((p) => $('.ghost', p)); this.pips = this.pl.map((p) => [...p.querySelectorAll<HTMLElement>('.pip')]);
     this.timeEl = $('.time'); this.verseEl = $('.verse'); this.filmEl = $('.film'); this.spBtn = $('.lw.sp'); this.warn = $('.warn'); this.cap = $('.cap'); this.call = $('.call'); this.clashEl = $('.clash'); this.clashBar = $('.clash i'); this.coachEl = $('.coach'); this.energy = $('.en i'); this.ultBtn = $('.lw.ult'); this.ultFill = $('.lw.ult i');
     for (const l of ORDER) this.lawBtn[l] = $(`.lw[data-k=${l}]`);
@@ -62,10 +62,9 @@ export class UI {
       const up = () => { if (held) { held = false; b.classList.remove('down'); onPad(k, false); } };
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); held = true; b.classList.add('down'); if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); onPad(k, true); });
       b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
-      // sliding a thumb between the two arrows should just work
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'touch' && e.buttons && (k === 'left' || k === 'right')) { held = true; b.classList.add('down'); onPad(k, true); } });
       b.addEventListener('contextmenu', (e) => e.preventDefault()); b.tabIndex = -1;
     }
+    stick($('.stick'), onPad); noZoom();
   }
   private strikeKey = 'J';
   /** print the player's own keys on the law bar */
