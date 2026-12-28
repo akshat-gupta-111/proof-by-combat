@@ -1,6 +1,6 @@
 :root {
   --ink: #1a1226; --ink2: #2b1f3d; --paper: #f8edd3; --paper2: #ecdcb6; --line: #1a1226; --muted: #6d5a68; --gold: #ffc531;
-  --force: #ff5a36; --field: #a66bff; --frame: #16cdb8; --gupta: #3aa8ff; --newton: #ffa23a; --einstein: #5cb8ff; --galileo: #ff6f61; --raman: #ff7ac8; --archimedes: #3ad6c4; --curie: #8df06a; --tesla: #9d8bff; --noether: #ffe08a; --aryabhata: #7a96ff; --bhaskara: #ff9a3a; --sushruta: #6fdc94; --patanjali: #ffc44a; --special: #ff5c9a;
+  --force: #ff5a36; --field: #a66bff; --frame: #16cdb8; --gupta: #3aa8ff; --newton: #ffa23a; --einstein: #5cb8ff; --galileo: #ff6f61; --raman: #ff7ac8; --archimedes: #3ad6c4; --curie: #8df06a; --tesla: #9d8bff; --noether: #ffe08a; --aryabhata: #7a96ff; --bhaskara: #ff9a3a; --sushruta: #6fdc94; --patanjali: #ffc44a; --ravan: #ff4a3a; --special: #ff5c9a;
   --shout: 'Dela Gothic One', 'Arial Black', sans-serif; --body: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif; --math: 'STIX Two Text', Georgia, serif;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }

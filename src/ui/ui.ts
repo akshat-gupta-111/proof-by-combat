@@ -10,7 +10,7 @@ import { paintFace, portrait } from './faces';
 import { progress as expAt, STAGES, stageOf } from '../meta/exp';
 import { MOVES } from '../sim/tuning';
 import { LAW_COLOR, LAW_KEYS, LAW_LABEL, LAWS, QUESTIONS, WHY, type Question } from '../meta/laws';
-import { dailyRival, duelReady, experimentFor, GATE, mastery, nextUp, owns, RANKS, rankOf, today, trialFor, UNLOCKS, winsTo, type Save } from '../meta/save';
+import { dailyRival, duelReady, experimentFor, GATE, HIDDEN, mastery, nextUp, owns, RANKS, rankOf, today, trialFor, UNLOCKS, winsTo, type Save } from '../meta/save';
 import { BIO, matchup, NAME } from '../meta/roster';
 
 /** closes every character grid */
@@ -160,12 +160,12 @@ export class UI {
 
   menu(s: Save, h: MenuHooks): void {
     const r = rankOf(s.rating), top = r === RANKS.length - 1, ex = experimentFor(), done = s.daily === today(), up = nextUp(s), trial = trialFor(s);
-    const goal = !up ? 'Every scientist has joined you' : up.ready ? `${up.id === 'noether' ? 'The last challenger' : NAME[up.id]} is waiting` : `${up.wins} win${up.wins > 1 ? 's' : ''} to ${up.id === 'noether' ? 'the last challenger' : NAME[up.id]}`;
+    const goal = !up ? 'Every scientist has joined you' : up.ready ? `${NAME[up.id]} is waiting` : `${up.wins} win${up.wins > 1 ? 's' : ''} to ${up.id === 'ravan' ? 'the final boss' : up.id === 'noether' ? 'a hidden challenger' : NAME[up.id]}`;
     this.layer.innerHTML = `<div class="screen choose menu"><header><h2>Choose your fighter</h2>
       <div class="icons"><button class="ico" data-a="back">Back</button><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
       <div class="board"><section class="hero"><div class="tag me"><b></b><small></small><button class="goldbtn" hidden></button></div><div class="kit"></div></section>
       <section class="wall"><div class="roster" role="group" aria-label="Fighters">${ROSTER.map((id) => {
-        const own = owns(s, id), ready = duelReady(s, id), tr = trial === id, hide = id === 'noether' && !own && !ready;
+        const own = owns(s, id), ready = duelReady(s, id), tr = trial === id, hide = HIDDEN.includes(id) && !own && !ready;
         return `<button class="tile ${own ? 'own' : ready ? 'ready' : 'locked'}${tr ? ' trial' : ''}" data-id="${id}" style="--c:var(--${id})" aria-label="${hide ? 'Hidden scientist' : BIO[id].full}${own ? '' : ready ? ', duel ready' : tr ? ', free trial today' : ', locked'}">${face(id)}${s.gold.includes(id) ? '<u class="star" aria-hidden="true"></u>' : ''}<span>${hide ? '?' : own ? tag(id) : ready ? 'Duel' : tr ? 'Try today' : tag(id)}</span></button>`;
       }).join('')}${SOON}</div></section></div>
       <div class="go"><div class="rank"><div>${RANKS[r]}<span>${top ? `${s.rating}` : `${s.rating % 100} / 100`}</span></div><div class="meter"><i style="transform:scaleX(${top ? 1 : (s.rating % 100) / 100})"></i></div><small class="goal">${goal}</small></div>
@@ -175,7 +175,7 @@ export class UI {
     for (const b of this.layer.querySelectorAll<HTMLElement>('.tile')) b.onclick = () => {
       const id = b.dataset.id as FighterId;
       if (owns(s, id) || trial === id) h.pick(id); else if (duelReady(s, id)) h.rival(id);
-      else { const n = winsTo(s, id); $('.goal', this.layer).textContent = id === 'noether' ? 'Someone Einstein looked up to. Win over everyone else first.' : id === 'newton' ? 'Beat Einstein and Newton will challenge you.' : `${NAME[id]} duels you at ${RANKS[GATE[id]]}: about ${n} win${n > 1 ? 's' : ''} away.`; }
+      else { const n = winsTo(s, id); $('.goal', this.layer).textContent = id === 'ravan' ? 'The final boss. Win over everyone else first.' : id === 'noether' ? 'Someone Einstein looked up to. Win over the others first.' : id === 'newton' ? 'Beat Einstein and Newton will challenge you.' : `${NAME[id]} duels you at ${RANKS[GATE[id]]}: about ${n} win${n > 1 ? 's' : ''} away.`; }
     };
     const on = (a: string, fn: () => void) => { $(`[data-a=${a}]`, this.layer).onclick = fn; };
     $('.rival', this.layer).onclick = () => h.rival(); $('.goldbtn', this.layer).onclick = () => h.gold();
@@ -206,8 +206,8 @@ export class UI {
       return `<article class="${n ? '' : 'locked'}"><div><div class="f">${L.formula}</div><div class="t">${m.name}${m.next ? `, ${n} / ${m.next}` : ''}</div><div class="meter"><i style="transform:scaleX(${m.k})"></i></div></div><div><h3>${L.law ? glyph(L.law) + ' ' : ''}${L.name}, ${L.year}</h3><p>${L.plain}</p><p><strong>In a fight:</strong> ${L.inGame}</p><p>${n ? L.real : `Land ${k === 'third' ? 'a parry' : `${L.move.toLowerCase()}`} to unlock the story.`}</p></div></article>`;
     };
     this.sheet('Cheat sheet of rules', `<h2>Cheat sheet of rules</h2><p class="sub">Land a law to study it. ${s.right} of ${s.asked} questions answered correctly.</p><div class="codex">${ROSTER.map((id) => {
-      const keys = LAW_KEYS.filter((k) => k.startsWith(id)), seen = keys.filter((k) => s.laws[k]).length, hide = id === 'noether' && !owns(s, id) && !seen;
-      return hide ? '<h4 style="--c:var(--noether)">?<span>Win over everyone else first</span></h4>' : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4>${keys.map(entry).join('')}`;
+      const keys = LAW_KEYS.filter((k) => k.startsWith(id)), seen = keys.filter((k) => s.laws[k]).length, hide = HIDDEN.includes(id) && !owns(s, id) && !seen;
+      return hide ? `<h4 style="--c:var(--${id})">?<span>Win over everyone else first</span></h4>` : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4>${keys.map(entry).join('')}`;
     }).join('')}<h4 style="--c:var(--gold)">For everyone</h4>${entry('third')}</div>`, done);
   }
   how(done: () => void, keys: Keys): void {

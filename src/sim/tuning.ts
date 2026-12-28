@@ -73,6 +73,11 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 21 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },
+  ravan: {
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
+    field: { cost: 35, windup: 0.84, recover: 0.5, dmg: 18 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
 };
 
 /** Galileo: a pendulum's period depends on its length, never on how wide it swings. */
@@ -94,6 +99,10 @@ export const BEES = [3, 5, 6, 1] as const;
 /** Patanjali: how many sound rings, how fast and how far they travel. */
 export const OM = { rings: 3, gap: 0.26, speed: 10.5, reach: 5.4 } as const;
 
+/** Ravan: the crescent sharpens for `edge` seconds; the mountain rises `rise` seconds after its warning, `half` metres to each side; Maya takes the laws away for `mute`. */
+export const RAVAN = { edge: 0.36, rise: 0.55, half: 1.5, mute: 1.8, heads: 10 } as const;
+/** As the final boss, in solo only (see boss.ts): health he rises with, seconds nothing can touch him then, how much faster his energy returns, damage that counts as a critical hit, seconds he shows off after one, damage taken while he does and, thanks to his boon, otherwise, and the seals on his nectar. */
+export const BOSS = { hp: 45, safe: 1.3, energy: 1.5, boon: 0.8, crit: 9, flex: 2, pride: 1.5, seals: 3 } as const;
 /** Gupta Ji: when each look of the binary search halves what is left, and when it strikes. */
 export const SEARCH = { looks: [0.2, 0.38, 0.56], strike: 0.84 } as const;
 /**
@@ -117,6 +126,7 @@ export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, nu
   bhaskara: { zone: 0.3, force: [0, 5.5], field: [0, 9], frame: [0, 7] },
   sushruta: { zone: 0.1, force: [2, 8], field: [0, 4], frame: [0, 7] },
   patanjali: { zone: 0.6, force: [0, 9], field: [0, 5], frame: [0, 7] },
+  ravan: { zone: 0.35, force: [2.5, 9], field: [0, 9], frame: [0, 7] },
 };
 
 /** windup, active, total, damage, reach, knockback */
@@ -126,7 +136,7 @@ export const STRIKES = [
   { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 },
 ] as const;
 
-export const SPEED: Record<FighterId, number> = { gupta: 5.1, newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8 };
+export const SPEED: Record<FighterId, number> = { gupta: 5.1, newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8, ravan: 4.9 };
 export const PARRY_WINDOW = 0.17;
 export const COUNTER_POWER = 1.45;
 export const COUNTER_WINDUP = 0.3;

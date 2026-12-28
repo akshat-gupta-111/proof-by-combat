@@ -20,6 +20,7 @@ export const BIO: Record<FighterId, Bio> = {
   bhaskara: { name: 'Bhaskara', full: 'Bhaskaracharya', years: '1114–1185', style: 'Fast start, and you always come back', line: 'A small problem, dear friend. You have until I finish counting.', watch: 'bhaskara.force', tip: 'His wheel slows down as it rolls. Give it room and it barely hurts.' },
   sushruta: { name: 'Sushruta', full: 'Sushruta', years: 'dates uncertain, by tradition c. 600 BC', style: 'Pulls you in, then takes your guard', line: 'Hold still. This will only hurt a little.', watch: 'sushruta.field', tip: 'He heals in his own smoke. Push him out of it.' },
   patanjali: { name: 'Patanjali', full: 'Patanjali', years: 'dates debated, c. 2nd century BC to 5th century', style: 'Stillness first, then thunder', line: 'Breathe in. Now let us see what is left of your anger.', watch: 'patanjali.force', tip: 'The longer he stands still, the harder his breath hits. Never let him rest.' },
+  ravan: { name: 'Ravan', full: 'Ravan, the AI', years: 'the final boss', style: 'Ten minds, twenty arms, no humility', line: 'I have read every mantra ever written, in one night. What did you do with yours?', watch: 'ravan.frame', tip: 'Three seals keep him alive. Break one with a counter-proof, a parry, or a blow while he shows off after a big hit: his boon softens every other blow. Break all three and he cannot rise again.' },
 };
 export const NAME = Object.fromEntries(Object.entries(BIO).map(([k, v]) => [k, v.name])) as Record<FighterId, string>;
 
@@ -29,6 +30,8 @@ const PAIR: Partial<Record<`${FighterId}/${FighterId}`, string>> = {
   'gupta/newton': 'Newton had an apple. Gupta Ji has a deadline.',
   'gupta/noether': 'Nothing is lost, she proved. He has backups anyway.',
   'gupta/aryabhata': 'One helped give the world its numbers. The other only needs two of them.',
+  'gupta/ravan': 'One of them uses AI. The other is what happens when it is the other way round.',
+  'ravan/patanjali': 'All the knowledge in the world, against one quiet mind.',
   'newton/einstein': 'Two theories of gravity. One of them bends.',
   'newton/galileo': 'Newton’s first law began as Galileo’s idea.',
   'einstein/noether': 'Einstein called her a creative mathematical genius. He meant it.',

@@ -26,10 +26,12 @@ export class Audio {
     const c = this.ctx!, t = c.currentTime + delay, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.Q.value = q;
     b.frequency.setValueAtTime(f0, t); b.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(b).connect(g).connect(this.out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
-  play(n: 'whoosh' | 'hit' | 'heavy' | 'block' | 'parry' | 'counter' | 'force' | 'field' | 'frame' | 'ult' | 'boom' | 'jump' | 'ui' | 'nope' | 'ko' | 'win' | 'lose' | 'clash' | 'round' | 'right' | 'wrong' | 'train' | 'freeze' | 'photon' | 'tick' | 'smash' | 'zap' | 'splash' | 'chime' | 'clang' | 'geiger' | 'bees' | 'bell' | 'scene'): void {
+  play(n: 'laugh' | 'clap' | 'whoosh' | 'hit' | 'heavy' | 'block' | 'parry' | 'counter' | 'force' | 'field' | 'frame' | 'ult' | 'boom' | 'jump' | 'ui' | 'nope' | 'ko' | 'win' | 'lose' | 'clash' | 'round' | 'right' | 'wrong' | 'train' | 'freeze' | 'photon' | 'tick' | 'smash' | 'zap' | 'splash' | 'chime' | 'clang' | 'geiger' | 'bees' | 'bell' | 'scene'): void {
     if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
     const T = this.tone.bind(this), H = this.hiss.bind(this);
     switch (n) {
+      case 'laugh': for (let i = 0; i < 6; i++) for (const [m, v] of [[1, 0.3], [1.5, 0.16], [0.5, 0.26]] as const) T((168 - i * 11) * m, (118 - i * 8) * m, 0.12, v, 'sawtooth', i * 0.155); H(500, 260, 0.9, 0.12, 2); break;
+      case 'clap': for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) H(1500 + k * 260, 900, 0.045, 0.42, 1.3, 'bandpass', 0.12 + i * 0.57 + k * 0.011); break;
       case 'whoosh': H(900, 2600, 0.12, 0.22, 1.4); break;
       case 'hit': T(210, 60, 0.13, 0.55, 'triangle'); H(2400, 500, 0.08, 0.5, 0.8); break;
       case 'heavy': T(150, 32, 0.36, 0.95); T(320, 50, 0.15, 0.4, 'square'); H(3200, 180, 0.28, 0.75, 0.6, 'lowpass'); break;
@@ -77,7 +79,7 @@ export class Audio {
     if (!this.ctx || !this.on || this.ctx.state !== 'running') return;
     const c = this.ctx, t0 = c.currentTime + 0.02 + delay; for (const v of this.voices) try { v.stop(); } catch { /* already over */ } this.voices = [];
     const F: Record<string, [number, number, number]> = { a: [660, 1180, 2450], i: [310, 2150, 2850], u: [340, 800, 2300], e: [430, 1920, 2600], o: [450, 830, 2400], r: [430, 1320, 1700], m: [240, 1000, 2150] };
-    const deep = { patanjali: 0.86, sushruta: 0.94, bhaskara: 1, aryabhata: 1.14 }[who] ?? 1, base = 131 * deep, syl: { v: string; d: number; c: string }[] = [], text = say.toLowerCase().replace(/ai/g, 'e').replace(/au/g, 'o').replace(/[^\p{L} ]/gu, ' ');
+    const deep = { ravan: 0.7, patanjali: 0.86, sushruta: 0.94, bhaskara: 1, aryabhata: 1.14 }[who] ?? 1, base = 131 * deep, syl: { v: string; d: number; c: string }[] = [], text = say.toLowerCase().replace(/ai/g, 'e').replace(/au/g, 'o').replace(/[^\p{L} ]/gu, ' ');
     let cons = ''; for (const ch of text) { const long = 'āīūeo'.includes(ch), v = ({ ā: 'a', ī: 'i', ū: 'u', ṛ: 'r' } as Record<string, string>)[ch] ?? ch; if (ch === ' ') continue; if ('aiueo'.includes(v) || ch === 'ṛ') { syl.push({ v, d: long ? 0.3 : 0.165, c: cons }); cons = ''; } else { cons = ch; if ('ṃ'.includes(ch) && syl.length) syl.push({ v: 'm', d: 0.18, c: '' }); } } if (!syl.length) return; if (/[mṃ]$/.test(text.trim())) syl.push({ v: 'm', d: 0.55, c: '' });
     const all = syl.reduce((s, q) => s + q.d, 0), k = Math.min(1.1, 2.9 / all), len = all * k + 0.35, out = c.createGain(), src = c.createGain(); out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(0.85, t0 + 0.07); out.gain.setValueAtTime(0.85, t0 + len - 0.3); out.gain.linearRampToValueAtTime(0.0001, t0 + len + 0.1); out.connect(this.out);
     // a short echo gives the voice a room to stand in

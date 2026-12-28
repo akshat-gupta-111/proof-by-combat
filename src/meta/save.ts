@@ -57,16 +57,18 @@ export const UNLOCKS: Record<number, string> = { 2: 'Sunset skies unlocked', 3: 
 export const FREE: readonly FighterId[] = ['gupta'];
 const ONCE_FREE: readonly FighterId[] = ['newton', 'einstein', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'];
 /** Gupta Ji's journey: whom he meets, in order */
-export const TRAVEL: readonly FighterId[] = ['einstein', 'newton', 'galileo', 'aryabhata', 'raman', 'bhaskara', 'archimedes', 'sushruta', 'curie', 'patanjali', 'tesla', 'noether'];
+export const TRAVEL: readonly FighterId[] = ['einstein', 'newton', 'galileo', 'aryabhata', 'raman', 'bhaskara', 'archimedes', 'sushruta', 'curie', 'patanjali', 'tesla', 'noether', 'ravan'];
+/** kept secret until their duel opens: Noether, and the final boss behind her */
+export const HIDDEN: readonly FighterId[] = ['noether', 'ravan'];
 /** rank (0-9) at which each scientist's duel opens */
-export const GATE: Record<FighterId, number> = { gupta: 0, einstein: 0, newton: 0, galileo: 1, aryabhata: 1, raman: 2, bhaskara: 2, archimedes: 3, sushruta: 4, curie: 5, patanjali: 6, tesla: 7, noether: 9 };
+export const GATE: Record<FighterId, number> = { gupta: 0, einstein: 0, newton: 0, galileo: 1, aryabhata: 1, raman: 2, bhaskara: 2, archimedes: 3, sushruta: 4, curie: 5, patanjali: 6, tesla: 7, noether: 9, ravan: 9 };
 export const owns = (s: Save, id: FighterId): boolean => FREE.includes(id) || s.unlocked.includes(id);
 export const owned = (s: Save): FighterId[] => ROSTER.filter((id) => owns(s, id));
 /** a rank opens the duel; winning the duel unlocks the scientist */
 export function duelReady(s: Save, id: FighterId): boolean {
   if (owns(s, id)) return false;
   if (id === 'newton') return owns(s, 'einstein');
-  if (id === 'noether' && !ROSTER.every((q) => q === 'noether' || owns(s, q))) return false;
+  if (HIDDEN.includes(id) && !ROSTER.every((q) => TRAVEL.indexOf(q) >= TRAVEL.indexOf(id) || owns(s, q))) return false;
   return rankOf(s.rating) >= GATE[id];
 }
 /** the next scientist to look forward to, and how close they are */
@@ -83,10 +85,10 @@ const dayNo = (d = new Date()): number => Math.floor(new Date(d.getFullYear(), d
 /** one free match a day as somebody you have not unlocked yet */
 export function trialFor(s: Save, d = new Date()): FighterId | null {
   if (s.trial === today(d) || s.matches < 1) return null;
-  const pool = ROSTER.filter((id) => !owns(s, id) && id !== 'noether'); return pool.length ? pool[dayNo(d) % pool.length] : null;
+  const pool = ROSTER.filter((id) => !owns(s, id) && !HIDDEN.includes(id)); return pool.length ? pool[dayNo(d) % pool.length] : null;
 }
 /** the daily experiment visits a different home ground every day */
-export function dailyRival(side: FighterId, d = new Date()): FighterId { const pool = ROSTER.filter((id) => id !== side && id !== 'noether'); return pool[dayNo(d) % pool.length]; }
+export function dailyRival(side: FighterId, d = new Date()): FighterId { const pool = ROSTER.filter((id) => id !== side && !HIDDEN.includes(id)); return pool[dayNo(d) % pool.length]; }
 
 const STEPS = [0, 1, 6, 20, 50];
 export const MASTERY = ['Unknown', 'Observation', 'Hypothesis', 'Theory', 'Law'] as const;

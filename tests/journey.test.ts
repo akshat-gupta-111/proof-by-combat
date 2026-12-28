@@ -13,7 +13,7 @@ describe('the journey', () => {
   });
   it('can always be finished', () => {
     const s = loadSave(); for (let i = 0; i < 400 && owned(s).length < ROSTER.length; i++) { const up = nextUp(s)!; if (up.ready) s.unlocked.push(up.id); else s.rating += 36; }
-    expect(owned(s)).toHaveLength(ROSTER.length); expect([...TRAVEL].sort()).toEqual(ROSTER.filter((id) => id !== 'gupta').sort()); expect(s.unlocked.at(-1)).toBe('noether');
+    expect(owned(s)).toHaveLength(ROSTER.length); expect([...TRAVEL].sort()).toEqual(ROSTER.filter((id) => id !== 'gupta').sort()); expect(s.unlocked.slice(-2)).toEqual(['noether', 'ravan']);
   });
   it('takes nothing from players who were here before', () => {
     box.set(KEY, JSON.stringify({ matches: 9, rating: 250, side: 'newton', unlocked: ['galileo'] })); const s = loadSave();

@@ -7,5 +7,5 @@ export const PLACES: Record<PlaceId, [name: string, year: string]> = {
   gupta: ['The Throne Room, localhost', 'today'],
   newton: ['The Orchard, Woolsthorpe', '1666'], einstein: ['Relativity Terminus, Bern', '1905'], galileo: ['Field of Miracles, Pisa', '1589'], raman: ['SS Narkunda, Mediterranean Sea', '1921'],
   archimedes: ['Harbour of Syracuse', '213 BC'], curie: ['The Shed, Paris', '1898'], tesla: ['The Lightning House, Colorado Springs', '1899'], noether: ['Hall of Symmetry, Göttingen', '1918'],
-  aryabhata: ['Terrace of Kusumapura, Pataliputra', '499'], bhaskara: ['Court of Ujjain', '1150'], sushruta: ['The River School, Varanasi', 'by tradition c. 600 BC'], patanjali: ['The Hermitage, Himalaya', 'by tradition'],
+  aryabhata: ['Terrace of Kusumapura, Pataliputra', '499'], bhaskara: ['Court of Ujjain', '1150'], sushruta: ['The River School, Varanasi', 'by tradition c. 600 BC'], patanjali: ['The Hermitage, Himalaya', 'by tradition'], ravan: ['Golden Lanka, rebuilt by an AI', 'legend, version 10'],
 };

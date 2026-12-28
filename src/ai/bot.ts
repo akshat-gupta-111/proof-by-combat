@@ -202,7 +202,7 @@ export class Bot {
       ['hold', lerp(0.9, 0.12, this.level / 9)],
       ['press', dist < 1.9 ? 1.6 : 0],
       ['jumpin', dist > 1.8 && dist < 3.6 ? 0.35 : 0],
-      ['cast', me.ult >= 100 ? 2 : me.energy < 28 ? 0 : rich * lerp(1.4, 1.9, z) * lerp(0.75, 1.2, this.level / 9)],
+      ['cast', me.ult >= 100 ? 2 : me.mute > 0 ? 0 : me.energy < 28 ? 0 : rich * lerp(1.4, 1.9, z) * lerp(0.75, 1.2, this.level / 9)],
     ];
     let r = p() * w.reduce((a, x) => a + x[1], 0);
     for (const [pl, q] of w) { r -= q; if (r <= 0) { this.plan = pl; return; } }
