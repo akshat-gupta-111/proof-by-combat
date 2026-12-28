@@ -6,6 +6,8 @@ import { ownServer, type Versus } from '../net/versus';
 import { arrows, face, fit, kit, tag } from './grid';
 import { progress, STAGES, stageOf } from '../meta/exp';
 import { SOON, touch, type UI } from './ui';
+import { resumeStrip } from './tales';
+import { nextChapter, STORIES, storyDone } from '../meta/stories';
 
 /** Title, mode choice and everything a two-player match needs around the fight. Plain DOM, like `ui.ts`. */
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -13,7 +15,7 @@ const last = tag;
 export interface IconHooks { codex(): void; how(): void; controls(): void; sound(): void }
 
 /** Redraws a screen in place without losing keyboard focus. */
-function put(ui: UI, cls: string, html: string): HTMLElement {
+export function put(ui: UI, cls: string, html: string): HTMLElement {
   const old = ui.layer.querySelector<HTMLElement>(`.${cls}`), key = old?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.a : undefined;
   const e = document.createElement('div'); e.className = `screen ${cls}${old ? ' still' : ''}`; e.innerHTML = html;
   // a half-typed code survives the redraw
@@ -25,7 +27,7 @@ function put(ui: UI, cls: string, html: string): HTMLElement {
   if (key) e.querySelector<HTMLElement>(`[data-a="${key}"]`)?.focus();
   return e;
 }
-const click = (e: HTMLElement, a: string, fn: () => void) => { const b = e.querySelector<HTMLElement>(`[data-a="${a}"]`); if (b) b.onclick = fn; };
+export const click = (e: HTMLElement, a: string, fn: () => void) => { const b = e.querySelector<HTMLElement>(`[data-a="${a}"]`); if (b) b.onclick = fn; };
 
 export function title(ui: UI, start: () => void): void {
   const e = put(ui, 'title', `<h1><span>Proof by</span><span>Combat</span></h1><button class="press" data-a="start"><b>${touch.matches ? 'Tap to start' : 'Press any key'}</b></button><p>Great scientists. The laws of physics are the attacks.</p>`);
@@ -34,13 +36,13 @@ export function title(ui: UI, start: () => void): void {
   addEventListener('keydown', key); e.onclick = go;
 }
 
-export function modes(ui: UI, s: Save, h: IconHooks & { solo(): void; two(): void; back(): void; story(): void }): void {
-  const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="story">Watch story</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
+export function modes(ui: UI, s: Save, h: IconHooks & { solo(): void; two(): void; back(): void; story(): void; resume(): void }): void {
+  const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="story">Watch story</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>${s.run ? resumeStrip(s.run) : ''}
     <div class="cards">
-      <button class="card" data-a="solo" style="--c:var(--${s.side})"><span class="art">${face(s.side)}</span><span class="txt"><b>Solo</b><small>Fight the computer, climb the ranks and win new scientists over.</small><em>${RANKS[rankOf(s.rating)]}</em></span></button>
+      <button class="card" data-a="solo" style="--c:var(--${s.side})"><span class="art">${face(s.side)}</span><span class="txt"><b>Solo</b><small>Follow a story for every character, climb the ranks and win new scientists over.</small><em>${RANKS[rankOf(s.rating)]}</em></span></button>
       <button class="card duo" data-a="two" style="--c:var(--newton);--d:var(--einstein)"><span class="art">${face('newton')}${face('einstein')}</span><span class="txt"><b>Two players</b><small>Two computers on the same network, one player on each.</small><em>Everyone unlocked</em></span></button>
     </div><footer><button class="ico" data-a="back">Back</button></footer>`);
-  click(e, 'solo', h.solo); click(e, 'two', h.two); click(e, 'back', h.back); click(e, 'how', h.how); click(e, 'codex', h.codex); click(e, 'controls', h.controls); click(e, 'story', h.story);
+  e.classList.toggle('waits', !!s.run); click(e, 'resume', h.resume); click(e, 'solo', h.solo); click(e, 'two', h.two); click(e, 'back', h.back); click(e, 'how', h.how); click(e, 'codex', h.codex); click(e, 'controls', h.controls); click(e, 'story', h.story);
   click(e, 'sound', () => { h.sound(); const b = $('[data-a=sound]', e); b.textContent = `Sound ${s.sound ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(s.sound)); });
   walk(e);
 }
@@ -52,14 +54,14 @@ function walk(e: HTMLElement): void {
 }
 
 /** Solo starts with two ways on: keep travelling as the Dev, or take somebody he has won over. */
-export function who(ui: UI, s: Save, o: { rival: FighterId; duel: boolean }, h: { dev(): void; other(): void; back(): void }): void {
+export function who(ui: UI, s: Save, h: { dev(): void; other(): void; back(): void; resume(): void }): void {
   const x = progress(s.exp), won = owned(s).filter((id) => id !== 'gupta'), show = s.side !== 'gupta' ? s.side : won.at(-1);
-  const e = put(ui, 'who', `<header><h2>Who fights today?</h2></header>
+  const e = put(ui, 'who', `<header><h2>Who fights today?</h2></header>${s.run ? resumeStrip(s.run) : ''}
     <div class="cards">
-      <button class="card" data-a="dev" style="--c:var(--gupta)"><span class="art">${face('gupta')}</span><span class="txt"><b>Continue with the Dev</b><small>${NAME.gupta}, level ${x.level}: ${STAGES[stageOf(s.exp)].name}. ${o.duel ? 'Duel' : 'Next'}: ${NAME[o.rival]}.</small><span class="meter xp"><i style="transform:scaleX(${x.k})"></i></span></span></button>
-      <button class="card${show ? '' : ' none'}" data-a="other" style="--c:var(--${show ?? 'einstein'})"><span class="art">${face(show ?? 'einstein')}</span><span class="txt"><b>Unlocked characters</b><small>${show ? 'Play as anyone you have beaten in a duel.' : 'Nobody yet. Beat Einstein to unlock the first one.'}</small><em>${won.length} of ${ROSTER.length - 1} unlocked</em></span></button>
+      <button class="card" data-a="dev" style="--c:var(--gupta)"><span class="art">${face('gupta')}</span><span class="txt"><b>Continue with the Dev</b><small>${NAME.gupta}, level ${x.level}: ${STAGES[stageOf(s.exp)].name}. ${storyDone(s, 'gupta') ? 'His story is complete.' : `Chapter ${nextChapter(s, 'gupta') + 1} of ${STORIES.gupta.chapters.length} of his story.`}</small><span class="meter xp"><i style="transform:scaleX(${x.k})"></i></span></span></button>
+      <button class="card${show ? '' : ' none'}" data-a="other" style="--c:var(--${show ?? 'einstein'})"><span class="art">${face(show ?? 'einstein')}</span><span class="txt"><b>Unlocked characters</b><small>${show ? 'Everyone you have won over has a story of their own.' : 'Nobody yet. Beat Einstein to unlock the first one.'}</small><em>${won.length} of ${ROSTER.length - 1} unlocked</em></span></button>
     </div><footer><button class="ico" data-a="back">Back</button></footer>`);
-  click(e, 'dev', h.dev); click(e, 'other', h.other); click(e, 'back', h.back); walk(e);
+  e.classList.toggle('waits', !!s.run); click(e, 'resume', h.resume); click(e, 'dev', h.dev); click(e, 'other', h.other); click(e, 'back', h.back); walk(e);
 }
 
 /** the address the other computer should open */

@@ -1,0 +1,40 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { loadSave, store, today, TRAVEL, type Run } from '../src/meta/save';
+import { chapterOpen, nextChapter, STORIES, storyDone } from '../src/meta/stories';
+import { Fight } from '../src/sim/fight';
+import { ROSTER, type Input } from '../src/sim/types';
+
+const KEY = 'proof-by-combat/1', box = new Map<string, string>();
+Object.assign(globalThis, { localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => void box.set(k, v) } });
+beforeEach(() => box.clear());
+
+describe('stories', () => {
+  it('gives everybody a story that can be played from beginning to end', () => {
+    for (const id of ROSTER) {
+      const s = loadSave(); if (id !== 'gupta') s.unlocked.push(id); const all = STORIES[id].chapters; expect(all.length).toBeGreaterThanOrEqual(4);
+      for (const c of all) { expect(c.foe).not.toBe(id); expect(c.before.length).toBeGreaterThan(0); expect(c.after).not.toBe(''); if (id !== 'gupta') expect(c.foe).not.toBe('noether'); }
+      for (let n = 0; n < all.length; n++) { expect(nextChapter(s, id)).toBe(n); if (id === 'gupta') { s.rating = 950; expect(chapterOpen(s, id, n)).toBe(true); s.unlocked.push(all[n].foe); } else { expect(chapterOpen(s, id, n)).toBe(true); if (n + 1 < all.length) expect(chapterOpen(s, id, n + 1)).toBe(false); s.chapters[id] = n + 1; } }
+      expect(storyDone(s, id)).toBe(true);
+    }
+  });
+  it('lets Gupta Ji meet everybody in the order of his journey', () => { expect(STORIES.gupta.chapters.map((c) => c.foe)).toEqual([...TRAVEL]); });
+  it('has no dashes that stand in for a sentence', () => { expect(JSON.stringify(STORIES)).not.toMatch(/—|–| - /); });
+});
+
+const run = (o: Partial<Run> = {}): Run => { const f = new Fight('gupta', 'einstein'); return { me: 'gupta', foe: 'einstein', place: 'newton', sky: 'day', level: 0, duel: true, trial: false, daily: '', chapter: 0, tally: { counters: 1, parries: 0, perfect: false }, landed: { 'gupta.force': 2 }, hurt: { force: 3, field: 0, frame: 0 }, at: f.checkpoint(), ...o }; };
+describe('checkpoints', () => {
+  it('come back from the browser exactly as they were', () => { const s = loadSave(); s.run = run(); s.chapters.newton = 2; s.unlocked.push('newton'); store(s); const t = loadSave(); expect(t.run).toEqual(s.run); expect(t.chapters).toEqual({ newton: 2 }); });
+  it('are dropped when they are damaged, outdated or not earned', () => {
+    const at = run().at, bad: unknown[] = ['x', 5, [], {}, run({ me: 'nobody' as never }), run({ foe: 'gupta' }), run({ level: 99 }), run({ sky: 'pink' as never }), run({ daily: '2020-1-1' }), run({ me: 'tesla' }), run({ trial: true, me: 'tesla' }),
+      run({ at: { ...at, round: 3 } }), run({ at: { ...at, round: 7 } }), run({ at: { ...at, spirit: [1e9, 0] } }), run({ at: { ...at, who: [{ ...at.who[0], wins: 2 }, at.who[1]] } }), run({ at: null as never })];
+    for (const b of bad) { box.set(KEY, JSON.stringify({ run: b })); expect(loadSave().run, JSON.stringify(b)).toBeNull(); }
+    box.set(KEY, JSON.stringify({ run: run({ daily: today() }) })); expect(loadSave().run?.daily).toBe(today());
+  });
+  it('carry a fight on as if it had never stopped', () => {
+    const press = (t: number, side: number): Input => ({ move: side ? 0 : 1, guard: false, strike: t % 14 === 0 && !side, law: t % 190 === 100 ? 'force' : undefined });
+    const a = new Fight('newton', 'curie'); a.drain(); let t = 0; for (; a.round === 1 && t < 9000; t++) a.step(press(t, 0), press(t, 1)); expect(a.round).toBe(2);
+    const b = new Fight('newton', 'curie'); b.restore(JSON.parse(JSON.stringify(a.checkpoint()))); expect(b.drain()).toEqual([{ type: 'round', n: 2 }]); a.drain();
+    const look = (f: Fight) => JSON.stringify([f.fighters.map((p) => [p.x, p.y, p.hp, p.ult, p.energy, p.wins, p.state, p.special]), f.spirit.full, f.round, f.winner]);
+    for (let i = 0; i < 1500; i++) { a.step(press(i, 0), press(i, 1)); b.step(press(i, 0), press(i, 1)); } expect(look(b)).toBe(look(a));
+  });
+});

@@ -11,6 +11,7 @@ import { MOVES } from '../sim/tuning';
 import { LAW_COLOR, LAW_KEYS, LAW_LABEL, LAWS, QUESTIONS, WHY, type Question } from '../meta/laws';
 import { dailyRival, duelReady, experimentFor, GATE, mastery, nextUp, owns, RANKS, rankOf, today, trialFor, UNLOCKS, winsTo, type Save } from '../meta/save';
 import { BIO, matchup, NAME } from '../meta/roster';
+import { storyLabel } from './tales';
 
 /** closes every character grid */
 export const SOON = '<div class="tile soon"><b>More characters coming soon!</b></div>';
@@ -20,7 +21,7 @@ const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.quer
 const glyph = (l: Law) => `<span class="g ${l}"></span>`;
 export type PadKey = Action;
 export type Screen = 'boot' | 'menu' | 'fight';
-export interface MenuHooks { back(): void; pick(id: FighterId): void; rival(id?: FighterId): void; gold(): void; fight(daily: boolean): void; state(): { side: FighterId; rival: FighterId; duel: boolean; trial: boolean }; codex(): void; how(): void; controls(): void; sound(): void }
+export interface MenuHooks { back(): void; story(): void; pick(id: FighterId): void; rival(id?: FighterId): void; gold(): void; fight(daily: boolean): void; state(): { side: FighterId; rival: FighterId; duel: boolean; trial: boolean }; codex(): void; how(): void; controls(): void; sound(): void }
 export interface ResultData {
   won: boolean; me: FighterId; foe: FighterId; foeHp: number; before: number; after: number; streak: number; best: number; tip: string;
   learned: { key: LawKey; from: number; to: number }[]; question: Question | null; eased: boolean;
@@ -28,6 +29,8 @@ export interface ResultData {
   unlocked: FighterId | null; gold: boolean; next: string; primary: string;
   /** Gupta Ji's experience before and after, if he fought; and the second way on after winning somebody over */
   exp: { from: number; to: number } | null; other: string;
+  /** what really happened, after a story chapter, and the end of the story after the last one */
+  told: { title: string; text: string; end: string } | null;
 }
 
 /** experience on the result sheet: the bar, and what a new level or stage of blue light means */
@@ -171,7 +174,7 @@ export class UI {
       }).join('')}${SOON}</div></section></div>
       <div class="go"><div class="rank"><div>${RANKS[r]}<span>${top ? `${s.rating}` : `${s.rating % 100} / 100`}</span></div><div class="meter"><i style="transform:scaleX(${top ? 1 : (s.rating % 100) / 100})"></i></div><small class="goal">${goal}</small></div>
       <button class="rival" aria-label="Change rival"><i></i><span><small>Rival</small><b></b><em>Change</em></span></button>
-      <button class="btn" data-a="fight">Next: location</button><button class="daily" data-a="daily"><b>Today: ${ex.name}${done ? ' (won)' : ''}</b><small>${ex.rule} Rival: <span class="drv"></span>.</small></button></div></div>`;
+      <div class="ways"><button class="btn" data-a="story"></button><button class="btn alt" data-a="fight">Free match</button></div><button class="daily" data-a="daily"><b>Today: ${ex.name}${done ? ' (won)' : ''}</b><small>${ex.rule} Rival: <span class="drv"></span>.</small></button></div></div>`;
     const grid = $('.roster', this.layer); fit(grid, 0.95, 58); arrows(grid);
     for (const b of this.layer.querySelectorAll<HTMLElement>('.tile')) b.onclick = () => {
       const id = b.dataset.id as FighterId;
@@ -180,7 +183,7 @@ export class UI {
     };
     const on = (a: string, fn: () => void) => { $(`[data-a=${a}]`, this.layer).onclick = fn; };
     $('.rival', this.layer).onclick = () => h.rival(); $('.goldbtn', this.layer).onclick = () => h.gold();
-    on('fight', () => h.fight(false)); on('daily', () => h.fight(true)); on('back', h.back); on('codex', h.codex); on('how', h.how); on('controls', h.controls);
+    on('story', h.story); on('fight', () => h.fight(false)); on('daily', () => h.fight(true)); on('back', h.back); on('codex', h.codex); on('how', h.how); on('controls', h.controls);
     on('sound', () => { h.sound(); const b = $('[data-a=sound]', this.layer); b.textContent = `Sound ${s.sound ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(s.sound)); });
     this.refresh(s, h);
   }
@@ -189,6 +192,7 @@ export class UI {
     const st = h.state(), m = this.layer.querySelector<HTMLElement>('.menu'); if (!m) return;
     const me = $('.tag.me', m), foe = $('.rival', m); me.style.setProperty('--c', `var(--${st.side})`); $('b', me).textContent = BIO[st.side].full; $('small', me).textContent = st.side === 'gupta' ? `Level ${expAt(s.exp).level}: ${STAGES[stageOf(s.exp)].name}. ${BIO.gupta.style}` : `${BIO[st.side].years}. ${BIO[st.side].style}`;
     $('.kit', m).innerHTML = kit(st.side); foe.style.setProperty('--c', `var(--${st.rival})`); $('b', foe).textContent = NAME[st.rival]; paintFace($('i', foe), st.rival); $('small', foe).textContent = st.duel ? 'Duel' : 'Rival';
+    $('[data-a=story]', m).textContent = storyLabel(s, st.side); $('[data-a=story]', m).hidden = st.trial; $('[data-a=fight]', m).classList.toggle('alt', !st.trial); $('[data-a=fight]', m).textContent = st.trial ? 'Next: location' : st.duel ? 'Duel' : 'Free match';
     $('.drv', m).textContent = NAME[dailyRival(st.side)];
     const g = $<HTMLButtonElement>('.goldbtn', m); g.hidden = !s.gold.includes(st.side); g.textContent = s.plain ? 'Wear gold' : 'Wear classic';
     m.querySelectorAll<HTMLElement>('.tile').forEach((t) => { t.setAttribute('aria-pressed', String(t.dataset.id === st.side)); t.classList.toggle('foe', t.dataset.id === st.rival); });
@@ -253,6 +257,7 @@ export class UI {
     const line = d.won ? (d.streak > 1 ? `${d.streak} wins in a row${d.streak === d.best && d.streak > 2 ? ', your best run yet' : ''}.` : `${foe} concedes the point.`) : near || `${foe} takes this one.`;
     const prog = (r: number) => (rankOf(r) === last ? 1 : (r % 100) / 100);
     const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New scientist</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
+      ${d.told ? `<div class="told" style="--c:var(--${d.foe})"><h3>${d.told.title}</h3><p>${d.told.text}</p>${d.told.end ? `<p>${d.told.end}</p>` : ''}</div>` : ''}
       <div class="row">${up ? `Promoted to ${RANKS[r1]}` : RANKS[r1]}<span>${d.after - d.before >= 0 ? '+' : '−'}${Math.abs(d.after - d.before)} rating</span></div><div class="meter"><i style="transform:scaleX(${up ? 0 : prog(d.before)})"></i></div>
       ${d.exp ? expRow(d.exp) : ''}
       ${up && UNLOCKS[r1] ? `<p class="sub">${UNLOCKS[r1]}.</p>` : ''}${d.next ? `<p class="sub">${d.next}</p>` : ''}${d.eased ? '<p class="sub">The CPU will ease off a notch next match.</p>' : ''}

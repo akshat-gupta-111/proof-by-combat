@@ -1,4 +1,5 @@
-import type { FighterId, LawKey, Mods } from '../sim/types';
+import type { Checkpoint } from '../sim/fight';
+import type { FighterId, Law, LawKey, Mods } from '../sim/types';
 import { NO_MODS, ROSTER } from '../sim/types';
 import { newHabits, type Habits } from '../ai/bot';
 import { defaultKeys, tidyKeys, type Keys } from './controls';
@@ -16,8 +17,18 @@ export interface Save {
   keys: Keys;
   /** Gupta Ji's experience points, and whether the opening film has been offered */
   exp: number; story: boolean;
+  /** chapters finished in each character's own story, and the solo match to carry on with */
+  chapters: Partial<Record<FighterId, number>>; run: Run | null;
 }
-const fresh = (): Save => ({ rating: 0, side: 'gupta', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '', keys: defaultKeys(), exp: 0, story: false });
+/** A solo match as it stood when its current round began. It lives in this browser only, like the rest of the save. */
+export interface Run {
+  me: FighterId; foe: FighterId; place: FighterId; sky: Sky; level: number; duel: boolean; trial: boolean;
+  /** the day of a daily experiment, and the chapter of a story match */
+  daily: string; chapter: number | null;
+  tally: { counters: number; parries: number; perfect: boolean }; landed: Partial<Record<LawKey, number>>; hurt: Record<Law, number>;
+  at: Checkpoint;
+}
+const fresh = (): Save => ({ rating: 0, side: 'gupta', matches: 0, wins: 0, streak: 0, best: 0, lossRun: 0, laws: {}, asked: 0, right: 0, habits: newHabits(), sound: true, daily: '', coached: false, unlocked: [], duels: {}, gold: [], plain: false, trial: '', keys: defaultKeys(), exp: 0, story: false, chapters: {}, run: null });
 
 export function loadSave(): Save {
   const d = fresh();
@@ -37,8 +48,24 @@ export function loadSave(): Save {
     d.coached = raw.coached === true; d.keys = tidyKeys(raw.keys);
     if (raw.laws && typeof raw.laws === 'object') d.laws = Object.fromEntries(Object.entries(raw.laws).filter(([k, v]) => k in LAWS && Number.isFinite(v))) as Save['laws'];
     if (raw.habits) for (const k of Object.keys(d.habits) as (keyof Habits)[]) if (Number.isFinite(raw.habits[k])) d.habits[k] = raw.habits[k];
+    if (raw.chapters && typeof raw.chapters === 'object') for (const id of ROSTER) { const n = raw.chapters[id]; if (Number.isInteger(n) && n! > 0 && n! <= 20) d.chapters[id] = n; }
+    d.run = tidyRun(raw.run, d);
   } catch { /* private mode or damaged data: start clean */ }
   return d;
+}
+/** A damaged, outdated or impossible checkpoint is simply not offered. */
+function tidyRun(v: unknown, s: Save): Run | null {
+  const r = v as Run | null; if (!r || typeof r !== 'object') return null;
+  const id = (q: unknown) => ROSTER.includes(q as FighterId), num = (q: unknown, a: number, b: number) => typeof q === 'number' && q >= a && q <= b, c = r.at;
+  if (!id(r.me) || !id(r.foe) || !id(r.place) || r.me === r.foe || !['day', 'sunset', 'night'].includes(r.sky) || !num(r.level, 0, 9)) return null;
+  if (!c || !num(c.round, 1, 3) || !Array.isArray(c.who) || c.who.length !== 2 || !Array.isArray(c.spirit) || c.spirit.length !== 2 || !c.spirit.every((q) => num(q, 0, 100))) return null;
+  if (!c.who.every((w) => w && num(w.wins, 0, 1) && num(w.ult, 0, 100) && num(w.energy, 0, 100) && typeof w.special === 'boolean') || c.who[0].wins + c.who[1].wins !== c.round - 1) return null;
+  if (r.daily && r.daily !== today()) return null; // yesterday's experiment is over
+  if (r.trial ? s.trial !== today() : !owns(s, r.me)) return null;
+  const count = (q: unknown) => (num(q, 0, 999) ? (q as number) : 0), laws: Run['landed'] = {}; for (const [k, n] of Object.entries(r.landed ?? {})) if (k in LAWS && count(n)) laws[k as LawKey] = count(n);
+  const who = c.who.map((w) => ({ wins: w.wins, ult: w.ult, energy: w.energy, special: w.special })) as Checkpoint['who'];
+  return { me: r.me, foe: r.foe, place: r.place, sky: r.sky, level: Math.round(r.level), duel: r.duel === true && duelReady(s, r.foe), trial: r.trial === true, daily: typeof r.daily === 'string' ? r.daily : '', chapter: Number.isInteger(r.chapter) && num(r.chapter, 0, 20) ? r.chapter : null,
+    tally: { counters: count(r.tally?.counters), parries: count(r.tally?.parries), perfect: r.tally?.perfect === true }, landed: laws, hurt: { force: count(r.hurt?.force), field: count(r.hurt?.field), frame: count(r.hurt?.frame) }, at: { round: c.round, spirit: [c.spirit[0], c.spirit[1]], who } };
 }
 export function store(s: Save): void { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage unavailable: play on */ } }
 

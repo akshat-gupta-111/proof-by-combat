@@ -7,6 +7,9 @@ type Action = 'jump' | 'strike' | Law | 'ult' | 'special';
 interface Buffer { action: Action | null; ttl: number }
 export interface Clash { law: Law | 'ult'; t: number; /** -1 side 1 winning … +1 side 0 winning */ bal: number }
 
+export interface Carry { wins: number; ult: number; energy: number; special: boolean }
+export interface Checkpoint { round: number; spirit: [number, number]; who: [Carry, Carry] }
+
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const NEUTRAL: ReadonlySet<State> = new Set(['idle', 'move', 'guard']);
 
@@ -35,6 +38,16 @@ export class Fight {
   constructor(a: FighterId, b: FighterId, readonly mods: Mods = NO_MODS) {
     this.fighters = [spawn(a, 0), spawn(b, 1)];
     this.events.push({ type: 'round', n: 1 });
+  }
+
+  /** Everything that outlives a round, taken as the round begins. Solo matches are continued from here. */
+  checkpoint(): Checkpoint {
+    return { round: this.round, spirit: [...this.spirit.full], who: this.fighters.map((f) => ({ wins: f.wins, ult: f.ult, energy: f.energy, special: f.special })) as Checkpoint['who'] };
+  }
+  /** Carry on from a checkpoint. Only for a fight that has not started. */
+  restore(c: Checkpoint): void {
+    this.round = c.round; this.fighters.forEach((f, i) => Object.assign(f, c.who[i])); this.spirit.full[0] = c.spirit[0]; this.spirit.full[1] = c.spirit[1];
+    this.events = [{ type: 'round', n: c.round }];
   }
 
   other(f: Fighter): Fighter { return this.fighters[f.side === 0 ? 1 : 0]; }
