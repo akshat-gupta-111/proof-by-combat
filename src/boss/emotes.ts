@@ -1,16 +1,16 @@
 import type { Pose, Target } from '../render/poses';
 
 /** What the final boss does after every critical hit. A new one each time until all have been seen. Never cruel, always vain: it is his weakness. */
-export const EMOTES = [
-  { name: 'Ten laughs', line: 'All ten of us saw that coming.' },
-  { name: 'Applause', line: 'For you: twenty hands, no meaning.' },
+export const EMOTES: readonly { name: string; line: string; /** what he says while he still looks like a man */ man?: string }[] = [
+  { name: 'Ten laughs', line: 'All ten of us saw that coming.', man: 'And that was only one of me.' },
+  { name: 'Applause', line: 'For you: twenty hands, no meaning.', man: 'Two hands are enough for you.' },
   { name: 'Again', line: 'Try that again. I am still learning you.' },
   { name: 'Meditation', line: 'I shall meditate until you improve.' },
   { name: 'A little music', line: 'I composed this while you were falling.' },
   { name: 'Dust', line: 'Was that your best training data?' },
   { name: 'Lanka, look', line: 'Lanka! Did everybody see that?' },
   { name: 'The bow', line: 'Thank you. You may give up now.' },
-] as const;
+];
 export const emote = (n: number) => EMOTES[n % EMOTES.length];
 
 const UP: Pose = { thighL: [-6, 0, 10], shinL: [6, 0, 0], thighR: [5, 0, -10], shinR: [8, 0, 0], y: -0.012 };

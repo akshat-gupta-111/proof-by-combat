@@ -16,3 +16,10 @@
 #app.entering .hud, #app.entering #pad, #app.entering .stick { visibility: hidden; }
 @media (max-height: 460px) { .seals { gap: 5px; } .seals i { width: 10px; height: 10px; } .taunt { top: calc(100% + 20px); padding: 6px 10px; } .taunt b { font-size: .88rem; } }
 @media (prefers-reduced-motion: reduce) { .seals i.pop { animation: none; } }
+/* held by the neck: the way out, larger than any other hint */
+.combo.grip { bottom: 128px; gap: 9px; z-index: 7; } .combo.grip b { color: #ffd24a; font-size: clamp(22px, 3vw, 34px); }
+.combo.grip i { width: 52px; height: 52px; font-size: 27px; } .combo.grip s { display: block; width: 100%; height: 9px; margin-top: 17px; background: var(--ink); border: 2px solid #fffaf0; text-decoration: none; overflow: hidden; }
+.combo.grip u { display: block; height: 100%; background: #ff5a3a; transform-origin: left; text-decoration: none; }
+#app.cine .combo.grip.on { opacity: 1; }
+@media (max-width: 700px) and (orientation: portrait) { .combo.grip { bottom: 4%; } .combo.grip i { width: 46px; height: 46px; font-size: 23px; } .combo.grip s { margin-top: 3px; } }
+@media (max-height: 480px) { .combo.grip { bottom: 88px; gap: 5px; } .combo.grip i { width: 42px; height: 42px; font-size: 21px; } .combo.grip s { margin-top: 3px; height: 7px; } }

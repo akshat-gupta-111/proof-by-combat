@@ -20,11 +20,15 @@ export interface Input {
   ult?: boolean;
   special?: boolean;
   mash?: boolean;
+  /** the final boss only, ignored for everybody else: reach for the rival's neck, or grow into a giant */
+  grab?: boolean; giant?: boolean;
 }
 
 export type State =
   | 'idle' | 'move' | 'air' | 'strike' | 'airstrike' | 'guard' | 'cast' | 'rush' | 'recover'
-  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead' | 'link' | 'flex';
+  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead' | 'link' | 'flex'
+  /** the final boss: reaching for a neck, holding it, and towering; and the one he holds */
+  | 'reach' | 'grab' | 'giant' | 'held' | 'wake';
 
 export type LawKey = `${FighterId}.${Law | 'ult' | 'special'}` | 'third';
 
@@ -68,6 +72,8 @@ export interface Fighter {
   loopT: number; loopX: number;
   /** seconds of Verbox left: nothing but an ultimate gets through, and he moves faster */
   shield: number;
+  /** Ravan: seconds since his ten heads and twenty arms came out; 0 while he still looks like a man */
+  form: number;
   /** which emote the final boss is showing */
   emote: number;
   /** seconds without laws, lost in Maya */
@@ -81,7 +87,7 @@ export const ENTITY_KINDS = [
   'pendulum', 'ball', 'deck', 'moons', 'ray', 'wave', 'shift', 'sea', 'lever', 'water', 'tip', 'mirrors',
   'alpha', 'glow', 'decay', 'nobel', 'arc', 'rotor', 'resonance', 'coil', 'momentum', 'burst', 'rotate', 'symmetry',
   'sine', 'eclipse', 'spin', 'circle', 'wheel', 'pull', 'cycle', 'bees', 'needle', 'smoke', 'marma', 'kit', 'breath', 'om', 'nirodha', 'limbs',
-  'chips', 'search', 'loop', 'verbox', 'crescent', 'peak', 'maya', 'heads',
+  'chips', 'search', 'loop', 'verbox', 'crescent', 'peak', 'maya', 'heads', 'quake',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 export interface Entity {
@@ -94,6 +100,8 @@ export interface Entity {
 }
 
 import type { SpiritEvent } from './spirit';
+/** how a seal on the final boss's nectar can break */
+export type SealWhy = 'pride' | 'counter' | 'parry' | 'grip';
 export type Phase = 'intro' | 'fight' | 'ko' | 'over';
 
 export type GameEvent =
@@ -134,7 +142,17 @@ export type GameEvent =
   /** the final boss shows off, and is open while he does; `n` counts his emotes */
   | { type: 'flex'; side: Side; n: number }
   /** one of the three seals on his nectar broke */
-  | { type: 'seal'; side: Side; left: number; why: 'pride' | 'counter' | 'parry' }
+  | { type: 'seal'; side: Side; left: number; why: SealWhy }
+  /** Ravan shows his true body. `wake`: the final boss does it as a scene, and the world waits; `again` is the short one */
+  | { type: 'form'; side: Side }
+  | { type: 'wake'; side: Side; again: boolean }
+  | { type: 'wakeEnd'; side: Side }
+  /** the final boss reaches for the player's neck, holds it, feels each button, and lets go or throws */
+  | { type: 'reach'; side: Side }
+  | { type: 'grab'; side: Side }
+  | { type: 'gripkey'; side: Side; ok: boolean }
+  | { type: 'gripend'; side: Side; free: boolean }
+  | { type: 'giant'; side: Side }
   | { type: 'ko'; loser: Side; time: boolean; perfect: boolean }
   | { type: 'over'; winner: Side };
 

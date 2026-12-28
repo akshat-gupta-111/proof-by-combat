@@ -148,7 +148,9 @@ const MATS = {
 const hex = (h) => [16, 8, 0].map((s) => { const c = ((h >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 
 class Builder {
-  constructor(name) { this.name = name; this.P = []; this.N = []; this.C = []; this.J = []; this.Wt = []; this.M = []; this.I = []; this.log = []; this.parts = []; }
+  constructor(name) { this.name = name; this.P = []; this.N = []; this.C = []; this.J = []; this.Wt = []; this.M = []; this.I = []; this.log = []; this.parts = []; this.bones = [...BONES]; }
+  /** one more bone for this model only, at a point in the rest pose */
+  joint(name, parent, at) { BI[name] = this.bones.length; this.bones.push([name, parent, at]); return name; }
   /** repeat every part from number `from` up to `to` somewhere else on the body, with fewer triangles; `move` maps a point, `turn` a normal */
   copy(from, to, move, turn, weights, keep) {
     for (let n = from; n < to; n++) {
@@ -202,8 +204,8 @@ class Builder {
     const skin = doc.createSkin();
     const ibm = [], nodes = {};
     const scene = doc.createScene(this.name);
-    for (const [n, p, at] of BONES) {
-      const pa = p ? BONES[BI[p]][2] : [0, 0, 0];
+    for (const [n, p, at] of this.bones) {
+      const pa = p ? this.bones[BI[p]][2] : [0, 0, 0];
       const node = (nodes[n] = doc.createNode(n).setTranslation([at[0] - pa[0], at[1] - pa[1], at[2] - pa[2]]));
       p ? nodes[p].addChild(node) : scene.addChild(node);
       skin.addJoint(node);
@@ -1001,10 +1003,12 @@ async function ravan() {
   b.part('gem', ruby, rigid('head'), ...hb([-0.13, 1.79, 0.02], [0.13, 1.87, 0.14]), 0.0036, H((x, y, z) => { let d = 9; for (const q of [0, 0.95, -0.95]) d = min(d, sph(x / 0.8, y, z, sin(q) * 0.124 / 0.8, 1.836, cos(q) * 0.124 - 0.018, 0.0105)); return d; }), { keep: 0.4 });
   b.part('jewel', gold, rigid('head'), ...hb([-0.13, 1.59, -0.04], [0.13, 1.69, 0.04]), 0.0036, H((x0, y, z) => { const x = abs(x0); return min(hypot(hypot(y - 1.652, z + 0.004) - 0.0135, x - 0.105) - 0.0042, ell(x, y, z, 0.105, 1.622, -0.004, 0.0095, 0.0155, 0.0095)); }), { keep: 0.4 });
   const head = b.parts.length;
+  // Every further head (xh) and arm (xa) hangs on its own bone. The game shrinks those bones to nothing while he still looks like a man.
+  // The number at the end is the order in which they come out.
   for (const [s, n] of [[1, 4], [-1, 5]]) for (let k = 1; k <= n; k++) {
-    const yaw = s * (0.16 + k * 0.15), roll = -s * k * 0.035, c = cos(yaw), q = sin(yaw), cr = cos(roll), sr = sin(roll), z0 = 0.86 - k * 0.035, X = s * (0.045 + k * 0.178), Y = 1.6 - k * k * 0.0035, Z = -0.02 - k * 0.034, f = 0.1 * k;
+    const yaw = s * (0.16 + k * 0.15), roll = -s * k * 0.035, c = cos(yaw), q = sin(yaw), cr = cos(roll), sr = sin(roll), z0 = 0.86 - k * 0.035, X = s * (0.045 + k * 0.178), Y = 1.6 - k * k * 0.0035, Z = -0.02 - k * 0.034, bone = b.joint(`xh${s > 0 ? 'L' : 'R'}${k}`, 'neck', [s * 0.02, 1.6, -0.03]);
     const spin = (x, y, z) => { const x1 = x * c + z * q, z1 = -x * q + z * c; return [x1 * cr - y * sr, x1 * sr + y * cr, z1]; };
-    b.copy(0, head, (x, y, z) => { const p = spin(x * z0, (y - 1.6) * z0, z * z0); return [p[0] + X, p[1] + Y, p[2] + Z]; }, spin, () => [['head', 1 - f], ['chest', f]], k < 3 ? 0.17 : 0.12);
+    b.copy(0, head, (x, y, z) => { const p = spin(x * z0, (y - 1.6) * z0, z * z0); return [p[0] + X, p[1] + Y, p[2] + Z]; }, spin, () => [[bone, 1]], k < 3 ? 0.17 : 0.12);
   }
   const T = torsoOf({ c: 0.186, cz: 0.13, w: 0.138, wz: 0.108, sh: 0.205 });
   bodice(b, T, skin, 0.08); bare(b, skin, 1.16); dhoti(b, crimson, gold, { y0: 0.2, fx: 0.08, fz: 0.1 });
@@ -1014,12 +1018,11 @@ async function ravan() {
   b.part('plate', gold, CHEST, [-0.23, 1.28, -0.17], [0.23, 1.6, 0.2], 0.0068, (x, y, z) => { const r = hypot(x * 0.78, (y - 1.56) * 1.02), a = Math.atan2(x, 1.56 - y); return smax(abs(T(x, y, z, 0.013)) - 0.0068, min(abs(r - 0.115) - 0.034 - 0.006 * abs(sin(a * 9)), hypot(x, (y - 1.375) * 0.8) - 0.036), 0.005); }, { keep: 0.32 });
   b.part('gem', ruby, CHEST, [-0.15, 1.33, 0.02], [0.15, 1.55, 0.2], 0.0042, (x, y, z) => { let d = hypot(x, (y - 1.372) * 0.9) - 0.0165; for (const q of [-0.95, -0.5, 0.5, 0.95]) d = min(d, hypot(x - sin(q) * 0.146, y - 1.56 + cos(q) * 0.112) - 0.0095); return smax(d, abs(T(x, y, z, 0.021)) - 0.007, 0.004); }, { keep: 0.42 });
   shawl(b, T, wine, gold, { w: 0.062, at: 1.27, fold: 0.008 }); ornaments(b, gold, { collar: false, ears: false }, T);
-  // eighteen more arms, fanned out behind the two he fights with. Their ends partly follow those two.
-  const bone = (x0) => (x0 > 0 ? 'L' : 'R');
+  // eighteen more arms, fanned out behind the two he fights with. Each has a bone of its own.
   for (const s of [1, -1]) for (let j = 0; j < 9; j++) {
     const a = mix(-0.72, 1.16, j / 8), L = mix(0.6, 0.86, sstep(0, 8, j)), z0 = -0.075 - (j % 2) * 0.05 - j * 0.006, root = [0.175 - j * 0.004, 1.45 + j * 0.006, z0], el = [root[0] + cos(a - 0.32) * L * 0.5, root[1] + sin(a - 0.32) * L * 0.5, z0 - 0.02], w = [el[0] + cos(a + 0.42) * L * 0.5, el[1] + sin(a + 0.42) * L * 0.5, z0 + 0.03], up = [cos(a + 0.42), sin(a + 0.42)];
     const pts = [root, el, w], lo = [0, 1, 2].map((i) => min(...pts.map((p) => p[i])) - 0.1), hi = [0, 1, 2].map((i) => max(...pts.map((p) => p[i])) + 0.1), span = s > 0 ? [lo, hi] : [[-hi[0], lo[1], lo[2]], [-lo[0], hi[1], hi[2]]];
-    const wts = (x, y, z) => { const k = sstep(0.05, 0.75, hypot(abs(x) - root[0], y - root[1])) * (0.3 - abs(j - 3) * 0.02); return [['chest', 1 - k], ['arm' + bone(x), k]]; }, M = (f) => (x, y, z) => f(abs(x), y, z), at = (t, n) => [w[0] + up[0] * t - up[1] * n, w[1] + up[1] * t + up[0] * n, w[2]];
+    const own = b.joint(`xa${s > 0 ? 'L' : 'R'}${j}`, 'chest', [s * root[0], root[1], root[2]]), wts = () => [[own, 1]], M = (f) => (x, y, z) => f(abs(x), y, z), at = (t, n) => [w[0] + up[0] * t - up[1] * n, w[1] + up[1] * t + up[0] * n, w[2]];
     b.part('limb', skin, wts, ...span, 0.0115, M((x, y, z) => { let d = cap(x, y, z, root, el, 0.052, 0.04); d = smin(d, cap(x, y, z, el, w, 0.041, 0.027), 0.025); d = smin(d, sph(x, y, z, ...at(0.045, 0), 0.04), 0.02); return smin(d, cap(x, y, z, at(0.045, 0.03), at(0.085, 0.012), 0.014, 0.01), 0.01); }), { keep: 0.24, shade: () => 0.9 });
     b.part('jewel', gold, wts, ...span, 0.0082, M((x, y, z) => { const ringAt = (p, q, t, r) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = hypot(...d), e = [x - mix(p[0], q[0], t), y - mix(p[1], q[1], t), z - mix(p[2], q[2], t)], u = (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / l; return smax(sqrt(max(0, e[0] ** 2 + e[1] ** 2 + e[2] ** 2 - u * u)) - r, abs(u) - 0.012, 0.004); }; return min(ringAt(root, el, 0.52, 0.055), ringAt(el, w, 0.93, 0.04)); }), { keep: 0.26 });
     // what some of the hands hold: weapons on his right, learning on his left

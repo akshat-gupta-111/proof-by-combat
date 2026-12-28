@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { EntityKind } from '../sim/types';
-import { RAVAN } from '../sim/tuning';
+import { GIANT, RAVAN } from '../sim/tuning';
 import type { Emit, Glsl, Tick } from './attacks';
 import { box, canvasTex, paint, type Geo } from './kit';
 import { REFLECT } from './mirror';
@@ -38,6 +38,14 @@ export function buildRavan(kind: EntityKind, g: THREE.Group, emit: Emit, glsl: G
       const ring = glsl(`void main(){ ${RAD} float w=smoothstep(.07,.0,abs(r-.92))+smoothstep(.05,0.,abs(r-(1.-t)*.92))+step(.86,cos(a*3.))*smoothstep(.9,.2,r)*.5+.12*step(r,.92); gl_FragColor=vec4(vec3(1.,.62,.2)*w*k,1.); }`, {}), q = plane(RAVAN.half * 2, RAVAN.half * 2, ring, true);
       return (e) => { const up = e.t - RAVAN.rise, k = up < 0 ? 0 : Math.min(1, up / 0.1), out = ease((up - 0.36) / 0.28); o.visible = up >= 0; o.position.y = -3.8 * (1 - k + out); ring.uniforms.t.value = Math.min(1, e.t / RAVAN.rise); ring.uniforms.k.value = up < 0 ? 1.2 : 0; q.visible = up < 0;
         if (up < 0) emit({ x: e.x + rand(-1.4, 1.4), y: 0.05, z: rand(-0.6, 0.6), vy: rand(1, 3), g: 8, life: 0.35, s0: 0.12, s1: 0.04, add: 0 }, 0xd8c8a8); else if (up < 0.2) for (let i = 0; i < 6; i++) emit({ x: e.x + rand(-1.5, 1.5), y: rand(0, 1), z: rand(-0.4, 0.8), vx: rand(-5, 5), vy: rand(4, 11), g: 20, life: 0.6, s0: 0.24, s1: 0.08, add: 0 }, pick([0x8a8aa8, 0xffffff, 0x5a5a78])); };
+    }
+    case 'quake': {
+      // slabs of the floor rise where the wave passes, on both sides of his foot
+      const slab: Geo[] = []; for (let i = 0; i < 5; i++) slab.push(paint(new THREE.ConeGeometry(0.24 - i * 0.02, 0.75 - Math.abs(i - 2) * 0.12, 5).translate(0, 0.32, 0).rotateZ((i - 2) * 0.16).translate((i % 2) * 0.14, 0, (i - 2) * 0.42), i % 2 ? 0x8a4030 : 0xb8703a, M.stone));
+      const geo = mergeGeometries(slab), sides = [-1, 1].map((s) => { const o = new THREE.Group(), m = new THREE.Mesh(geo, celMaterial(0xffc060)); m.castShadow = true; o.add(m, new THREE.Mesh(geo, inkMaterial(0.013))); o.scale.x = s; g.add(o); return { o, s }; });
+      const glow = glsl(`uniform float r0; void main(){ ${RAD} float d=abs(r-r0); float w=smoothstep(.055,0.,d)*1.3+smoothstep(.2,0.,r0-r)*step(r,r0)*.5; gl_FragColor=vec4(mix(vec3(1.,.25,.06),vec3(1.,.85,.4),smoothstep(.03,0.,d))*w*k*step(r,1.),1.); }`, { r0: { value: 0 } }), q = plane(GIANT.reach * 2.1, GIANT.reach * 2.1, glow, true);
+      return (e) => { const r = e.t * GIANT.speed, out = Math.min(1, (e.life - e.t) * 5); q.scale.z = 0.4; glow.uniforms.r0.value = r / (GIANT.reach * 1.05); glow.uniforms.k.value = out * 1.2;
+        for (const { o, s } of sides) { o.position.set(s * r, -0.12 + 0.1 * Math.sin(e.t * 40), 0.1); o.scale.y = out * (0.8 + 0.25 * Math.sin(e.t * 31)); o.visible = Math.abs(e.x + s * r) < 11; if (o.visible) for (let i = 0; i < 2; i++) emit({ x: e.x + s * r, y: 0.1, z: rand(-0.8, 0.8), vx: s * rand(0, 4), vy: rand(2, 6), g: 16, life: 0.45, s0: 0.2, s1: 0.06, add: 0 }, pick([0xd8a878, 0x8a4a34, 0xffb050])); } };
     }
     case 'maya': {
       // heat haze: three copies of a doorway that will not agree on where they are

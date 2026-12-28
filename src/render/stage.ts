@@ -13,6 +13,7 @@ import { PropWorld } from './physics';
 import { Mirror } from './mirror';
 import { BIG, Director } from './director';
 import { Entrance } from '../boss/entrance';
+import { Mantra, SHOW } from '../boss/body';
 import { Cutscene } from './cutscene';
 import { GuptaKit } from './gupta';
 import { Post } from './post';
@@ -22,13 +23,13 @@ import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 const LAW_HUE: Record<Law, number[]> = { force: FIRE, field: VIOLET, frame: CYAN };
 
 /** colour of the ground ring each landing leaves behind */
-const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a, peak: 0xffb050, heads: 0xff5a2a, maya: 0xffa050 };
+const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a, peak: 0xffb050, heads: 0xff5a2a, maya: 0xffa050, quake: 0xff8a3a };
 
 /** Owns the renderer, camera and everything visible. Reads the sim, never writes to it. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private glow = 0; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private glow = 0; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
   private views: FighterView[] = [];
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
@@ -42,7 +43,7 @@ export class Stage {
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     const sm = this.renderer.shadowMap; sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = false;
-    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit);
+    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit); this.mantra = new Mantra(this.scene);
     this.bodies.onBreak = (x, y) => { this.vfx.dust(x, 9, 4, y); this.vfx.sparks(x, y, 8, 6, [0xe0a060, 0xb87838, 0xffe0a8]); this.onSmash(); };
     const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.overlay = new THREE.Mesh(tri, new THREE.ShaderMaterial({
@@ -65,8 +66,8 @@ export class Stage {
   /** a second, independently posed copy for mirror matches; geometry and textures stay shared */
   private twin(m: FighterModel): FighterModel {
     const root = clone(m.root) as THREE.Group, bones = {} as FighterModel['bones']; let shadow!: THREE.SkinnedMesh; const cel = m.cel.clone() as FighterModel['cel'];
-    cel.userData = { rim: m.cel.userData.rim, flash: { value: new THREE.Vector4(1, 1, 1, 0) }, gold: { value: 0 }, aura: { value: 0 }, rest: m.cel.userData.rest };
-    cel.onBeforeCompile = (s, r) => { m.cel.onBeforeCompile(s, r); s.uniforms.uFlash = cel.userData.flash; s.uniforms.uGold = cel.userData.gold; s.uniforms.uAura = cel.userData.aura; };
+    cel.userData = { rim: m.cel.userData.rim, flash: { value: new THREE.Vector4(1, 1, 1, 0) }, gold: { value: 0 }, aura: { value: 0 }, wake: { value: 0 }, rest: m.cel.userData.rest };
+    cel.onBeforeCompile = (s, r) => { m.cel.onBeforeCompile(s, r); s.uniforms.uFlash = cel.userData.flash; s.uniforms.uGold = cel.userData.gold; s.uniforms.uAura = cel.userData.aura; s.uniforms.uWake = cel.userData.wake; };
     root.traverse((o) => { if ((o as THREE.Bone).isBone) bones[o.name as keyof typeof bones] = o as THREE.Bone; const k = o as THREE.SkinnedMesh; if (k.isSkinnedMesh) { if (k.material === m.cel) k.material = cel; if (k.material === m.shadow.material) shadow = k; } });
     return { root, bones, cel, shadow };
   }
@@ -87,12 +88,12 @@ export class Stage {
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
     const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
-    this.film.prewarm(ids, () => this.draw()); if (ids.includes('ravan')) this.entrance.prewarm(() => this.draw()); if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
+    this.film.prewarm(ids, () => this.draw()); if (ids.includes('ravan')) { this.entrance.prewarm(() => this.draw()); this.mantra.prewarm(() => this.draw()); } if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
     for (const t of tex) this.renderer.initTexture(t);
     this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
     this.views.forEach((v) => (v.model.root.visible = true));
   }
-  private inside = false;
+  private inside = false; /** steps of the great change that have been marked with a burst */ private burst = 0;
   get place(): { name: string; place: string } { return this.arena.venue; }
 
   /** move to a scientist's home ground, under one of the player's skies */
@@ -106,7 +107,7 @@ export class Stage {
     for (const m of this.all()) m.root.visible = false;
     this.views = f.fighters.map((p) => { const [first, twin] = this.models.get(p.id)!, m = p.side && twin && f.fighters[0].id === p.id ? twin : first; m.root.visible = true; m.cel.userData.gold.value = gold && p.side === 0 ? 1 : 0; m.cel.userData.aura.value = p.id === 'gupta' && p.side === 0 ? aura : 0; const v = new FighterView(m); v.gravity = this.gravity; v.reset(p); return v; });
     this.bodies.reset();
-    this.vfx.clear(); this.director.reset(); this.lines = this.flash = 0;
+    this.vfx.clear(); this.mantra.hide(); this.director.reset(); this.lines = this.flash = 0;
   }
 
   private resize(): void {
@@ -131,6 +132,14 @@ export class Stage {
       case 'flex': { const p = f.fighters[e.side]; v.ring(p.x, 0, 2.6, 0xffc23a, { life: 0.6 }); for (let i = 0; i < 14; i++) v.aura(p.x + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 1.6, HUES.ravan); break; }
       case 'seal': { const p = f.fighters[e.side]; v.ring(p.x, 1.2, 2, 0xffd24a, { face: true, life: 0.5 }); v.sparks(p.x, 1.15, 26, 9, [0xffffff, 0xffe08a, 0xffb02a]); break; }
       case 'reborn': { const p = f.fighters[e.side]; v.ring(p.x, 0, 5, 0xff3a2a, { life: 0.9 }); v.ring(p.x, 1.4, 3, 0xffc23a, { face: true, life: 0.6 }); v.sparks(p.x, 1.4, 50, 13, HUES.ravan); v.crack(p.x, 2.4); this.flashColor.set(0xff5a3a); this.flash = 0.6; break; }
+      case 'form': { const p = f.fighters[e.side]; v.ring(p.x, 1.4, 3.6, 0xffc23a, { face: true, life: 0.6 }); v.sparks(p.x, 1.4, 40, 11, HUES.ravan); this.flashColor.set(0xffb050); this.flash = 0.35; break; }
+      case 'wake': this.burst = 0; v.dust(f.fighters[1].x, 14, 4); break;
+      case 'wakeEnd': { const p = f.fighters[1]; v.ring(p.x, 0, 6, 0xffa03a, { life: 0.7 }); v.crack(p.x, 5); v.dust(p.x, 24, 9); this.bodies.blast(p.x, 0.4, 16, 8); this.director.punch(p.face, 1); this.lines = 1; break; }
+      case 'reach': { const p = f.fighters[e.side]; v.ring(p.x, 1.2, 2, 0xff3a2a, { face: true, life: 0.5 }); break; }
+      case 'grab': { const p = f.fighters[e.side]; this.punch(0xff5a3a, 0.45); this.lines = 1; v.crack(p.x, 2.6); this.director.punch(p.face, 0.8); break; }
+      case 'gripkey': { const p = f.fighters[1], o = f.fighters[0]; v.sparks(o.x - p.face * 0.1, o.y + 1.5, e.ok ? 12 : 4, e.ok ? 7 : 3, e.ok ? [0xffffff, 0xffe08a, 0x6fd8ff] : [0x8a80a8, 0x6a6088]); this.director.shake(e.ok ? 0.3 : 0.15); break; }
+      case 'gripend': { const o = f.fighters[0]; if (e.free) { this.inv = 0.07; this.lines = 1.1; this.punch(0xffffff, 0.6); v.ring(o.x, o.y + 1.4, 3.4, 0xffe08a, { face: true, life: 0.45 }); v.sparks(o.x, o.y + 1.4, 34, 12, [0xffffff, 0xffe08a, 0x6fd8ff]); } else { this.lines = 1.2; this.director.punch(f.fighters[1].face, 1.3); } break; }
+      case 'giant': { const p = f.fighters[e.side]; v.dust(p.x, 20, 6); v.ring(p.x, 0, 4, 0xff7a3a, { life: 0.6 }); break; }
       case 'cast': {
         const p = f.fighters[e.side], L = LAWS[`${p.id}.${e.law}`];
         v.formula(L.formula, LAW_COLOR[e.law], p.x * 0.35, 2.55);
@@ -205,13 +214,14 @@ export class Stage {
     v.sync(f.entities, c, dt); v.update(dt, this.cam);
     this.arena.update(c, f.time);
     this.views.forEach((w, i) => { w.model.bones.head.getWorldPosition(this.director.heads[i]); this.director.heads[i].y += 0.1; });
-    this.director.update(f, c, realMs / 1000);
+    this.director.tall = Math.max(this.views[0].size, this.views[1].size); this.director.update(f, c, realMs / 1000);
     const filming = this.film.update(f, c, dt, this.cam, this.reduced); if (filming !== this.filming) { this.filming = filming; if (!filming) { this.arena.hidden = false; this.cam.updateProjectionMatrix(); } } if (filming) this.arena.hidden = true; v.curtain = filming;
 
-    f.fighters.forEach((p, i) => { if (p.id === 'ravan') this.views[i].model.cel.userData.aura.value = 10 + (p.state === 'dead' ? 1 : 1 - p.hp / 100); });
+    f.fighters.forEach((p, i) => { const w = this.views[i]; if (p.id === 'ravan') { const u = w.model.cel.userData; u.aura.value = 10 + (p.state === 'dead' ? 1 : 1 - p.hp / 100); u.wake.value = p.form > 0 ? Math.min(1, p.form / 1.4) : 0; } this.mantra.update(i, p, w.size, w.model.root.position.x, c, dt); });
+    if (this.filming || this.entering !== null) this.mantra.hide(); if (f.boss.wake) this.change(f);
     if (this.entering !== null) { this.entrance.update(this.entering, f, this.views[1].model, this.cam, c, this.reduced); this.inside = true; } else if (this.inside) { this.inside = false; this.entrance.stop(this.views[1].model); this.director.reset(); }
     const u = this.overlay.material.uniforms, r = realMs / 1000;
-    const drama = this.entering !== null ? (this.entering < 6 ? 0.62 : 0.2) : f.fighters.some((p) => p.state === 'ultcast') || f.entities.some((e) => BIG.has(e.kind)) ? 0.74 : f.clash ? 0.66 : f.fighters.some((p) => p.state === 'cast' || p.state === 'rush') || f.entities.length ? 0.5 : f.phase === 'ko' ? 0.35 : 0;
+    const drama = this.entering !== null ? (this.entering < 6 ? 0.62 : 0.2) : f.boss.wake || f.boss.grip ? 0.66 : f.fighters.some((p) => p.state === 'ultcast') || f.entities.some((e) => BIG.has(e.kind)) ? 0.74 : f.clash ? 0.66 : f.fighters.some((p) => p.state === 'cast' || p.state === 'rush') || f.entities.length ? 0.5 : f.phase === 'ko' ? 0.35 : 0;
     this.dim += (drama - this.dim) * Math.min(1, r * (drama > this.dim ? 14 : 5)); this.arena.dim = this.filming ? 0 : this.dim;
     this.lines = Math.max(0, this.lines - r * 2.4); this.flash = Math.max(0, this.flash - r * 4.5); this.inv -= r;
     const rush = f.fighters.some((p) => p.state === 'rush') || !!f.clash;
@@ -226,6 +236,11 @@ export class Stage {
     this.renderer.render(this.scene, this.cam); this.post.render(this.renderer);
   }
 
+  /** the final boss shows his true form: a blow of light for the clap, for the arms and for the giant */
+  private change(f: Fight): void {
+    const p = f.fighters[1], v = this.vfx, t = p.form, at = [SHOW.clap - 0.1, SHOW.limbs, SHOW.limbs + 0.35, SHOW.limbs + 0.7, SHOW.tall]; if (t > SHOW.limbs) v.aura(p.x + (Math.random() - 0.5) * 2.4, Math.random() * 2, HUES.ravan);
+    while (this.burst < at.length && t >= at[this.burst]) { const n = this.burst++, big = n === 4; if (big || !n) v.ring(p.x, big ? 0 : 1.3, big ? 7 : 1.6, big ? 0xff5a2a : 0xffc23a, { face: !big, life: 0.4 }); v.sparks(p.x, 1.5, big ? 60 : 9, big ? 15 : 6, HUES.ravan); this.director.shake(big ? 1 : 0.4); if (big) this.lines = 1.1; if (big) { v.crack(p.x, 6); v.debrisBurst(p.x, 30, 11); this.punch(0xffa050, 0.7); this.bodies.blast(p.x, 0.3, 18, 9); } }
+  }
   /** petals, embers or snow, a handful at a time across the picture */
   private airT = 0;
   private weather(dt: number): void {
@@ -237,6 +252,8 @@ export class Stage {
     if (p.state === 'cast' && p.law) v.charge(h.x, h.y, LAW_HUE[p.law], 2);
     if (p.state === 'spcast' || p.state === 'spdash') { v.charge(h.x, h.y, HUES[p.id], 4); v.aura(p.x, p.y, [0xff5c9a, 0xffffff, ...HUES[p.id]]); v.aura(p.x, p.y + 0.7, HUES[p.id]); }
     if (p.state === 'ultcast') { v.charge(h.x, h.y, HUES[p.id], 5); v.aura(p.x, p.y, HUES[p.id]); }
+    if (p.state === 'reach' || p.state === 'grab') v.charge(h.x, h.y, HUES.ravan, 4);
+    if (p.form > 0 && Math.random() < (p.state === 'giant' ? 1 : 0.35)) v.aura(p.x + (Math.random() - 0.5) * view.size, p.y + Math.random() * 1.6 * view.size, HUES.ravan);
     if (p.state === 'rush') { for (let i = 0; i < 4; i++) v.aura(p.x - p.face * Math.random() * 1.2, p.y + 0.6, FIRE); if (Math.random() < 0.6) v.dust(p.x - p.face * 0.5, 2, 4); }
     if (p.state === 'cast') v.aura(p.x, p.y, HUES[p.id]);
     if (p.ult >= 100) { v.aura(p.x, p.y, HUES[p.id]); if (Math.random() < 0.5) v.aura(p.x, p.y + 0.8, HUES[p.id]); }

@@ -134,7 +134,10 @@ export class UI {
   }
   /** the words a scientist chants, in Devanagari and as they sound */
   verse(key: LawKey, side: Side): void {
-    const c = LAWS[key].chant; if (!c) return; const e = this.verseEl; $('b', e).textContent = c.deva; $('small', e).textContent = c.say; e.getAnimations().forEach((a) => a.cancel());
+    const c = LAWS[key].chant; if (c) this.line(c.deva, c.say, side);
+  }
+  line(deva: string, say: string, side: Side): void {
+    const e = this.verseEl; $('b', e).textContent = deva; $('small', e).textContent = say; e.getAnimations().forEach((a) => a.cancel());
     const d = side ? 1 : -1; e.animate([{ opacity: 0, transform: `translateX(calc(-50% + ${d * 30}px))` }, { opacity: 1, transform: 'translateX(-50%)', offset: 0.1 }, { opacity: 1, transform: 'translateX(-50%)', offset: 0.85 }, { opacity: 0, transform: 'translateX(-50%)' }], { duration: 2300, easing: 'ease-out' });
   }
   /** Title card of a special's cutscene: the invention, its formula or verse, and what it means. */

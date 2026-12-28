@@ -81,7 +81,7 @@ export class Game {
     const q = new URLSearchParams(location.search), join = q.get('join');
     if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save); setTimeout(() => void facesReady([...ROSTER]), 1500); this.spirit = new SpiritHud(this.ui, this.audio);
-    this.combos = new ComboHud(this.ui, this.audio, () => this.save.combos, (k) => keyName(this.save.keys[k][0])); this.bossHud = new BossHud(this.ui, this.audio);
+    this.combos = new ComboHud(this.ui, this.audio, () => this.save.combos, (k) => keyName(this.save.keys[k][0])); this.bossHud = new BossHud(this.ui, this.audio, (k) => keyName(this.save.keys[k][0]));
   }
 
   private spirit!: SpiritHud; private combos!: ComboHud; private study = false; private bossHud!: BossHud; private entry: Entry | null = null; private wantEntry = false;
@@ -396,6 +396,7 @@ export class Game {
       case 'swap': A.play('whoosh'); break;
       case 'absorb': A.play('chime'); break;
       case 'reborn': this.slow(0.25, 1.1); break;
+      case 'wake': case 'grab': this.slowT = 0; this.focus = false; ui.threat(null); break;
       case 'whoosh': A.play('whoosh'); break;
       case 'link': A.play('whoosh'); A.play(e.law); break;
       case 'jump': A.play('jump'); if (e.side === me) h.jump++; break;
@@ -412,7 +413,7 @@ export class Game {
   /** First-match coaching: one instruction at a time, cleared by doing it. */
   private guide(real: number): void {
     const s = this.coachStep, f = this.fight, ui = this.ui; if (s < 0) return;
-    if (f.phase !== 'fight' || f.clash) { ui.coach(null); return; }
+    if (f.phase !== 'fight' || f.clash || f.boss.grip || f.boss.wake || f.fighters.some((p) => p.state === 'reach' || p.state === 'giant' || p.state === 'flex')) { ui.coach(null); return; }
     const t = touch.matches, [me, op] = f.fighters, key = (a: Action) => `<kbd>${keyName(this.save.keys[a][0])}</kbd>`, k = (a: Action, b: string) => (t ? `<b>${b}</b>` : key(a)), th = f.threat(op);
     if (s === 9) { this.coachHold -= real; ui.coach('Counter-proof! The right answer is free, faster and hits harder.'); if (this.coachHold <= 0) { this.coachStep = -1; ui.coach(null); } return; }
     if (th && op.state === 'cast') { const a = answerTo(th); ui.coach(`${NAME[op.id]} is using ${LAW_LABEL[th]}. Answer with <span class="g ${a}"></span> ${k(a, LAW_LABEL[a])}`); return; }

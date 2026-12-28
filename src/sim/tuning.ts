@@ -102,7 +102,13 @@ export const OM = { rings: 3, gap: 0.26, speed: 10.5, reach: 5.4 } as const;
 /** Ravan: the crescent sharpens for `edge` seconds; the mountain rises `rise` seconds after its warning, `half` metres to each side; Maya takes the laws away for `mute`. */
 export const RAVAN = { edge: 0.36, rise: 0.55, half: 1.5, mute: 1.8, heads: 10 } as const;
 /** As the final boss, in solo only (see boss.ts): health he rises with, seconds nothing can touch him then, how much faster his energy returns, damage that counts as a critical hit, seconds he shows off after one, damage taken while he does and, thanks to his boon, otherwise, and the seals on his nectar. */
-export const BOSS = { hp: 45, safe: 1.3, energy: 1.5, boon: 0.8, crit: 9, flex: 2, pride: 1.5, seals: 3 } as const;
+export const BOSS = { hp: 45, safe: 1.3, energy: 1.5, boon: 0.64, crit: 9, flex: 2, pride: 2.4, seals: 3 } as const;
+/** Ravan drops his human shape at `at` health; the boss cannot fall below `floor` before he has, and waits at most `wait` seconds for the player's own attacks to end. As the boss that is a scene of `scene` seconds (`again` in later rounds), and from then on his laws come in numbers: each blade and each peak has this share of the power. */
+export const FORM = { at: 50, floor: 40, wait: 1, scene: 3.2, again: 1.7, push: 9, blade: 0.62, blades: 0.32, peak: 0.7, peaks: 0.3, step: 3.1 } as const;
+/** The boss's grip: seconds he reaches visibly, how fast and long he lunges, how high he lifts, how many buttons free you as a man and as Dashanan, how long you have, what a wrong one costs, the throw, and seconds until he may try again. */
+export const GRIP = { windup: 0.6, speed: 15, lunge: 0.3, near: 1.2, lift: 1.3, keys: [4, 5], time: [4.2, 4], slip: 0.25, dmg: 19, kb: 19, open: 1.3, first: 5, every: 9 } as const;
+/** The boss as a giant: when he has grown, when he stomps, when it is over; the wave in the floor, how much of a blow his skin lets through, how long he is open afterwards, and seconds until he may do it again. */
+export const GIANT = { grow: 0.8, stomps: [1.3, 2.15], end: 2.9, dmg: 13, skin: 0.45, open: 0.7, speed: 10.5, reach: 9.6, high: 0.5, first: 0.8, every: 10 } as const;
 /** Gupta Ji: when each look of the binary search halves what is left, and when it strikes. */
 export const SEARCH = { looks: [0.2, 0.38, 0.56], strike: 0.84 } as const;
 /**

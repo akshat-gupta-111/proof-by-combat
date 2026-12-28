@@ -14,16 +14,16 @@ export const ramp = (() => {
 })();
 
 export interface CelMaterial extends THREE.MeshToonMaterial {
-  userData: { rim: { value: THREE.Color }; flash: { value: THREE.Vector4 }; gold: { value: number }; /** Gupta Ji's experience, 0…5: how much of him is blue light */ aura: { value: number }; /** from the packed vertex positions of a downloaded model back to metres */ rest: { value: THREE.Matrix4 } };
+  userData: { rim: { value: THREE.Color }; flash: { value: THREE.Vector4 }; gold: { value: number }; /** Gupta Ji's experience, 0…5: how much of him is blue light */ aura: { value: number }; /** Ravan: 0 a man, 1 the king of the demons in his true colours */ wake: { value: number }; /** from the packed vertex positions of a downloaded model back to metres */ rest: { value: THREE.Matrix4 } };
 }
 
 /** Toon material with a hard rim light and a tintable full-body flash (used for hits and freezes). */
 export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters = {}): CelMaterial {
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp, ...opts }) as CelMaterial;
-  m.userData = { rim: { value: new THREE.Color(rim) }, flash: { value: new THREE.Vector4(1, 1, 1, 0) }, gold: { value: 0 }, aura: { value: 0 }, rest: { value: new THREE.Matrix4() } };
+  m.userData = { rim: { value: new THREE.Color(rim) }, flash: { value: new THREE.Vector4(1, 1, 1, 0) }, gold: { value: 0 }, aura: { value: 0 }, wake: { value: 0 }, rest: { value: new THREE.Matrix4() } };
   m.onBeforeCompile = (s) => {
     s.uniforms.uRim = m.userData.rim;
-    s.uniforms.uFlash = m.userData.flash; s.uniforms.uGold = m.userData.gold; s.uniforms.uAura = m.userData.aura; s.uniforms.uRest = m.userData.rest;
+    s.uniforms.uFlash = m.userData.flash; s.uniforms.uGold = m.userData.gold; s.uniforms.uAura = m.userData.aura; s.uniforms.uWake = m.userData.wake; s.uniforms.uRest = m.userData.rest;
     Object.assign(s.uniforms, detail);
     // projected from the rest pose, so the cloth pattern sticks to the body while it moves
     s.vertexShader = s.vertexShader
@@ -32,12 +32,14 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform vec3 uRim; uniform vec4 uFlash; uniform mat4 uRest; uniform float uGold, uDot, uAura, uClock; uniform sampler2DArray tDetail; uniform float uDetail; varying float vMat; varying vec3 vRest; varying vec3 vRestN;
+        uniform vec3 uRim; uniform vec4 uFlash; uniform mat4 uRest; uniform float uGold, uDot, uAura, uWake, uClock; uniform sampler2DArray tDetail; uniform float uDetail; varying float vMat; varying vec3 vRest; varying vec3 vRestN;
         const float dScale[11] = ${glslFloats(DETAIL_SCALE)}; const float dAmt[11] = ${glslFloats(DETAIL_AMT)};`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         int mId = int(vMat + 0.5); float det = 0.5;
         // champion's outfit: every cloth keeps its light and dark, dyed in gold
         if (uGold > 0.5 && (mId == 3 || mId == 4)) { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(vec3(0.42, 0.17, 0.03), vec3(1.0, 0.76, 0.22), smoothstep(0.0, 0.3, gl)); }
+        // "like a dark storm cloud": his skin turns blue-black, and his eyes burn like torches
+        if (uWake > 0.0 && mId == 1) { vec3 dc = diffuseColor.rgb; float warm = smoothstep(0.02, 0.07, dc.r - dc.b), eye = warm * (1.0 - smoothstep(0.06, 0.14, dc.g / max(0.01, dc.r))) * step(0.3, dc.r), lum = dot(dc, vec3(0.5, 0.4, 0.1)); diffuseColor.rgb = mix(dc, mix(vec3(0.035, 0.05, 0.12), vec3(0.17, 0.24, 0.46), smoothstep(0.02, 0.3, lum)), uWake * warm * (1.0 - eye)); }
         if (uDetail > 0.5 && mId > 0) {
           vec3 w = abs(normalize(vRestN)); w *= w; w *= w; w /= w.x + w.y + w.z; vec3 q = vRest * dScale[mId]; float L = float(mId);
           det = texture(tDetail, vec3(q.xy, L)).r * w.z + texture(tDetail, vec3(q.zy, L)).r * w.x + texture(tDetail, vec3(q.xz, L)).r * w.y;
@@ -72,6 +74,7 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
            vec3 q = (uRest * vec4(vRest, 1.0)).xyz * 26.0, id = floor(q), fr = abs(fract(q) - 0.5); float h = fract(sin(dot(id, vec3(12.9, 78.2, 37.7))) * 43758.5), hurt = uAura - 10.0;
            float on = smoothstep(0.965 - hurt * 0.14, 1.0, 0.5 + 0.5 * sin(uClock * (1.2 + h * 2.4) + h * 40.0)) * step(0.62 - hurt * 0.25, h) * mix(1.0, hurt * 0.8, step(41.0, q.y) * step(float(mId), 1.5)), edge = smoothstep(0.36, 0.47, max(fr.x, max(fr.y, fr.z)));
            outgoingLight = mix(outgoingLight, mix(vec3(0.55, 0.02, 0.03), vec3(1.5, 0.34, 0.16), edge), on * 0.9);
+           if (uWake > 0.0) { if (mId == 1 && diffuseColor.r > 0.3 && diffuseColor.g < diffuseColor.r * 0.14) outgoingLight += vec3(1.6, 0.42, 0.06) * uWake * (0.8 + 0.2 * sin(uClock * 17.0)); outgoingLight += vec3(1.0, 0.36, 0.08) * pow(rimK, 2.5) * uWake * 0.55; }
          } else if (uAura > 0.5) {
            // blue light grows with experience: eyes, hands and hair, circuits, half a machine, all of it
            vec3 q = (uRest * vec4(vRest, 1.0)).xyz; float ey = length((vec2(abs(q.x), q.y) - vec2(0.0435, 1.7306)) * vec2(1.0, 0.85)), eye = (1.0 - smoothstep(0.013, 0.021, ey)) * step(0.1, q.z) * step(float(mId), 1.5);

@@ -1,5 +1,6 @@
 import type { FighterId, Fighter } from '../sim/types';
-import { STRIKES } from '../sim/tuning';
+import { GIANT, GRIP, STRIKES } from '../sim/tuning';
+import { SHOW } from '../boss/body';
 import type { BoneName } from './model';
 import { flexPose } from '../boss/emotes';
 
@@ -77,6 +78,9 @@ const CAST: Record<string, [Pose, Pose]> = {
   'ravan.force': [p({ hips: [0, 24, 0], spine: [-6, 24, 0], chest: [-4, 34, 0], neck: [0, -26, 0], head: [0, -26, 0], armR: [-150, 0, -34], foreR: [-58, 0, 0], armL: [-70, 0, 14], foreL: [-20, 0, 0], y: -0.08 }), p({ hips: [0, -22, 0], spine: [20, -20, 0], chest: [12, -34, 0], neck: [0, 24, 0], head: [-10, 22, 0], armR: [-62, 0, 26], foreR: [-4, 0, 0], armL: [30, 0, 40], foreL: [-40, 0, 0], thighL: [-60, 0, 8], shinL: [56, 0, 0], y: -0.15, fwd: 0.2 })],
   'ravan.field': [p({ spine: [34, 0, 0], chest: [16, 0, 0], head: [-22, 0, 0], armR: [-44, 0, -18], foreR: [-20, 0, 0], handR: [40, 0, 0], armL: [-44, 0, 18], foreL: [-20, 0, 0], handL: [40, 0, 0], thighL: [-80, 0, 14], shinL: [92, 0, 0], thighR: [-30, 0, -14], shinR: [74, 0, 0], y: -0.26 }), p({ spine: [-8, 0, 0], chest: [-10, 0, 0], head: [-14, 0, 0], armR: [-164, 0, -22], foreR: [-16, 0, 0], handR: [-60, 0, 0], armL: [-164, 0, 22], foreL: [-16, 0, 0], handL: [-60, 0, 0], y: -0.04 })],
   'ravan.frame': [p({ spine: [2, 0, 0], head: [8, 0, 0], armR: [-58, 0, -10], foreR: [-108, 30, 0], armL: [-58, 0, 10], foreL: [-108, -30, 0], y: -0.05 }), p({ spine: [4, 0, 0], chest: [2, 10, 0], head: [-4, -8, 0], armR: [-92, 0, -22], foreR: [-6, 0, 0], handR: [-74, 0, 0], armL: [-40, 0, 40], foreL: [-60, 0, 0], y: -0.07 })],
+  // held at arm's length above him, then thrown with the whole body
+  'ravan.throw': [p({ hips: [0, 8, 0], spine: [-8, -8, 0], chest: [-6, -8, 0], neck: [0, 6, 0], head: [-14, 8, 0], armR: [-140, 0, -4], foreR: [-4, 0, 0], handR: [-10, 0, 0], armL: [16, 0, 42], foreL: [-62, 0, 0], thighL: [-20, 0, 12], shinL: [20, 0, 0], thighR: [14, 0, -12], shinR: [14, 0, 0], y: -0.04 }), p({ hips: [0, -18, 0], spine: [38, -26, 0], chest: [18, -24, 0], neck: [0, 18, 0], head: [-26, 20, 0], armR: [-58, 0, 14], foreR: [-6, 0, 0], armL: [46, 0, 40], foreL: [-30, 0, 0], y: -0.14 })],
+  'ravan.giant': [p({}), p({ spine: [-10, 0, 0], chest: [-12, 0, 0], neck: [-4, 0, 0], head: [-12, 0, 0], armR: [-60, 0, -84], foreR: [-34, 0, 0], handR: [-40, 0, 0], armL: [-60, 0, 84], foreL: [-34, 0, 0], handL: [-40, 0, 0], thighL: [-10, 0, 16], shinL: [10, 0, 0], thighR: [8, 0, -16], shinR: [10, 0, 0], y: -0.03 })],
   'ravan.ult': [p({ spine: [-4, 0, 0], chest: [-6, 0, 0], head: [4, 0, 0], armR: [-46, 0, -6], foreR: [-104, 44, 0], handR: [-30, 0, 0], armL: [-46, 0, 6], foreL: [-104, -44, 0], handL: [-30, 0, 0], thighL: [-8, 0, 10], shinL: [10, 0, 0], thighR: [6, 0, -10], shinR: [10, 0, 0], y: -0.02 }), p({ spine: [-10, 0, 0], chest: [-12, 0, 0], head: [-14, 0, 0], armR: [-104, 0, -66], foreR: [-18, 0, 0], handR: [-40, 0, 0], armL: [-104, 0, 66], foreL: [-18, 0, 0], handL: [-40, 0, 0], y: -0.03 })],
   // typing with one hand, then a flick of the wrist
   'gupta.force': [{ ...IDLE.gupta, spine: [4, 0, 0], head: [20, 6, 0], armL: [-46, 0, -4], foreL: [-62, 0, 0], handL: [14, 0, 0] }, p({ ...IDLE.gupta, hips: [0, 20, 0], spine: [2, 14, 0], chest: [0, 20, 0], head: [6, -18, 0], armL: [-92, 0, 8], foreL: [-4, 0, 0], handL: [-58, 0, 0], thighL: [-24, 0, 6], shinL: [18, 0, 0], y: -0.03, fwd: 0.08 })],
@@ -322,6 +326,9 @@ function WIN_MORE(): void { /* poses shared by the cutscenes: what each scientis
   for (const id in S) CAST[id + '.special'] = S[id as FighterId];
 }
 
+/** one knee up to the chest, then all of his weight */
+const STOMP = (right: boolean, down: boolean): Pose => { const a = right ? 'R' : 'L', b = right ? 'L' : 'R', s = right ? -1 : 1; return { spine: [down ? 18 : -10, 0, 0], chest: [down ? 10 : -8, 0, 0], head: [down ? 4 : -8, 0, 0], armR: [down ? -30 : -118, 0, -52], foreR: [-30, 0, 0], armL: [down ? -30 : -118, 0, 52], foreL: [-30, 0, 0], [`thigh${a}`]: [down ? -26 : -104, 0, s * 10], [`shin${a}`]: [down ? 26 : 96, 0, 0], [`thigh${b}`]: [down ? 6 : 2, 0, -s * 10], [`shin${b}`]: [down ? 22 : 6, 0, 0], y: down ? -0.08 : 0 } as Pose; };
+
 const wave = (a: Pose, b: BoneName, r: Rot): void => { const q = a[b] ?? [0, 0, 0]; a[b] = [q[0] + r[0], q[1] + r[1], q[2] + r[2]]; };
 
 /** `last` is the most recent law used, so recoveries keep the right follow-through. `clock` is render time. */
@@ -382,6 +389,20 @@ function pose(f: Fighter, clock: number, last: string): Target {
     case 'spdash': return { pose: f.id === 'patanjali' ? CAST['patanjali.force'][1] : { ...PUNCH_R, spine: [34, 16, 0], y: -0.2 }, rate: 34 };
     case 'scene': return { pose: CAST[`${f.id}.special`][f.t < 1.4 ? 0 : 1], rate: 7 };
     case 'flex': return flexPose(f.emote, f.t);
+    /* ---- the final boss's own moves ---- */
+    case 'reach': return f.t < GRIP.windup ? { rate: 12, pose: { ...COIL, hips: [0, 10, 0], spine: [4, 22, 0], chest: [0, 26, 0], head: [6, -36, 0], armR: [18, 0, -64], foreR: [-96, 0, 0], handR: [-40, 0, 0], armL: [-60, 0, 16], foreL: [-40, 0, 0], y: -0.16 } } : { rate: 40, pose: { ...CAST['ravan.throw'][0], spine: [24, -18, 0], armR: [-96, 0, -4], y: -0.16 } };
+    case 'grab': { const q: Pose = { ...CAST['ravan.throw'][0] }; wave(q, 'armR', [Math.sin(clock * 23) * 1.6, 0, Math.sin(clock * 5) * 2]); return { pose: q, rate: 18 }; }
+    case 'held': { const s = Math.sin(clock * 13), c = Math.cos(clock * 11); return { rate: 18, pose: { spine: [-6, s * 5, 0], chest: [-6, 0, 0], neck: [-10, 0, 0], head: [-20, s * 8, 0], armR: [-58, 26, -12], foreR: [-128 + c * 6, 0, 0], armL: [-58, -26, 12], foreL: [-128 - c * 6, 0, 0], thighL: [-26 - s * 26, 0, 6], shinL: [44 + c * 22, 0, 0], thighR: [-26 + s * 26, 0, -6], shinR: [44 - c * 22, 0, 0], footL: [24, 0, 0], footR: [24, 0, 0] } }; }
+    case 'giant': {
+      const next = GIANT.stomps.find((s) => f.t < s + 0.1), d = next === undefined ? 9 : next - f.t, right = next === GIANT.stomps[1];
+      if (d < 0.06) return { rate: 46, pose: STOMP(right, true) }; if (d < 0.5) return { rate: 11, pose: STOMP(right, false) };
+      return { rate: 9, pose: { ...CAST['ravan.giant'][1], y: 0 } };
+    }
+    // he claps once, bows his head while the arms come out, then opens all of them
+    case 'wake': { const t = f.form, J = Math.sin(clock * 31) * 2;
+      if (t < SHOW.clap) return { rate: 24, pose: { ...IDLE.ravan, head: [4, 0, 0], armR: [-66, t < 0.25 ? -34 : 30, t < 0.25 ? -30 : 0], foreR: [-52, 18, 0], armL: [-66, t < 0.25 ? 34 : -30, t < 0.25 ? 30 : 0], foreL: [-52, -18, 0] } };
+      if (t < SHOW.tall) return { rate: 10, pose: { hips: [0, 20, 0], spine: [16 + J, 0, 0], chest: [8, 0, 0], neck: [2, 0, 0], head: [2 + J, 0, 0], armR: [-30, 0, -34], foreR: [-92, 0, 0], armL: [-30, 0, 34], foreL: [-92, 0, 0], thighL: [-34, 0, 14], shinL: [46, 0, 0], thighR: [-10, 0, -14], shinR: [40, 0, 0], y: -0.14 } };
+      return { rate: 9, pose: { ...CAST['ravan.giant'][1], hips: [0, 20, 0], spine: [-3, 0, 0], chest: [-4, 0, 0], neck: [4, 0, 0], head: [6 + J, 0, 0] } }; }
     case 'caught': return f.t < 3.2 ? { pose: A.guard, rate: 8 } : { pose: A.hit, rate: 26 };
     case 'rush': {
       const q: Pose = { ...COIL }, w = clock * 34, s = Math.sin(w);
