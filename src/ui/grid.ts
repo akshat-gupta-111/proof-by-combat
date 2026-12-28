@@ -1,8 +1,12 @@
 import { type FighterId, type Law } from '../sim/types';
 import { LAW_LABEL, LAWS } from '../meta/laws';
+import { NAME } from '../meta/roster';
+import { portrait } from './faces';
 
 /** Pieces shared by the solo and two-player selection screens. */
-export const face = (id: FighterId): string => `<i style="background-image:url(/faces/${id}.webp)"></i>`;
+export const face = (id: FighterId): string => `<i ${portrait(id)}></i>`;
+/** the name on a tile: the surname, except where that would drop the name itself */
+export const tag = (id: FighterId): string => (id === 'gupta' ? NAME[id] : NAME[id].split(' ').pop()!);
 /** a scientist's four attacks, by name */
 export const kit = (id: FighterId): string => `${(['force', 'field', 'frame'] as Law[]).map((l) => `<div><span class="g ${l}"></span><b>${LAW_LABEL[l]}</b> ${LAWS[`${id}.${l}`].move}</div>`).join('')}<div><span class="g ult"></span><b>Ultimate</b> ${LAWS[`${id}.ult`].move}</div><div><span class="g sp"></span><b>Special</b> ${LAWS[`${id}.special`].move}</div>`;
 

@@ -16,15 +16,19 @@ import { Versus, type Start } from './net/versus';
 import { matchEnded, matchStarted, startStats } from './meta/stats';
 import { SpiritHud } from './spirit/hud';
 import * as screens from './ui/screens';
+import { earn, edgeOf, levelOf, stageOf } from './meta/exp';
+import { facesReady } from './ui/faces';
+import { story } from './ui/story';
 
 type Sound = Parameters<Audio['play']>[0];
 /** what each scientist's laws sound like when they leave the hand */
 const VOICE: Partial<Record<LawKey, Sound>> = {
   'einstein.force': 'photon', 'raman.force': 'photon', 'raman.frame': 'chime', 'raman.ult': 'splash', 'archimedes.ult': 'chime', 'curie.force': 'geiger', 'curie.field': 'geiger', 'curie.frame': 'geiger', 'curie.ult': 'chime',
   'tesla.force': 'zap', 'tesla.field': 'zap', 'tesla.ult': 'zap', 'noether.force': 'chime', 'noether.frame': 'chime', 'noether.ult': 'chime', 'galileo.force': 'whoosh', 'archimedes.force': 'whoosh', 'newton.force': 'whoosh', 'newton.ult': 'train',
+  'gupta.force': 'zap', 'gupta.field': 'chime', 'gupta.frame': 'geiger', 'gupta.ult': 'chime',
   'aryabhata.force': 'whoosh', 'aryabhata.frame': 'whoosh', 'aryabhata.ult': 'clang', 'bhaskara.force': 'clang', 'bhaskara.frame': 'chime', 'bhaskara.ult': 'bees', 'sushruta.force': 'whoosh', 'sushruta.frame': 'chime', 'sushruta.ult': 'clang', 'patanjali.force': 'whoosh', 'patanjali.frame': 'bell', 'patanjali.ult': 'bell',
 };
-const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', ball: 'clang', lever: 'clang', nobel: 'clang', rotor: 'zap', coil: 'zap', glow: 'geiger', wave: 'chime', smoke: 'chime', om: 'bell', bees: 'hit' };
+const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', ball: 'clang', lever: 'clang', nobel: 'clang', rotor: 'zap', coil: 'zap', glow: 'geiger', wave: 'chime', smoke: 'chime', om: 'bell', bees: 'hit', search: 'zap', verbox: 'chime' };
 
 export class Game {
   readonly save = loadSave();
@@ -53,7 +57,7 @@ export class Game {
     const q = new URLSearchParams(location.search), vs = q.get('vs') as FighterId | null, as = q.get('as') as FighterId | null;
     if (import.meta.env.DEV && as && ROSTER.includes(as)) this.side = as;
     if (vs && ROSTER.includes(vs)) { this.rival = vs; this.guest = true; } else this.rival = this.nextRival();
-    stage.onSmash = () => this.audio.play('smash');
+    stage.onSmash = () => this.audio.play('smash'); stage.onBlow = (big) => this.audio.play(big ? 'boom' : 'heavy');
     this.ui = new UI((k, d) => this.press(k, d), () => this.pause()); this.ui.keys(this.save.keys); void readLayout().then(() => this.ui.keys(this.save.keys));
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.mode === 'fight') { this.paused ? this.resume() : this.pause(); return; }
@@ -72,7 +76,7 @@ export class Game {
     // challenge and invitation links go straight to what they promise
     const q = new URLSearchParams(location.search), join = q.get('join');
     if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
-    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save); this.spirit = new SpiritHud(this.ui, this.audio);
+    requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save); setTimeout(() => void facesReady([...ROSTER]), 1500); this.spirit = new SpiritHud(this.ui, this.audio);
   }
 
   private spirit!: SpiritHud;
@@ -102,7 +106,7 @@ export class Game {
     const n = ++this.want;
     try { await this.stage.fetch(side, rival); } catch (e) { if (this.fight.fighters[0].id === side && this.shown) this.ui.toast('That scientist didn’t load. Check your connection.'); else throw e; return; }
     if (n !== this.want || this.mode !== 'menu') return;
-    this.fight = new Fight(side, rival); this.fight.drain(); this.stage.setVenue(home, this.sky.at(-1)!); this.stage.attach(this.fight, golden); this.snap(); this.shown = true;
+    this.fight = new Fight(side, rival); this.fight.drain(); this.stage.setVenue(home, this.sky.at(-1)!); this.stage.attach(this.fight, golden, this.vs ? 0 : stageOf(this.save.exp)); this.snap(); this.shown = true;
     this.ui.refresh(this.save, this.hooks);
   }
   private shown = false;
@@ -111,7 +115,7 @@ export class Game {
   private change(): void { this.audio.play('ui'); this.ui.refresh(this.save, this.hooks); void this.show(); }
 
   private hooks: MenuHooks = {
-    back: () => { this.audio.play('ui'); this.modes(); },
+    back: () => { this.audio.play('ui'); this.who(); },
     state: () => ({ side: this.side, rival: this.rival, duel: !this.trial && duelReady(this.save, this.rival), trial: this.trial }),
     pick: (id) => {
       this.trial = !owns(this.save, id); this.side = id; if (!this.trial) { this.save.side = id; store(this.save); }
@@ -133,10 +137,28 @@ export class Game {
     this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0;
     this.ui.coach(null); this.ui.threat(null); this.ui.clash(false); this.ui.screen('menu');
   }
-  title(): void { this.rest(); this.back = null; screens.title(this.ui, () => { this.audio.play('ui'); this.modes(); }); }
+  title(): void { this.rest(); this.back = null; screens.title(this.ui, () => { this.audio.play('ui'); if (this.save.story || this.save.matches) this.modes(); else this.story(true); }); }
   modes(): void {
     this.vs?.close(); this.vs = null; this.you = 0; this.rest(); this.back = () => this.title();
-    screens.modes(this.ui, this.save, { ...this.hooks, solo: () => { this.audio.play('ui'); this.menu(); }, two: () => { this.audio.play('ui'); this.two(); }, back: () => this.title() });
+    screens.modes(this.ui, this.save, { ...this.hooks, solo: () => { this.audio.play('ui'); this.who(); }, story: () => { this.audio.play('ui'); this.story(); }, two: () => { this.audio.play('ui'); this.two(); }, back: () => this.title() });
+  }
+
+  /** continue as the Dev, or pick somebody already unlocked */
+  private who(): void {
+    this.rest(); this.guest = false; this.trial = false; this.back = () => { this.audio.play('ui'); this.modes(); };
+    const s = this.save, side = this.side; this.side = 'gupta'; const rival = this.nextRival(); this.side = side;
+    screens.who(this.ui, s, { rival, duel: duelReady(s, rival) }, {
+      dev: () => { this.audio.play('ui'); this.side = s.side = 'gupta'; store(s); this.rival = rival; this.locate(() => this.who()); },
+      other: () => { this.audio.play('ui'); const won = owned(s).filter((id) => id !== 'gupta'); if (s.side === 'gupta' && won.length) { s.side = won.at(-1)!; store(s); } this.side = s.side; this.menu(); }, back: () => this.back?.(),
+    });
+  }
+  /** The film. At its end the first fight starts by itself, as it promises. */
+  private story(first = false): void {
+    this.back = null; this.audio.suspend(true);
+    story(this.ui.layer, { sound: this.save.sound }, (ended) => {
+      this.audio.suspend(false); if (!this.save.story) { this.save.story = true; store(this.save); }
+      if (ended && first) { this.side = this.save.side = 'gupta'; store(this.save); this.rival = this.place = 'einstein'; this.placedFor = 'gupta/einstein'; this.trial = false; void this.begin(false); } else this.modes();
+    });
   }
 
   /** `keep` returns from the location screen without forgetting the pairing */
@@ -150,9 +172,9 @@ export class Game {
     const [a, b] = this.fight.fighters; if (a.id !== this.side || b.id !== this.rival || this.shownFight !== this.fight) void this.show().then(() => (this.shownFight = this.fight));
   }
   /** Solo: choose where to fight. Starts on the rival's home ground. */
-  private locate(): void {
+  private locate(from: () => void = () => this.menu(true)): void {
     this.rest(); const pair = `${this.side}/${this.rival}`; if (pair !== this.placedFor) { this.placedFor = pair; this.place = this.rival; }
-    this.back = () => { this.audio.play('ui'); this.menu(true); };
+    this.back = () => { this.audio.play('ui'); from(); };
     const draw = () => screens.places(this.ui, { picked: this.place, choosing: true, title: 'Choose the fight location', go: this.trial ? `Try ${NAME[this.side]}` : duelReady(this.save, this.rival) ? `Duel ${NAME[this.rival]}` : 'Fight here', back: 'Back', note: `${NAME[this.side]} against ${NAME[this.rival]}` }, {
       pick: (id) => { if (id === this.place) return; this.audio.play('ui'); this.place = id; draw(); this.look(id, this.sky.at(-1)!); }, go: () => void this.begin(false), back: () => this.back?.(),
     });
@@ -170,19 +192,19 @@ export class Game {
       // straight back in for a rematch; otherwise the versus card covers the loading
       if (duel || key !== this.last2 || !this.stage.ready(me, foe)) {
         const place = PLACES[home], card = this.ui.versus(me, foe, { duel, trial: this.trial, place: place[0], year: place[1], tries: s.duels[foe] ?? 0 });
-        await this.stage.fetch(me, foe); await new Promise((r) => setTimeout(r, 380)); // let the card finish sliding in
+        await Promise.all([this.stage.fetch(me, foe), facesReady([me, foe]), new Promise((r) => setTimeout(r, 380))]); // let the card finish sliding in
         this.stage.setVenue(home, this.sky[this.matchNo % this.sky.length]); this.stage.warmUp(me, foe); card.ready(); await card.go;
       }
     } catch { this.busy = false; this.ui.close(); this.menu(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); return; }
     this.busy = false; this.last2 = key; this.duel = duel; this.daily = daily;
     if (this.trial) { s.trial = today(); store(s); }
     matchStarted(daily ? 'daily' : duel ? 'duel' : this.trial ? 'trial' : 'solo', me, foe);
-    const lvl = duel ? duelLevel(s, foe) : botLevel(s), mods = daily ? experimentFor().mods : NO_MODS;
+    const lvl = duel ? duelLevel(s, foe) : botLevel(s), dev = me === 'gupta', mods = { ...(daily ? experimentFor().mods : NO_MODS), edge: dev ? edgeOf(s.exp) : 1 };
     this.fight = new Fight(me, foe, mods); this.bot = new Bot(1, lvl, s.habits);
-    this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(home, this.sky[this.matchNo++ % this.sky.length]); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden);
+    this.mode = 'fight'; this.stage.menu = false; this.stage.setVenue(home, this.sky[this.matchNo++ % this.sky.length]); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden, stageOf(s.exp));
     this.tally = { counters: 0, parries: 0, perfect: false }; this.landed = {}; this.hurt = { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
     this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
-    this.ui.close(); this.ui.begin(this.fight); this.ui.screen('fight'); this.audio.intensity(0.8);
+    this.ui.close(); this.ui.begin(this.fight, 0, false, dev ? levelOf(s.exp) : 0); this.ui.screen('fight'); this.audio.intensity(0.8);
     if (document.hidden) this.pause();
   }
   pause(): void {
@@ -229,7 +251,7 @@ export class Game {
     const live = () => this.vs === v && v.match === s.m && (v.phase === 'load' || v.phase === 'fight'), home = s.place, sky = (['day', 'sunset', 'night'] as const)[s.sky];
     this.rest(); this.want++; this.posed = ''; this.back = () => this.leave(); this.ui.close();
     const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[home][0], year: PLACES[home][1], tries: 0 });
-    try { await this.stage.fetch(s.a, s.b); await new Promise((r) => setTimeout(r, 380)); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
+    try { await Promise.all([this.stage.fetch(s.a, s.b), facesReady([s.a, s.b]), new Promise((r) => setTimeout(r, 380))]); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
     if (!live()) return; this.stage.setVenue(home, sky); this.stage.warmUp(s.a, s.b); card.ready(); await card.go;
     if (!live()) return; await v.whenLoaded(); if (!live()) return;
     this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b); matchStarted('two', s.a, s.b, v.side === 0);
@@ -253,7 +275,7 @@ export class Game {
     if (this.vs) { this.finishTwo(this.vs); return; }
     const s = this.save, won = this.fight.winner === 0, foe = this.fight.fighters[1], wasDaily = this.daily && s.daily !== today();
     for (const [k, n] of Object.entries(this.landed) as [LawKey, number][]) s.laws[k] = (s.laws[k] ?? 0) + n;
-    const readyBefore = ROSTER.filter((id) => duelReady(s, id)), r = settle(s, { won, ...this.tally, daily: wasDaily && won }); if (this.daily && won) s.daily = today(); s.coached = true;
+    const readyBefore = ROSTER.filter((id) => duelReady(s, id)), exp = this.side === 'gupta' ? earn(s, { won, rank: rankOf(s.rating), counters: this.tally.counters, parries: this.tally.parries, duel: this.duel }) : null, r = settle(s, { won, ...this.tally, daily: wasDaily && won }); if (this.daily && won) s.daily = today(); s.coached = true;
     const unlocked = this.duel && won ? foe.id : null; if (unlocked) { s.unlocked.push(unlocked); delete s.duels[unlocked]; } else if (this.duel) s.duels[foe.id] = (s.duels[foe.id] ?? 0) + 1;
     const gold = won && this.tally.counters >= 3 && !s.gold.includes(this.side); if (gold) s.gold.push(this.side);
     const question = this.ui.pickQuestion(Object.keys(this.landed) as LawKey[], s.asked + s.matches);
@@ -262,16 +284,16 @@ export class Game {
     const tip = won ? (this.tally.counters ? `${this.tally.counters} counter-proof${this.tally.counters > 1 ? 's' : ''} landed.` : 'Try answering a law next time: it’s free.') : this.tally.counters || !this.hurt[this.worst()] ? '' : `Answer ${LAW_LABEL[this.worst()]} laws with ${LAW_LABEL[answerTo(this.worst())]}.`;
     // what happens on the big button: a duel that is waiting, a new rival after a win, or a rematch
     const wasGuest = this.guest, wasTrial = this.trial, rematch = !won && !(this.trial && trialFor(s) === null && !owns(s, this.side)); this.guest = false; this.trial = false;
-    const { next, primary, go } = this.plan(s, { won, rematch, unlocked, foe: foe.id, wasGuest, wasTrial, readyBefore });
-    this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary }, {
-      again: go, menu: () => { this.audio.play('ui'); this.menu(); },
+    const { next, primary, go, other, stay } = this.plan(s, { won, rematch, unlocked, foe: foe.id, wasGuest, wasTrial, readyBefore });
+    this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary, exp, other: other ?? '' }, {
+      again: go, other: () => stay?.(), menu: () => { this.audio.play('ui'); this.menu(); },
       answer: (ok) => { s.asked++; if (ok) { s.right++; s.rating += 10; } store(s); this.audio.play(ok ? 'right' : 'wrong'); return s.rating; },
       share: (b) => void this.share(b, won, foe.id),
     });
   }
-  private plan(s: Save, o: { won: boolean; rematch: boolean; unlocked: FighterId | null; foe: FighterId; wasGuest: boolean; wasTrial: boolean; readyBefore: FighterId[] }): { next: string; primary: string; go: () => void } {
+  private plan(s: Save, o: { won: boolean; rematch: boolean; unlocked: FighterId | null; foe: FighterId; wasGuest: boolean; wasTrial: boolean; readyBefore: FighterId[] }): { next: string; primary: string; go: () => void; other?: string; stay?: () => void } {
     const up = nextUp(s), who = (id: FighterId) => (id === 'noether' && !duelReady(s, id) ? 'the last challenger' : NAME[id]), home = () => { if (!owns(s, this.side)) this.side = s.side; };
-    if (o.unlocked) { const id = o.unlocked; return { next: up && !up.ready ? `Next: ${who(up.id)}, about ${up.wins} win${up.wins > 1 ? 's' : ''} away.` : up ? `${NAME[up.id]} wants a word too.` : 'That is the whole roster. Q.E.D.', primary: `Play as ${NAME[id]}`, go: () => { this.side = s.side = id; store(s); this.rival = this.nextRival(); this.locate(); } }; }
+    if (o.unlocked) { const id = o.unlocked; return { next: up && !up.ready ? `Next: ${who(up.id)}, about ${up.wins} win${up.wins > 1 ? 's' : ''} away.` : up ? `${NAME[up.id]} wants a word too.` : 'That is the whole roster. Q.E.D.', primary: `Continue as ${NAME[s.side]}`, go: () => { this.side = s.side; this.rival = this.nextRival(); this.locate(); }, other: `Play as ${NAME[id]}`, stay: () => { this.side = s.side = id; store(s); this.rival = this.nextRival(); this.locate(); } }; }
     const fresh = up?.ready && !o.readyBefore.includes(up.id) ? up.id : null;
     const lost = this.duel && !o.won ? `${NAME[o.foe]} will be a little easier next time.` : '';
     const next = fresh ? `${NAME[fresh]} has heard about you and wants a duel.` : lost || (o.wasTrial && !owns(s, this.side) ? `Win ${NAME[this.side]} over in a duel to keep playing as them.` : up && !up.ready ? `About ${up.wins} win${up.wins > 1 ? 's' : ''} to ${who(up.id)}.` : '');

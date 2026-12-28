@@ -3,6 +3,7 @@ import type { FighterId } from '../sim/types';
 import { ball, bar, box, canvasTex, cyl, paint, ring, type Geo } from './kit';
 import { lattice, MAT, rng } from './textures';
 import { hermitage, kusumapura, ujjain, varanasi } from './venuesIndia';
+import { throneRoom } from './venuesGupta';
 
 export type Sky = 'day' | 'sunset' | 'night' | 'azure' | 'radium' | 'storm' | 'cosmos';
 /** A venue is plain data plus a few animated extras; Arena merges and lights it. */
@@ -241,4 +242,4 @@ function symmetry(): Venue {
 /* merged by position + colour only; used for the unlit rainbow */
 function mergeAll(g: Geo[]): Geo { const p: number[] = [], c: number[] = []; for (const q of g) { p.push(...q.attributes.position.array); c.push(...q.attributes.color.array); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return o; }
 
-export const VENUES: Record<FighterId, () => Venue> = { newton: orchard, einstein: station, galileo: pisa, raman: ship, archimedes: harbour, curie: shed, tesla: coilLab, noether: symmetry, aryabhata: kusumapura, bhaskara: ujjain, sushruta: varanasi, patanjali: hermitage };
+export const VENUES: Record<FighterId, () => Venue> = { gupta: throneRoom, newton: orchard, einstein: station, galileo: pisa, raman: ship, archimedes: harbour, curie: shed, tesla: coilLab, noether: symmetry, aryabhata: kusumapura, bhaskara: ujjain, sushruta: varanasi, patanjali: hermitage };

@@ -7,6 +7,7 @@ export interface Bio {
   line: string; watch: LawKey; tip: string;
 }
 export const BIO: Record<FighterId, Bio> = {
+  gupta: { name: 'Gupta Ji', full: 'Gupta Ji', years: 'The Dev', style: 'One hand in the pocket, always', line: 'I’ll keep one hand in my pocket. It’s only fair.', watch: 'gupta.force', tip: 'His chips double with every wave. The third one is the one to jump.' },
   newton: { name: 'Newton', full: 'Isaac Newton', years: '1642–1727', style: 'Closes in, hits hard', line: 'I have stood on the shoulders of giants. You may stand over there.', watch: 'newton.force', tip: 'He speeds up the whole way across. Meet him early, before he has built up speed.' },
   einstein: { name: 'Einstein', full: 'Albert Einstein', years: '1879–1955', style: 'Controls space and time', line: 'Time is relative. Yours is running out.', watch: 'einstein.field', tip: 'The collapse pulls harder the closer you are. Walk out early.' },
   galileo: { name: 'Galileo', full: 'Galileo Galilei', years: '1564–1642', style: 'Swings, drops, moves the floor', line: 'I drop things from towers. Do look up.', watch: 'galileo.force', tip: 'The pendulum always swings back, and always on the same beat. Jump it twice.' },
@@ -24,6 +25,10 @@ export const NAME = Object.fromEntries(Object.entries(BIO).map(([k, v]) => [k, v
 
 /** rivalries worth a line of their own */
 const PAIR: Partial<Record<`${FighterId}/${FighterId}`, string>> = {
+  'gupta/einstein': 'One bent space and time. The other just wants to ship by Friday.',
+  'gupta/newton': 'Newton had an apple. Gupta Ji has a deadline.',
+  'gupta/noether': 'Nothing is lost, she proved. He has backups anyway.',
+  'gupta/aryabhata': 'One helped give the world its numbers. The other only needs two of them.',
   'newton/einstein': 'Two theories of gravity. One of them bends.',
   'newton/galileo': 'Newton’s first law began as Galileo’s idea.',
   'einstein/noether': 'Einstein called her a creative mathematical genius. He meant it.',

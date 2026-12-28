@@ -16,7 +16,7 @@ export interface FighterModel {
   shadow: THREE.SkinnedMesh;
 }
 
-const RIM: Record<FighterId, number> = { newton: 0xffa040, einstein: 0x7fc8ff, galileo: 0xff8a70, raman: 0xff8ad0, archimedes: 0x5ff0dc, curie: 0xa8ff80, tesla: 0xb0a0ff, noether: 0xffe6a0, aryabhata: 0x9ab0ff, bhaskara: 0xffc070, sushruta: 0xa0ffc0, patanjali: 0xffd890 };
+const RIM: Record<FighterId, number> = { gupta: 0x7fc0ff, newton: 0xffa040, einstein: 0x7fc8ff, galileo: 0xff8a70, raman: 0xff8ad0, archimedes: 0x5ff0dc, curie: 0xa8ff80, tesla: 0xb0a0ff, noether: 0xffe6a0, aryabhata: 0x9ab0ff, bhaskara: 0xffc070, sushruta: 0xa0ffc0, patanjali: 0xffd890 };
 
 /** Skinned mesh flattened onto the ground plane; stencil keeps overlapping limbs from double-darkening. */
 function shadowMaterial(): THREE.MeshBasicMaterial {
@@ -56,7 +56,7 @@ async function load(id: FighterId): Promise<FighterModel> {
     if ((o as THREE.Bone).isBone) bones[o.name as BoneName] = o as THREE.Bone;
   });
   const ids = body.geometry.getAttribute('_mat'); if (ids) { body.geometry.setAttribute('mat', ids); body.geometry.deleteAttribute('_mat'); }
-  const cel = celMaterial(RIM[id]);
+  const cel = celMaterial(RIM[id]); root.updateMatrixWorld(true); cel.userData.rest.value.multiplyMatrices(body.skeleton.bones[0].matrixWorld, body.skeleton.boneInverses[0]);
   body.material = cel;
   body.frustumCulled = false; body.castShadow = body.receiveShadow = true; body.layers.enable(REFLECT);
   const twin = (mat: THREE.Material, order: number) => {

@@ -1,6 +1,6 @@
 # Proof by Combat: developer guide
 
-A 3D browser fighting game where the attacks are laws of physics. Twelve scientists, twelve arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
+A 3D browser fighting game where the attacks are laws of physics. One developer and twelve scientists, thirteen arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
 
 Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
 
@@ -22,6 +22,7 @@ Development shortcuts:
 - `window.game` and `window.stage` exist in dev. `stage.stats()` prints draw calls, triangles and the quality tier.
 - `/model.html?ids=curie,tesla` is a model turntable. Add `&face` for close-ups.
 - `const s = await import('/dev/sheet.js'); await s.scenes(['newton'], [0.7, 2.4, 3.9])` in the console draws a contact sheet of a cutscene; `s.moves(['newton'], ['force', 'ult'], [24, 58, 76])` does the same for attacks. Reload afterwards.
+- `node tools/film.mjs` records the story film again (needs ffmpeg and the dev server); `--tall` makes the upright one. The music is `dev/score.js`, timed to the cuts; `--sound` puts new music under films already recorded. `/dev/film.html?at=3,12,20` shows single moments of it.
 - Clear `localStorage` to replay the first-time experience.
 
 ## The game in one minute
@@ -30,7 +31,9 @@ Development shortcuts:
 - Answering a rival's announced law with the family that beats it is free, faster and stronger. The same family at the same moment starts a clash. A guard tapped at the last instant is a parry.
 - Everyone also has a **special move**, once per match, at half health or less: a dash that, if it connects, plays a cutscene of that scientist's invention and then deals `SPECIAL_DMG`, the same for all. A guard stops it, a jump avoids it.
 - After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
-- Newton, Einstein and the four Indian scientists are free. The rest are won in duels that open as the player ranks up. Nothing is sold and nothing earned is taken away.
+- Everyone starts as **Gupta Ji, the Dev**. The scientists are won in duels, in the order of `TRAVEL` in `save.ts`: Einstein at once, Newton after him, the rest as the player ranks up. Nothing is sold and nothing earned is taken away: players from before keep the six who used to be free.
+- Solo always offers two ways on: continue with the Dev, or play as somebody already unlocked (`screens.who`).
+- Gupta Ji collects **experience** (`src/meta/exp.ts`): levels 1 to 20, up to 25% more damage, and six stages of blue light. Solo only, so two-player matches stay equal.
 
 ## Architecture
 
@@ -51,6 +54,9 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `admin.html`, `src/admin/`, `api/stats.mjs` | The owner's statistics page at `/admin` |
 | `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
 | `src/ui/` | `screens.ts`: title, modes, lobby, two-player character select, location select. `ui.ts`: HUD, solo character select, Controls sheet and touch controls in plain DOM and CSS. `grid.ts`: sizes the selection grids to fit any number of tiles |
+| `src/ui/faces.ts`, `story.ts` | Portraits kept in memory (always use `portrait()` or `paintFace()`, never a bare `/faces/` address); the film player |
+| `src/render/gupta.ts`, `attacksGupta.ts`, `venuesGupta.ts` | Gupta Ji: laptop and Claude Suite, attack visuals, throne room. His blue light is in `toon.ts` (`uAura`) |
+| `dev/film.js`, `tools/film.mjs` | The story film, made of real scenes and fights, and its recorder |
 | `src/audio/audio.ts` | Synthesised music and effects |
 | `src/render/stage.ts` | Owns the renderer. Loads fighters, turns events into effects |
 | `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the arenas, small geometry helpers. `venuesIndia.ts` holds four of them |
@@ -137,7 +143,7 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 7. **Arena:** see the next section.
 8. **Texts:** five entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
 9. **Special move:** a `<id>.special` law text, two poses under `<id>.special` in `poses.ts`, and a set in `BUILD` in `cutscene.ts`. Everything in a set must be a function of the scene time `t`, with particles as the only exception.
-10. **Unlocking:** set the rank in `GATE` in `save.ts`. Noether is the hidden final challenger and Galileo opens after the first win; both have special cases in `save.ts` and `ui.ts`.
+10. **Unlocking:** set the rank in `GATE` and the place in the journey in `TRAVEL`, both in `save.ts`. Noether is the hidden final challenger and Newton opens after Einstein; both have special cases in `save.ts` and `ui.ts`.
 11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 

@@ -5,8 +5,8 @@ import { match } from '../match';
 const env: Record<string, string | undefined> = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
 
 /**
- * One quarter of the roster against everybody, as a file of its own so the quarters run side by side.
- * Later scientists are harder to play well, never stronger: the CPU plays all twelve equally well.
+ * Three of the roster against everybody, as a file of its own so the parts run side by side.
+ * Later scientists are harder to play well, never stronger: the CPU plays everyone equally well.
  */
 export function quarter(q: number): void {
   const mine = ROSTER.slice(q * 3, q * 3 + 3);

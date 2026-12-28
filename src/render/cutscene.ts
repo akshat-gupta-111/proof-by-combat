@@ -41,6 +41,20 @@ function beam(glsl: Glsl, color: number, w: number) {
 
 type Build = (glsl: Glsl, o: THREE.Group) => Omit<Set, 'o'>;
 const BUILD: Record<FighterId, Build> = {
+  /* the suit itself hangs on his bones (gupta.ts); here is the workshop it flies in from */
+  gupta: (glsl, o) => {
+    const code = canvasTex(512, 512, (c) => { c.font = '600 24px ui-monospace, Menlo, Consolas, monospace'; const K = ['suit.assemble({', '  boots: true,', '  gloves: 2,', '  helmet: "last",', '})', 'await suit.ready;', 'rival.hold();', 'git push --force']; for (let i = 0; i < 17; i++) { c.fillStyle = i % 4 === 1 ? '#ffb880' : '#9fe0ff'; c.fillText(K[i % 8], 18, 32 + i * 29); } });
+    const panes = [-5.4, -3.1, 3.1, 5.4].map((x, i) => { const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ map: code, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), q = quad(2.1, 3, m), b = quad(2.2, 3.1, new THREE.MeshBasicMaterial({ color: 0x0a2858, transparent: true, opacity: 0.55, depthWrite: false, fog: false, side: THREE.DoubleSide })); b.position.z = -0.02; g.add(b, q); g.position.set(x, 3 + (i % 2) * 0.5, -4.4 + (i % 3 ? 0.4 : 1.2)); g.rotation.y = -x * 0.09; o.add(g); return g; });
+    const hoops = [0, 1, 2].map((i) => { const m = glsl(`void main(){ ${RAD} float q=smoothstep(.03,0.,abs(r-.9))+smoothstep(.015,0.,abs(r-.8))*step(.35,fract(a*2.8648+t)); gl_FragColor=vec4(mix(vec3(.2,.6,1.),vec3(1.,.7,.4),${(i % 2).toFixed(1)})*q*k*1.4,1.); }`, {}), q = quad(3.2, 3.2, m, true); o.add(q); return { m, q }; });
+    const gantry = solid([-1, 1].flatMap((s) => [bar([CX + s * 1.7, 0, -1.6], [CX + s * 1.7, 4.2, -1.6], 0.09, 0x2b2a38, M.iron), bar([CX + s * 1.7, 3.3, -1.6], [CX + s * 0.8, 3.7, -1.2], 0.07, 0xd9774f, M.iron), ball(0.16, CX + s * 1.7, 3.3, -1.6, 0x8f93a6, M.iron)]).concat(bar([CX - 1.8, 4.2, -1.6], [CX + 1.8, 4.2, -1.6], 0.1, 0x2b2a38, M.iron)), 0xffb080); o.add(gantry);
+    return { look: { top: 0x040818, low: 0x1c3a78, glow: 0xff9a5a, floor: 0x2a3352, stars: 0.25, rays: 0.2 }, view: (u) => { const a = 0.55 - u * 1.25, near = seg(u, 0.12, 0.4), cx = mix(CX + 0.4, VX - 0.4, near), R = mix(6.2, 5.0, near) - u * 0.4; return [cx + Math.sin(a) * R, mix(0.7, 1.35, u), Math.cos(a) * R, cx, 1.55, 0, 46]; }, tick: (t, c, emit) => {
+      panes.forEach((g, i) => { const k = seg(t, 0.15 + i * 0.12, 0.6 + i * 0.12) * (1 - seg(t, STRIKE, STRIKE + 0.3)); g.visible = k > 0.01; g.scale.set(1, Math.max(0.01, k), 1); g.position.y = 3 + (i % 2) * 0.5 + Math.sin(c * 1.2 + i) * 0.08; });
+      hoops.forEach(({ m, q }, i) => { const k = seg(t, 0.3 + i * 0.12, 0.6) * (1 - seg(t, 1.4, 1.7)); q.visible = k > 0.01; q.position.set(CX, 0.1 + ((c * 0.9 + i / 3) % 1) * 2.4, 0); tk(m, c, k); });
+      gantry.visible = t < 1.9; if (t > 0.42 && t < 1.55) for (let i = 0; i < 3; i++) emit({ x: CX + rand(-0.6, 0.6), y: rand(0.2, 2.1), z: rand(-0.3, 0.6), vx: rand(-3, 3), vy: rand(0, 4), g: 9, life: 0.35, s0: 0.1, str: 4 }, pick([0xffffff, 0xffd090, 0x6fd8ff]));
+      if (t > 1.7 && t < 2) for (let i = 0; i < 6; i++) emit({ x: CX + seg(t, 1.72, 1.98) * 3.2 - rand(0, 1), y: rand(0.6, 1.5), z: rand(-0.3, 0.3), vx: -rand(2, 8), life: 0.35, s0: 0.4, s1: 0.05 }, pick([0xffffff, 0x9fe4ff, 0x3aa8ff]));
+      if (t > 3.05 && t < 3.36) for (let i = 0; i < 4; i++) emit({ x: 0.5 + rand(-0.5, 0.5), y: 1.5 + rand(-0.5, 0.5), z: 0.4, vx: rand(-1, 1), life: 0.25, s0: 0.35, s1: 0.02 }, pick([0xffffff, 0x9fe4ff, 0xff9a5a]));
+    } };
+  },
   /* white light in, seven colours out */
   newton: (glsl, o) => {
     const glass = glsl('void main(){ float f=pow(1.-abs(dot(n,v)),1.6); gl_FragColor=vec4((vec3(.4,.65,1.)*(.12+f*.7)+vec3(1.)*smoothstep(.8,1.,f)*.6)*k,1.); }', {}), pr = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 1.7, 3).rotateX(Math.PI / 2).rotateZ(Math.PI), glass), edge = solid([-0.85, 0.85].map((z) => ring(1.5, 0.035, 0, 0, z, 0xffffff, 0, 3).rotateZ(Math.PI / 2)), 0xffffff, 0.006); const g = new THREE.Group(); g.add(pr, edge); g.position.set(0, 3.2, -2.6); o.add(g);

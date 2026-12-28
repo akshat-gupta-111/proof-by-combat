@@ -51,7 +51,7 @@ export class Director {
       case 'specialcast': this.play(this.eyes(F[e.side], e.side, P)); break;
       case 'sceneEnd': this.reset(); break;
       case 'ultcast': this.play(this.eyes(F[e.side], e.side, P), this.hero(F[e.side], P)); break;
-      case 'ultfire': { const p = F[e.side], o = f.other(p); this.play(p.id === 'newton' || p.id === 'raman' || p.id === 'aryabhata' ? this.onTheTracks(p, o, f, P) : p.id === 'einstein' ? this.fallingSun(o, f, P) : p.id === 'archimedes' || p.id === 'tesla' || p.id === 'sushruta' ? this.heavens(o, P) : this.orbit(o, P, p.id === 'noether' ? 1.45 : p.id === 'curie' ? 1.25 : 0.95)); break; }
+      case 'ultfire': { const p = F[e.side], o = f.other(p); this.play(p.id === 'newton' || p.id === 'raman' || p.id === 'aryabhata' ? this.onTheTracks(p, o, f, P) : p.id === 'einstein' ? this.fallingSun(o, f, P) : p.id === 'archimedes' || p.id === 'tesla' || p.id === 'sushruta' ? this.heavens(o, P) : p.id === 'gupta' ? this.orbit(p, P, 0.6) : this.orbit(o, P, p.id === 'noether' ? 1.45 : p.id === 'curie' ? 1.25 : 0.95)); break; }
       case 'hit': {
         const ult = /\.(ult|special)$/.test(e.key), d = F[e.side];
         this.punch(e.dir || 1, ult ? 1.5 : e.heavy ? 0.55 + e.dmg * 0.016 : 0.1 + e.dmg * 0.012);
@@ -107,7 +107,7 @@ export class Director {
     // --- gameplay framing
     if (this.menu && this.solo) {
       // wide screens: left of the panel. Tall screens: above it.
-      const d = tall ? 9.6 : 5.3, half = tan * d; this.a.set(tall ? A.x : A.x + half * asp * 0.66, 1.35, d); this.b.set(this.a.x + Math.sin(clock * 0.22) * 0.05, tall ? 1 - half * 0.36 : 0.72, 0); this.a.x += Math.sin(clock * 0.22) * 0.35;
+      const d = tall ? 9.6 : 5.3, half = tan * d; this.a.set(tall ? A.x : A.x + half * asp * 0.66, 1.35, d); this.b.set(this.a.x + Math.sin(clock * 0.22) * 0.05, tall ? 1 - half * 0.48 : 0.72, 0); this.a.x += Math.sin(clock * 0.22) * 0.35;
     } else if (this.menu) { const d = Math.max(7.2, 3.5 / (tan * asp)); this.a.set(Math.sin(clock * 0.22) * 1.3, 1.65 + Math.sin(clock * 0.3) * 0.12, d); this.b.set(0, tall ? 1.05 : 1.12, 0); }
     else {
       const mid = (A.x + B.x) / 2, top = Math.max(A.y, B.y), half = Math.abs(A.x - B.x) / 2 + (tall ? 0.95 : 1.65), d = Math.max(tall ? 7 : 5.9, half / (tan * asp) + 0.6, ((2.75 + top) / (tan * 2)) * 0.9);

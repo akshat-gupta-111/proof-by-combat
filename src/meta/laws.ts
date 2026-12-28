@@ -16,6 +16,36 @@ export const WHY: Record<Law, string> = {
 };
 
 export const LAWS: Record<LawKey, LawInfo> = {
+  'gupta.force': {
+    key: 'gupta.force', law: 'force', shout: 'Ship it!', move: 'Chip burst', formula: 'N = N₀ · 2^(t/2)', name: 'Moore’s law', year: '1965', short: 'Doubling',
+    plain: 'The number of parts on a computer chip doubles about every two years.',
+    inGame: 'Three waves of chips fly out: one, then two, then four. Each wave hurts twice as much as the one before, so the last is the one to jump.',
+    real: 'Gordon Moore first guessed a doubling every year. In 1975 he changed it to every two years, and the industry kept pace with that for decades.',
+  },
+  'gupta.field': {
+    key: 'gupta.field', law: 'field', shout: 'Found you!', move: 'Binary search', formula: 'log₂ n', name: 'Binary search', year: '1946', short: 'Search',
+    plain: 'To find something in a sorted list, look in the middle, throw away the wrong half, and repeat.',
+    inGame: 'Three looks each halve the ground you could be standing on, then what is left goes up. Run once the third look has settled.',
+    real: 'Twenty looks are enough to find one name among a million sorted names, because twenty doublings make more than a million.',
+  },
+  'gupta.frame': {
+    key: 'gupta.frame', law: 'frame', shout: 'While true!', move: 'Infinite loop', formula: 'while (true) { }', name: 'The halting problem', year: '1936', short: 'Loop',
+    plain: 'A program can repeat itself for ever, and no program can always tell in advance which ones will.',
+    inGame: 'Whoever is caught stumbles three times in a row before the loop lets go.',
+    real: 'Alan Turing proved this in 1936, before there was an electronic computer to run a program on.',
+  },
+  'gupta.ult': {
+    key: 'gupta.ult', law: null, shout: 'Access denied!', move: 'Verbox', formula: 'deny( * )', name: 'Policy as code', year: 'today', short: 'Verbox',
+    plain: 'Write the rules down as code, and a machine can check every action before it happens.',
+    inGame: 'A butterfly guards Gupta Ji for four seconds. Only another ultimate gets through, he moves faster, and it dives at his rival four times. The dives add up to half of any other ultimate.',
+    real: 'Verbox is one of the Dev’s own projects. It checks what an AI agent is about to do, and stops it when the rules say no. Its sign is an orange butterfly.',
+  },
+  'gupta.special': {
+    key: 'gupta.special', law: null, shout: 'Suit up!', move: 'Claude Suite', formula: 'human + AI', name: 'Working with a machine', year: 'today', short: 'Special',
+    plain: 'A person decides what should be built. A machine helps to build it faster.',
+    inGame: 'The dash calls in the iron suit. It closes around Gupta Ji and does the talking: both hands are out of the pockets now.',
+    real: 'This game was made that way: the Dev built it together with Claude, an AI.',
+  },
   'newton.force': {
     key: 'newton.force', law: 'force', shout: 'Second law!', move: 'Infinite acceleration', formula: 'F = ma', name: 'Newton’s second law', year: '1687', short: 'F = ma',
     plain: 'Push harder and an object speeds up faster. Give it more mass and it speeds up less.',
@@ -407,6 +437,13 @@ export const LAW_KEYS = Object.keys(LAWS) as LawKey[];
 
 export interface Question { key: LawKey; q: string; a: [string, string, string]; right: 0 | 1 | 2 }
 export const QUESTIONS: Question[] = [
+  { key: 'gupta.force', q: 'Double something ten times. It is now about…', a: ['Ten times as big', 'A hundred times as big', 'A thousand times as big'], right: 2 },
+  { key: 'gupta.force', q: 'Moore’s law is about the number of…', a: ['Parts on a chip', 'Bugs in a program', 'Computers in the world'], right: 0 },
+  { key: 'gupta.field', q: 'Binary search only works if the list is…', a: ['Short', 'Sorted', 'Full of numbers'], right: 1 },
+  { key: 'gupta.field', q: 'A list doubles in length. Binary search needs…', a: ['One more look', 'Twice as many looks', 'Half as many looks'], right: 0 },
+  { key: 'gupta.frame', q: 'Can one program always tell whether any other program will stop?', a: ['Yes, with enough memory', 'No, that is proven', 'Nobody knows'], right: 1 },
+  { key: 'gupta.frame', q: 'Who proved it, in 1936?', a: ['Alan Turing', 'Gordon Moore', 'Isaac Newton'], right: 0 },
+  { key: 'gupta.ult', q: '“Policy as code” means the rules are…', a: ['Kept secret', 'Written so a machine can check them', 'Printed on paper'], right: 1 },
   { key: 'newton.force', q: 'Same push, twice the mass. What happens to the acceleration?', a: ['It halves', 'It doubles', 'Nothing'], right: 0 },
   { key: 'newton.force', q: 'What does the “a” in F = ma stand for?', a: ['Area', 'Acceleration', 'Altitude'], right: 1 },
   { key: 'newton.field', q: 'Move twice as far from a planet. Its pull on you becomes…', a: ['Half', 'A quarter', 'Zero'], right: 1 },

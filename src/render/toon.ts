@@ -3,7 +3,7 @@ import { DETAIL_AMT, DETAIL_SCALE, detailTexture } from './textures';
 
 const glslFloats = (a: number[]) => `float[](${a.map((x) => x.toFixed(3)).join(',')})`;
 /** shared by every cel surface; uDetail = 0 turns texturing off on the lowest tier */
-export const detail = { tDetail: { value: detailTexture() }, uDetail: { value: 1 }, uDot: { value: 5 } };
+export const detail = { tDetail: { value: detailTexture() }, uDetail: { value: 1 }, uDot: { value: 5 }, uClock: { value: 0 } };
 
 /** Three-step cel ramp shared by every lit surface. */
 export const ramp = (() => {
@@ -14,16 +14,16 @@ export const ramp = (() => {
 })();
 
 export interface CelMaterial extends THREE.MeshToonMaterial {
-  userData: { rim: { value: THREE.Color }; flash: { value: THREE.Vector4 }; gold: { value: number } };
+  userData: { rim: { value: THREE.Color }; flash: { value: THREE.Vector4 }; gold: { value: number }; /** Gupta Ji's experience, 0…5: how much of him is blue light */ aura: { value: number }; /** from the packed vertex positions of a downloaded model back to metres */ rest: { value: THREE.Matrix4 } };
 }
 
 /** Toon material with a hard rim light and a tintable full-body flash (used for hits and freezes). */
 export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters = {}): CelMaterial {
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp, ...opts }) as CelMaterial;
-  m.userData = { rim: { value: new THREE.Color(rim) }, flash: { value: new THREE.Vector4(1, 1, 1, 0) }, gold: { value: 0 } };
+  m.userData = { rim: { value: new THREE.Color(rim) }, flash: { value: new THREE.Vector4(1, 1, 1, 0) }, gold: { value: 0 }, aura: { value: 0 }, rest: { value: new THREE.Matrix4() } };
   m.onBeforeCompile = (s) => {
     s.uniforms.uRim = m.userData.rim;
-    s.uniforms.uFlash = m.userData.flash; s.uniforms.uGold = m.userData.gold;
+    s.uniforms.uFlash = m.userData.flash; s.uniforms.uGold = m.userData.gold; s.uniforms.uAura = m.userData.aura; s.uniforms.uRest = m.userData.rest;
     Object.assign(s.uniforms, detail);
     // projected from the rest pose, so the cloth pattern sticks to the body while it moves
     s.vertexShader = s.vertexShader
@@ -32,7 +32,7 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform vec3 uRim; uniform vec4 uFlash; uniform float uGold, uDot; uniform sampler2DArray tDetail; uniform float uDetail; varying float vMat; varying vec3 vRest; varying vec3 vRestN;
+        uniform vec3 uRim; uniform vec4 uFlash; uniform mat4 uRest; uniform float uGold, uDot, uAura, uClock; uniform sampler2DArray tDetail; uniform float uDetail; varying float vMat; varying vec3 vRest; varying vec3 vRestN;
         const float dScale[11] = ${glslFloats(DETAIL_SCALE)}; const float dAmt[11] = ${glslFloats(DETAIL_AMT)};`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         int mId = int(vMat + 0.5); float det = 0.5;
@@ -61,10 +61,29 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
              outgoingLight = outgoingLight * 0.72 + vec3(1.0, 0.9, 0.62) * band * 0.42;
            } else if (mId == 2) { // the ring of light across combed hair
              float ring = smoothstep(0.30, 0.38, normal.y + (det - 0.5) * 0.5) * (1.0 - smoothstep(0.50, 0.58, normal.y + (det - 0.5) * 0.5));
-             outgoingLight += vec3(0.22, 0.21, 0.24) * ring;
+             // jet-black hair shines less, or it would look grey
+             outgoingLight += vec3(0.22, 0.21, 0.24) * ring * mix(0.12, 1.0, smoothstep(0.02, 0.05, dot(diffuseColor.rgb, vec3(0.34))));
            } else if (mId == 5 || mId == 10) {
              vec3 rr = reflect(-vv, normal); outgoingLight += vec3(0.20, 0.19, 0.17) * smoothstep(0.62, 0.7, rr.y + (det - 0.5) * 0.4);
            }
+         }
+         if (uAura > 0.5) {
+           // blue light grows with experience: eyes, hands and hair, circuits, half a machine, all of it
+           vec3 q = (uRest * vec4(vRest, 1.0)).xyz; float ey = length((vec2(abs(q.x), q.y) - vec2(0.0435, 1.7306)) * vec2(1.0, 0.85)), eye = (1.0 - smoothstep(0.013, 0.021, ey)) * step(0.1, q.z) * step(float(mId), 1.5);
+           vec3 hot = vec3(0.72, 0.95, 1.0), blue = vec3(0.10, 0.48, 1.0); float pulse = 0.75 + 0.25 * sin(uClock * 3.0), glowK = 0.0;
+           float mech = uAura > 4.5 ? 1.0 : uAura > 3.5 ? smoothstep(0.004, -0.004, q.x) : 0.0;
+           if (uAura > 1.5) { float hand = step(q.y, 0.965) * step(0.18, abs(q.x)) * step(float(mId), 1.5) * step(0.7, q.y); float vein = 1.0 - smoothstep(0.0, 0.2, abs(sin(q.y * 95.0 + sin(q.x * 130.0) * 1.6 + q.z * 70.0))); glowK += hand * (0.28 + vein); if (mId == 2) glowK += smoothstep(1.86, 2.02, q.y) * 0.55 * smoothstep(0.35, 0.9, sin(q.x * 150.0 + q.z * 60.0)); }
+           if (uAura > 2.5 && mId != 1 && mId != 2 && q.y < 1.56) {
+             vec2 g = vec2(atan(q.x, q.z + 0.02) * 2.6, q.y * 9.0), id = floor(g), fr = fract(g); float h = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5), ln = h < 0.42 ? abs(fr.x - 0.5) : h < 0.78 ? abs(fr.y - 0.5) : min(abs(fr.x - 0.5), abs(fr.y - 0.5));
+             float run = 0.35 + 0.65 * smoothstep(0.75, 1.0, sin(q.y * 7.0 - uClock * 4.0 + h * 6.3)); glowK += (1.0 - smoothstep(0.035, 0.09, ln)) * step(h, 0.9) * run + (1.0 - smoothstep(0.07, 0.12, length(fr - 0.5))) * step(0.78, h);
+           }
+           if (mech > 0.0) {
+             float lum = dot(outgoingLight, vec3(0.3, 0.6, 0.1)); vec3 steel = mix(vec3(0.01, 0.045, 0.22), vec3(0.07, 0.34, 1.0), smoothstep(0.02, 0.55, lum + 0.1)); float seam = 1.0 - smoothstep(0.02, 0.05, abs(fract(q.y * 7.5) - 0.5)); if (mId == 1 && q.y > 1.6) seam = max(1.0 - smoothstep(0.002, 0.0042, abs(abs(q.x) - 0.062)), 1.0 - smoothstep(0.0015, 0.0036, abs(q.y - 1.79)));
+             outgoingLight = mix(outgoingLight, steel, mech * (1.0 - eye)); glowK += seam * mech * 0.9; if (mId == 2) glowK += mech * 0.35 * step(0.6, sin(q.x * 190.0 + q.y * 30.0));
+             float edge = 1.0 - smoothstep(0.0, 0.006, abs(q.x)); if (uAura < 4.5) glowK += edge * 1.4;
+           }
+           float fres = pow(rimK, 3.0) * (uAura - 1.0) * 0.16; outgoingLight = mix(outgoingLight, mix(blue, hot, min(1.0, glowK * 0.7)), min(1.0, glowK * pulse)) + blue * (max(0.0, fres) + max(0.0, glowK - 0.6) * 0.5);
+           outgoingLight = mix(outgoingLight, mix(vec3(0.03, 0.4, 1.3), hot * 1.3, 1.0 - smoothstep(0.002, 0.0095, ey)), eye * (0.86 + 0.14 * pulse));
          }
          outgoingLight = mix(outgoingLight, uFlash.rgb, uFlash.a);
          #include <opaque_fragment>`,

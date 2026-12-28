@@ -9,15 +9,13 @@ import '@fontsource/tiro-devanagari-sanskrit/latin.css';
 import '@fontsource/tiro-devanagari-sanskrit/latin-ext.css';
 import './ui/ui.css';
 import './ui/brand.css';
-// the old inline icon still sits in index.html beside a line another branch is editing; delete both once that is merged
-document.querySelector('link[rel=icon][href^="data:"]')?.remove();
 
 const bar = document.querySelector<HTMLElement>('#boot b')!;
 const fail = (msg: string) => { const b = document.querySelector('#boot')!; b.innerHTML = '<strong>Proof by Combat</strong><p></p>'; b.querySelector('p')!.textContent = msg; };
 
 /** start fetching this player's scientists while the engine is still downloading */
 function preload(): void {
-  let side = 'newton'; try { side = JSON.parse(localStorage.getItem('proof-by-combat/1') ?? '{}').side ?? side; } catch { /* first visit */ }
+  let side = 'gupta'; try { side = JSON.parse(localStorage.getItem('proof-by-combat/1') ?? '{}').side ?? side; } catch { /* first visit */ }
   if (!/^[a-z]+$/.test(side)) return;
   const l = document.createElement('link'); Object.assign(l, { rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: `/models/${side}.glb` }); document.head.append(l);
 }

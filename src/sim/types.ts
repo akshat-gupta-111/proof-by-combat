@@ -1,5 +1,5 @@
 /** The whole roster, in unlock order. */
-export const ROSTER = ['newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'] as const;
+export const ROSTER = ['gupta', 'newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'] as const;
 export type FighterId = (typeof ROSTER)[number];
 export type Law = 'force' | 'field' | 'frame';
 export type Side = 0 | 1;
@@ -65,6 +65,8 @@ export interface Fighter {
   flip: number; numb: number; root: number;
   /** seconds until the fighter is carried back to loopX */
   loopT: number; loopX: number;
+  /** seconds of Verbox left: nothing but an ultimate gets through, and he moves faster */
+  shield: number;
 }
 
 export const ENTITY_KINDS = [
@@ -72,6 +74,7 @@ export const ENTITY_KINDS = [
   'pendulum', 'ball', 'deck', 'moons', 'ray', 'wave', 'shift', 'sea', 'lever', 'water', 'tip', 'mirrors',
   'alpha', 'glow', 'decay', 'nobel', 'arc', 'rotor', 'resonance', 'coil', 'momentum', 'burst', 'rotate', 'symmetry',
   'sine', 'eclipse', 'spin', 'circle', 'wheel', 'pull', 'cycle', 'bees', 'needle', 'smoke', 'marma', 'kit', 'breath', 'om', 'nirodha', 'limbs',
+  'chips', 'search', 'loop', 'verbox',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 export interface Entity {
@@ -119,5 +122,6 @@ export type GameEvent =
   | { type: 'ko'; loser: Side; time: boolean; perfect: boolean }
   | { type: 'over'; winner: Side };
 
-export interface Mods { gravity: number; energy: number; damage: number; clocks: number }
-export const NO_MODS: Mods = { gravity: 1, energy: 1, damage: 1, clocks: 1 };
+/** `edge` multiplies what side 0 deals: the player's experience, solo only */
+export interface Mods { gravity: number; energy: number; damage: number; clocks: number; edge: number }
+export const NO_MODS: Mods = { gravity: 1, energy: 1, damage: 1, clocks: 1, edge: 1 };

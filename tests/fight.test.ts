@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Fight } from '../src/sim/fight';
 import { answerTo, BEATS, ROSTER, type FighterId, type GameEvent, type Input, type Law } from '../src/sim/types';
-import { BEES, SPECIAL_DMG } from '../src/sim/tuning';
+import { BEES, SPECIAL_DMG, VERBOX } from '../src/sim/tuning';
 import { match } from './match';
 
 const N: Input = { move: 0, guard: false };
@@ -76,8 +76,8 @@ describe('guarding', () => {
 describe('ultimates', () => {
   for (const id of ROSTER) it(`${id} ultimate always does the same total damage`, () => {
     const f = ready(id, 'newton'); f.fighters[0].ult = 100; f.fighters[1].used = ['force', 'field', 'frame']; f.step({ ...N, ult: true }, N);
-    const hits = run(f, 260).flatMap((e) => (e.type === 'hit' && e.key === `${id}.ult` ? [e.dmg] : []));
-    expect(hits).toHaveLength(id === 'curie' ? 2 : id === 'noether' ? 3 : id === 'bhaskara' ? 4 : id === 'patanjali' ? 8 : 1); expect(hits.reduce((x, y) => x + y, 0)).toBeCloseTo(34, 1);
+    const hits = run(f, 420).flatMap((e) => (e.type === 'hit' && e.key === `${id}.ult` ? [e.dmg] : []));
+    expect(hits).toHaveLength(id === 'curie' ? 2 : id === 'noether' ? 3 : id === 'bhaskara' ? 4 : id === 'patanjali' ? 8 : id === 'gupta' ? 4 : 1); expect(hits.reduce((x, y) => x + y, 0)).toBeCloseTo(id === 'gupta' ? 34 * VERBOX.power : 34, 1);
   });
 });
 

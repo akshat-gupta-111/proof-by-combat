@@ -126,10 +126,11 @@ function polygonise({ sdf, lo, hi, cell }) {
 }
 
 /** outline width multiplier per part; tiny facial features carry their own ink */
-const INK = { eyes: 0, iris: 0, glint: 0, lips: 0, glasses: 0.25, vial: 0.5, chain: 0.2, beard: 0.6, trim: 0.3, jtrim: 0.25, brooch: 0.5, buttons: 0.3, pupil: 0, lids: 0, creases: 0, brows: 0.3, skin: 0.6, moustache: 0.55, wbuttons: 0.45, lapel: 0.3, hem: 0.5, cufftrim: 0.3, lace: 0.6, buckles: 0.5, cravat: 0.65, tie: 0.5, shirtcollar: 0.5, hand: 0.7, tilak: 0, thread: 0.2, beads: 0.45, jewel: 0.4, tools: 0.35, hoop: 0.4 };
+const INK = { frames: 0.1, tag: 0, stripe: 0, placket: 0, studs: 0, pen: 0, pocket: 0, dial: 0, strap: 0.35, case: 0.35, eyes: 0, iris: 0, glint: 0, lips: 0, glasses: 0.25, vial: 0.5, chain: 0.2, beard: 0.6, trim: 0.3, jtrim: 0.25, brooch: 0.5, buttons: 0.3, pupil: 0, lids: 0, creases: 0, brows: 0.3, skin: 0.6, moustache: 0.55, wbuttons: 0.45, lapel: 0.3, hem: 0.5, cufftrim: 0.3, lace: 0.6, buckles: 0.5, cravat: 0.65, tie: 0.5, shirtcollar: 0.5, hand: 0.7, tilak: 0, thread: 0.2, beads: 0.45, jewel: 0.4, tools: 0.35, hoop: 0.4 };
 /** material id per part, see MAT in src/render/textures.ts */
 const MATS = {
   shared: { skin: 1, hand: 1, hair: 2, brows: 2, moustache: 2, beard: 2 },
+  gupta: { shirt: 7, collar: 7, placket: 7, pocket: 7, sleeve: 7, roll: 7, arms: 1, neckline: 1, trousers: 4, shoes: 5, soles: 5, frames: 10, tag: 7, stripe: 7, studs: 6, pen: 6, strap: 10, case: 10 },
   newton: { coat: 4, skirt: 4, sleeve: 4, cuff: 4, collar: 4, breeches: 4, waistcoat: 4, cravat: 7, lace: 7, boots: 5, wbuttons: 6, lapel: 6, hem: 6, cufftrim: 6, buckles: 6 },
   galileo: { robe: 4, robeskirt: 4, cape: 4, sleeve: 4, trim: 5, belt: 5, hem: 5, bigcollar: 7, lace: 7, wbuttons: 6, shoes: 5, soles: 5 },
   raman: { turban: 7, band: 7, jacket: 4, lapel: 4, sleeve: 4, trousers: 4, shirt: 7, shirtcollar: 7, cuff: 7, tie: 7, hanky: 7, shoes: 5, soles: 5 },
@@ -217,6 +218,8 @@ function headSkin(o) {
     d = smin(d, ell(x, y, z, 0, 1.662, 0.022, o.jaw, 0.078, 0.076), 0.05);
     d = smin(d, sph(x, y, z, 0.012, 1.596, 0.074, o.chin), 0.045);
     d = smin(d, sph(x, y, z, 0.053, 1.678, 0.06, o.cheek), 0.03);
+    // a round face: full cheeks that run into a soft, short jaw
+    if (o.round) { const r = o.round; d = smin(d, ell(x, y, z, 0.042, 1.66, 0.028, 0.042 + 0.008 * r, 0.04 + 0.008 * r, 0.048 + 0.006 * r), 0.03); d = smin(d, ell(x, y, z, 0, 1.63, 0.034, 0.054 + 0.01 * r, 0.036 + 0.004 * r, 0.052 + 0.004 * r), 0.035); }
     d = smin(d, cap(x, y, z, [0, 1.728, 0.096], [0.055, 1.733, 0.074], 0.015), 0.022);
     d = smax(d, -sph(x, y, z, 0.037, 1.703, 0.121, 0.024), 0.02);
     // nose
@@ -230,15 +233,15 @@ function headSkin(o) {
     // smile lines and cheek hollows
     d = smax(d, -cap(x, y, z, [0.022, 1.663, 0.112], [0.04, 1.622, 0.098], o.fold), 0.012);
     // ears
-    d = smin(d, ell(x, y, z, 0.099, 1.69, -0.008, 0.013, 0.032, 0.02), 0.012);
+    const e = o.round ? 0.006 : 0; d = smin(d, ell(x, y, z, 0.099 + e, 1.69, -0.008 - e, 0.013 + e * 0.4, 0.032, 0.02), 0.012 - e);
     // neck
     d = smin(d, cap(x, y, z, [0, 1.62, -0.022], [0, 1.46, -0.03], 0.053, 0.062), 0.035);
     return d;
   };
 }
-function face(b, { skin, o, white = 0xfdf6e8, iris, ink = 0x1c1420, brow, browColor, wrinkles, lip, eye: K = 1.55 }) {
+function face(b, { skin, o, white = 0xfdf6e8, iris, ink = 0x1c1420, brow, browColor, wrinkles, lip, eye: K = 1.55, shade }) {
   const hd = rigid('head');
-  b.part('skin', skin, W.neck, ...hb([-0.13, 1.44, -0.15], [0.13, 1.88, 0.17]), 0.0062, H(headSkin(o)), { keep: 0.34, err: 0.003 });
+  b.part('skin', skin, W.neck, ...hb([-0.13, 1.44, -0.15], [0.13, 1.88, 0.17]), 0.0062, H(headSkin(o)), { keep: 0.34, err: 0.003, shade });
   const eye = (f) => H((x, y, z) => f(abs(x), y, z));
   // anime eyes: tall, dark-lashed, with a large iris and two glints
   const h = 0.0115 * K, top = 1.7 + h * 1.02;
@@ -890,7 +893,76 @@ async function patanjali() {
   await b.write();
 }
 
-const sculptors = { newton, einstein, galileo, raman, archimedes, curie, tesla, noether, aryabhata, bhaskara, sushruta, patanjali };
+/* ---------- GUPTA JI, the Dev ---------- */
+async function gupta() {
+  const b = new Builder('gupta'); seed = 197;
+  const skin = 0xb87c55, black = 0x131116, green = 0x1f4a38, deep = 0x143226, coal = 0x2b2c38, silver = 0xc9d0dc, gold = 0xe0b050;
+  // light stubble, only a soft shadow on the skin
+  const stubble = (x0, y0, z0) => { const x = abs(x0) / HS, y = (y0 - HY) / HS + HY, z = z0 / HS; const jaw = sstep(1.672, 1.628, y - x * 0.35) * sstep(-0.02, 0.04, z), tache = sstep(0.011, 0.004, abs(y - 1.6455 + x * 0.12)) * sstep(0.038, 0.024, x) * sstep(0.08, 0.1, z), lips = sstep(0.028, 0.02, x) * sstep(0.0135, 0.008, abs(y - 1.6285)); return 1 - max(0.44 * jaw, 0.42 * tache) * (1 - lips); };
+  face(b, { skin, iris: 0x4a2a1c, browColor: black, eye: 1.45, shade: stubble, o: { round: 0.3, jaw: 0.0765, chin: 0.0275, cheek: 0.034, nose: 0.002, noseTip: 0.0118, wing: 0.0108, fold: 0.0008 }, brow: browArc(0.0005, 1.08, 0.0058, 0.0085), wrinkles: (x, y, z) => cap(x, y, z, [0, 1.6282, 0.1075], [0.03, 1.6335, 0.0995], 0.0018, 0.001), lip: 0xa0604f });
+  // rectangular black frames with a pale tag on each temple
+  const rect = (x, y) => { const qx = abs(x - 0.0405) - 0.0225, qy = abs(y - 1.6945) - 0.0145; return hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - 0.0105; };
+  b.part('frames', 0x101016, rigid('head'), ...hb([-0.13, 1.65, -0.05], [0.13, 1.75, 0.16]), 0.0025, H((x0, y, z) => {
+    const x = abs(x0), zf = 0.123 - max(0, x - 0.03) * 0.3; let d = hypot(rect(x, y), z - zf) - 0.0024;
+    d = min(d, smax(abs(rect(x, y)) - 0.0034, max(abs(z - zf) - 0.0026, 1.712 - y), 0.001));
+    d = min(d, cap(x, y, z, [0, 1.709, 0.129], [0.01, 1.707, 0.1255], 0.0028)); return min(d, cap(x, y, z, [0.07, 1.713, 0.109], [0.108, 1.708, -0.012], 0.0036, 0.003));
+  }), { keep: 0.5, err: 0.002 });
+  b.part('tag', 0xe8ecf4, rigid('head'), ...hb([-0.12, 1.7, 0.04], [0.12, 1.725, 0.11]), 0.0022, H((x0, y, z) => { const x = abs(x0), t = (z - 0.05) / 0.045; return max(abs(x - mix(0.0935, 0.079, clamp(t, 0, 1))) - 0.0022, abs(y - 1.7115) - 0.0031, abs(z - 0.073) - 0.014); }), { keep: 0.5 });
+  // hair: full on top, in separate locks thrown from a part on his right up and across to his left
+  const top = (x, z) => 1.752 + 0.114 * sqrt(max(0.05, 1 - (x / 0.103) ** 2 - ((z + 0.022) / 0.118) ** 2));
+  const line = (x, z) => mix(mix(1.655, 1.69, sstep(-0.05, -0.015, z)), 1.803 - 0.25 * max(0, abs(x) - 0.05), sstep(0.03, 0.06, z));
+  const P = [];
+  // the wave at the front: every lock rises, turns over and ends in a point of its own
+  for (const [k, z0, lift, reach, back] of [[0, 0.07, 0.03, 0.086, -0.004], [1, 0.062, 0.041, 0.106, -0.012], [2, 0.05, 0.035, 0.094, -0.026], [3, 0.038, 0.041, 0.107, -0.03], [4, 0.022, 0.033, 0.097, -0.036], [5, 0.004, 0.034, 0.104, -0.036], [6, -0.016, 0.025, 0.098, -0.034], [7, -0.038, 0.021, 0.1, -0.03], [8, -0.06, 0.013, 0.094, -0.02], [9, -0.08, 0.007, 0.088, -0.01]]) {
+    const at = (x, l, dz) => { const z = z0 + dz; return [x, top(x, z) + l, z]; }, w = k % 2 ? 1 : 0.86;
+    P.push(curve([at(-0.05, 0.003, 0), at(-0.026, 0.002 + lift * 0.3, 0.012 * (1 - k / 9)), at(0.022, 0.001 + lift * 0.36, back * 0.35), at(0.066, 0.004 + lift * 0.52, back * 0.75), [reach, top(0.085, z0 + back) + lift * 0.15 - 0.004, z0 + back]], [0.012, 0.0165 * w, 0.0165 * w, 0.0145 * w, 0.0012], 6));
+    P.push(curve([at(-0.046, 0.004, -0.004), at(-0.072, 0.009, -0.006), [-0.0975, 1.79, z0 * 0.84 - 0.008], [-0.1, 1.748, z0 * 0.8 - 0.012]], [0.009, 0.011, 0.0085, 0.0015], 5));
+  }
+  // two loose strands over the forehead, and short points at the temples and the nape
+  P.push(curve([[-0.03, 1.848, 0.066], [-0.004, 1.85, 0.09], [0.024, 1.832, 0.104], [0.034, 1.806, 0.102]], [0.009, 0.0095, 0.0062, 0.001], 6), curve([[0.02, 1.855, 0.06], [0.05, 1.85, 0.08], [0.073, 1.828, 0.08], [0.081, 1.797, 0.07]], [0.011, 0.0105, 0.0065, 0.001], 6));
+  for (let i = 0; i < 17; i++) { const az = mix(1.5, 2 * PI - 1.5, i / 16), a = onSkull(az, 0.15, 1.0), e = onSkull(az + 0.08, -0.5 - rnd() * 0.12, 0.96); P.push(curve([a, onSkull(az + 0.03, -0.2, 1.01), e], [0.013, 0.0105, 0.0018], 5)); }
+  for (const s of [1, -1]) P.push(tube([[s * 0.095, 1.76, 0.028], [s * 0.0965, 1.72, 0.03], [s * 0.094, 1.682, 0.031]], [0.012, 0.0095, 0.004]));
+  combed(b, black, P, { weights: (x, y) => { const k = sstep(1.88, 2.0, y) * 0.3; return [['head', 1 - k], ['hair', k]]; }, base: (x, y, z) => { const q = mix(0.003, 0.009, sstep(1.72, 1.82, y)); return smax(ell(x, y, z, 0, 1.752, -0.022, 0.1 + q, 0.112 + q, 0.115 + q), line(x, z) - y, 0.007); }, hi: [0.19, 2.0, 0.17], blend: 0.0012, shade: (x, y, z) => mix(0.75, 1.5, sstep(1.7, 1.98, y)) * (1 + 0.55 * max(0, sin(z * 210 + x * 45 + sin(x * 60) * 0.8)) ** 3) });
+  // a dark green shirt worn open at the neck, outside the trousers, sleeves rolled to the elbow
+  const T = torsoOf({ c: 0.18, cz: 0.127, w: 0.15, wz: 0.118, sh: 0.192 });
+  const cloth = (x, y, z, q) => smin(T(x, y, z, 0.018 + q), ell(x, y, z, 0, 1.02, 0, 0.166 + q, 0.17, 0.122 + q), 0.07) + folds(x, y, z, 0.0055) * sstep(1.44, 1.25, y);
+  const vee = (x, y) => abs(x) - max(0, (y - 1.4) * 0.44), hemY = (x) => 0.905 + 0.055 * sstep(0.08, 0.17, abs(x));
+  b.part('shirt', green, (x, y) => (y < 1.05 ? W.skirt(x, y) : W.torso(x, y)), [-0.31, 0.87, -0.21], [0.31, 1.62, 0.22], 0.009, (x, y, z) => { let d = smax(cloth(x, y, z, 0), hemY(x) - y, 0.008); d = smax(d, -cap(x, y, z, [0, 1.64, -0.02], [0, 1.56, 0], 0.1, 0.082), 0.005); return z > 0 && y > 1.38 ? smax(d, -smax(vee(x, y), -cloth(x, y, z, -0.014), 0.004), 0.004) : d; }, { keep: 0.32 });
+  b.part('placket', deep, (x, y) => (y < 1.05 ? W.skirt(x, y) : W.torso(x, y)), [-0.03, 0.88, 0.05], [0.03, 1.42, 0.22], 0.0048, (x, y, z) => smax(abs(cloth(x, y, z, 0.002)) - 0.0045, max(abs(x) - 0.0165, y - 1.405, hemY(0) + 0.004 - y, -z), 0.002), { keep: 0.34 });
+  b.part('studs', silver, W.torso, [-0.02, 0.95, 0.08], [0.02, 1.4, 0.23], 0.0032, (x, y, z) => { let d = 9; for (let i = 0; i < 5; i++) d = min(d, smax(hypot(x, y - 1.375 + i * 0.092) - 0.0075, abs(cloth(x, y, z, 0.007)) - 0.004, 0.002)); return d; }, { keep: 0.4 });
+  b.part('neckline', skin, CHEST, [-0.09, 1.38, 0.02], [0.09, 1.6, 0.18], 0.006, (x, y, z) => smax(cloth(x, y, z, -0.0105), max(vee(x, y) - 0.004, 1.398 - y, -z + 0.02), 0.003), { keep: 0.4 });
+  // one folded collar: round the neck at the back, lying open in two points at the front
+  b.part('collar', 0x265a45, CHEST, [-0.19, 1.41, -0.16], [0.19, 1.61, 0.2], 0.0048, (x0, y, z) => {
+    const x = abs(x0), a = Math.atan2(x, z + 0.015), r = hypot(x, z + 0.015), front = sstep(1.5, 0.5, a), roof = 1.578 - 0.034 * front, foot = mix(1.512, 1.446, sstep(1.25, 0.62, a)), fall = max(0, roof - y);
+    const body = smin(r - 0.08 - fall * (0.5 + 0.12 * front), cloth(x, y, z, 0.009), 0.012), gap = 0.012 + fall * 0.62 - x;
+    return smax(abs(body) - 0.0058, max(y - roof, foot - y, r - mix(0.128, 0.166, front), z > 0 ? gap : -9), 0.0045);
+  }, { keep: 0.42, err: 0.002 });
+  b.part('pocket', deep, CHEST, [0.03, 1.24, 0.05], [0.16, 1.38, 0.21], 0.0048, (x, y, z) => smax(abs(cloth(x, y, z, 0.004)) - 0.004, max(abs(x - 0.092) - 0.036, abs(y - 1.31) - 0.042, -z), 0.003), { keep: 0.36 });
+  b.part('pen', gold, CHEST, [0.09, 1.28, 0.08], [0.13, 1.4, 0.22], 0.003, (x, y, z) => smax(abs(cloth(x, y, z, 0.011)) - 0.004, max(abs(x - 0.108) - 0.0036, abs(y - 1.338) - 0.034, -z), 0.002), { keep: 0.45 });
+  for (const s of [1, -1]) {
+    const [l, h] = s > 0 ? [0.1, 0.37] : [-0.37, -0.1];
+    b.part('sleeve', green, W.arm, [l, 1.12, -0.15], [h, 1.62, 0.15], 0.0088, (x0, y, z) => { const x = abs(x0); let d = sph(x, y, z, 0.21, 1.47, -0.01, 0.074); d = smin(d, cap(x, y, z, [0.228, 1.44, -0.01], [0.236, 1.16, -0.01], 0.067, 0.06), 0.04); return max(d + folds(x, y, z, 0.006), 1.155 - y); }, { keep: 0.3 });
+    b.part('roll', deep, W.arm, [l, 1.1, -0.12], [h, 1.24, 0.12], 0.0062, (x, y, z) => { const r = hypot(abs(x) - 0.236, z + 0.01); return min(hypot(r - 0.056, (y - 1.158) * 0.62) - 0.0125, hypot(r - 0.057, (y - 1.194) * 0.62) - 0.0115); }, { keep: 0.34 });
+    b.part('arms', skin, W.arm, [l, 0.92, -0.1], [h, 1.2, 0.1], 0.0072, (x0, y, z) => { const x = abs(x0); let d = cap(x, y, z, [0.236, 1.2, -0.01], [0.24, 0.95, -0.002], 0.046, 0.0275); d = smin(d, ell(x, y, z, 0.24, 1.1, -0.006, 0.047, 0.075, 0.049), 0.03); return max(d, 0.94 - y); }, { keep: 0.34 });
+  }
+  // a steel watch on his left wrist
+  const wr = (x, y, z) => hypot(x - 0.24, z + 0.001);
+  b.part('strap', silver, W.arm, [0.18, 0.94, -0.06], [0.3, 1.01, 0.06], 0.0036, (x, y, z) => smax(abs(wr(x, y, z) - 0.0335) - 0.0042 - 0.0009 * abs(sin(Math.atan2(x - 0.24, z) * 14)), abs(y - 0.976) - 0.0125, 0.003), { keep: 0.45 });
+  b.part('case', silver, W.arm, [0.25, 0.94, -0.04], [0.31, 1.02, 0.04], 0.003, (x, y, z) => smax(hypot(y - 0.976, z) - 0.0245, abs(x - 0.279) - 0.0072, 0.003), { keep: 0.5 });
+  b.part('dial', 0x1b3fa8, W.arm, [0.27, 0.94, -0.04], [0.31, 1.02, 0.04], 0.0026, (x, y, z) => smax(hypot(y - 0.976, z) - 0.0185, abs(x - 0.2865) - 0.002, 0.001), { keep: 0.5 });
+  hands(b, skin);
+  // baggy trousers that break over the shoes, with a pocket mouth at each hip
+  b.part('trousers', coal, W.leg, [-0.26, 0.03, -0.19], [0.26, 1.08, 0.2], 0.0105, (x0, y, z) => {
+    const x = abs(x0); let d = ell(x, y, z, 0, 0.985, 0, 0.17, 0.1, 0.128); d = smin(d, cap(x, y, z, [0.105, 0.92, 0], [0.114, 0.5, 0.006], 0.106, 0.088), 0.03); d = smin(d, cap(x, y, z, [0.114, 0.5, 0.006], [0.118, 0.12, -0.004], 0.088, 0.086), 0.02);
+    d = smin(d, hypot(hypot(x - 0.118, z + 0.004) - 0.074, y - 0.118) - 0.021, 0.02);
+    return max(d + folds(x, y, z, 0.0065), 0.062 - y);
+  }, { keep: 0.28 });
+  shoes(b, 0x20202b, { top: 0.13, k: 1.12 });
+  b.part('stripe', 0x2f7bff, W.leg, [-0.2, 0.02, -0.05], [0.2, 0.1, 0.17], 0.005, (x0, y, z) => smax(abs(ell(abs(x0), y, z, 0.112, 0.052, 0.045, 0.059, 0.056, 0.139)) - 0.004, abs(y - 0.055 - (z - 0.04) * 0.25) - 0.007, 0.003), { keep: 0.35 });
+  await b.write();
+}
+
+const sculptors = { gupta, newton, einstein, galileo, raman, archimedes, curie, tesla, noether, aryabhata, bhaskara, sushruta, patanjali };
 const only = process.argv.slice(2);
 if (only.length === 1) await sculptors[only[0]]();
 else {

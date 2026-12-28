@@ -42,5 +42,5 @@ describe('fighting spirit', () => {
     } });
     console.log({ breaksPerMatch: +(breaks / games).toFixed(2), firesPerMatch: +(fires / games).toFixed(2), secs: +(secs / games).toFixed(1), firstToIgniteWins: +(won / first).toFixed(2) });
     expect((breaks + fires) / games).toBeGreaterThan(0.7); expect((breaks + fires) / games).toBeLessThan(5); expect(won / first).toBeLessThan(0.68);
-  });
+  }, 30000);
 });

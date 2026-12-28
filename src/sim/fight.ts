@@ -1,6 +1,6 @@
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL } from './tuning';
+import { BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special';
@@ -111,6 +111,7 @@ export class Fight {
     if (f.flip > 0) { f.flip -= DT; inp = { ...inp, move: -inp.move }; }
     if (f.numb > 0) { f.numb -= DT; if (inp.guard) inp = { ...inp, guard: false }; }
     if (f.root > 0) { f.root -= DT; if (inp.move) inp = { ...inp, move: 0 }; }
+    if (f.shield > 0) { f.shield -= DT; f.invuln = Math.max(f.invuln, 0.05); }
     if (f.loopT > 0) { f.loopT -= DT; if (f.loopT <= 0) this.closeLoop(f); }
     f.still = (f.state === 'idle' || f.state === 'guard' || f.state === 'cast') && f.y <= 0 ? Math.min(2, f.still + DT) : 0;
     f.invuln = Math.max(0, f.invuln - DT);
@@ -144,7 +145,7 @@ export class Fight {
           if (f.state !== 'guard') { this.set(f, 'guard'); f.guardT = 0; } else f.guardT += dt;
           f.vx *= 0.75;
         } else {
-          f.vx = inp.move * SPEED[f.id] * (inp.move * f.face < 0 ? 0.82 : 1);
+          f.vx = inp.move * SPEED[f.id] * (f.shield > 0 ? VERBOX.speed : 1) * (inp.move * f.face < 0 ? 0.82 : 1);
           const s: State = inp.move ? 'move' : 'idle';
           if (f.state !== s) this.set(f, s);
         }
@@ -298,6 +299,12 @@ export class Fight {
     const base = { owner: f.side, power: f.power, law: cd ? null : law }, s = f.face, at = (m: number) => clamp(o.x, -WALL + m, WALL - m);
     const shot = (kind: EntityKind, v: number, life = 1.1) => this.add(kind, { ...base, x: f.x + s * 0.7, y: 1.1, vx: s * v, life });
     switch (`${f.id}.${law}` as const) {
+      // Moore's law: every wave has twice as many as the one before
+      case 'gupta.force': [1, 2, 4].forEach((n, i) => this.add('chips', { ...base, x: f.x + s * 0.8, y: 1.15, vx: s * 17, life: 1.2, delay: i * 0.2, amp: n })); break;
+      // binary search: `ox` and `amp` are the two ends of what is still being searched
+      case 'gupta.field': this.add('search', { ...base, x: 0, ox: -WALL, amp: WALL, y: 1, life: 1.05 }); break;
+      case 'gupta.frame': shot('loop', 14.5); break;
+
       // free fall from height h: arrival time depends on gravity, not on the apple's mass
       case 'newton.field': this.add('apple', { ...base, x: clamp(o.x + o.vx * 0.18, -WALL, WALL), y: 7.5, vy: -3, life: 4 }); break;
       case 'newton.frame': shot('inertia', 15); break;
@@ -355,6 +362,7 @@ export class Fight {
     this.events.push({ type: 'ultfire', side: f.side });
     const u = { owner: f.side, power: 1, law: null }, s = f.face, here = { ...u, x: clamp(o.x, -WALL, WALL), y: 1.1 };
     switch (f.id) {
+      case 'gupta': f.shield = VERBOX.time; this.add('verbox', { ...u, x: f.x, y: 1.6, life: VERBOX.time }); break;
       case 'newton': this.add('train', { ...u, x: f.x - s * 13, vx: s * 27, life: 1.7 }); break;
       case 'einstein': this.add('annihilate', { ...here, life: 1 }); break;
       case 'galileo': this.add('moons', { ...here, life: 1.15, amp: 4 }); break;
@@ -462,7 +470,7 @@ export class Fight {
   }
 
   private damage(d: Fighter, a: Fighter, raw: number, key: LawKey | 'strike', heavy: boolean, dir: number = Math.sign(d.x - a.x), x = d.x, y = d.y + 1.2): boolean {
-    const dmg = raw * this.mods.damage * this.spirit.power(a, key);
+    const dmg = raw * this.mods.damage * (a.side === 0 ? this.mods.edge : 1) * this.spirit.power(a, key);
     d.hp = Math.max(0, d.hp - dmg); d.recent = Math.min(30, d.recent + dmg);
     a.energy = Math.min(100, a.energy + (key === 'strike' ? 6 : 2));
     a.ult = Math.min(100, a.ult + dmg * 0.95); d.ult = Math.min(100, d.ult + dmg * 0.8);
@@ -484,6 +492,37 @@ export class Fight {
       e.t += DT;
       const a = this.fighters[e.owner], d = this.other(a);
       switch (e.kind) {
+        /* ---- Gupta Ji ---- */
+        case 'chips':
+          e.x += e.vx * DT;
+          if (!inert && !e.spent && Math.abs(d.x - e.x) < 0.7 && d.y < 1.55) {
+            const last = e.amp === 4, r = this.hit(d, a, (MOVES.gupta.force.dmg * e.amp / 7) * e.power, { kb: last ? 7 : 1.2, key: 'gupta.force', heavy: last, launch: last ? 3.5 : 0, flat: true });
+            if (r !== 'miss') { e.spent = true; e.life = e.t + 0.05; }
+          }
+          break;
+        case 'search': {
+          if (e.hits < SEARCH.looks.length && e.t >= SEARCH.looks[e.hits]) { e.hits++; const mid = (e.ox + e.amp) / 2; if (d.x < mid) e.amp = mid; else e.ox = mid; e.x = (e.ox + e.amp) / 2; }
+          if (e.t >= SEARCH.strike && !e.spent) {
+            e.spent = true; e.law = null; this.events.push({ type: 'impact', kind: 'search', x: e.x, owner: e.owner });
+            if (!inert && d.x > e.ox - 0.2 && d.x < e.amp + 0.2 && d.y < 2) this.hit(d, a, MOVES.gupta.field.dmg * e.power, { kb: 4, key: 'gupta.field', heavy: true, launch: 6, from: a.x });
+          }
+          break;
+        }
+        case 'loop':
+          if (e.vx) {
+            // the first pass; the loop then holds on to them for two more
+            if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.45)) this.add('loop', { owner: e.owner, x: d.x, y: 1.1, life: 0.85, power: e.power, law: null });
+          } else {
+            e.x = d.x;
+            if (!inert && e.hits < 2 && e.t >= 0.34 * (e.hits + 1)) { e.hits++; if (d.state === 'stagger') this.hit(d, a, MOVES.gupta.frame.dmg * e.power, { kb: 0.6, key: 'gupta.frame', heavy: false, unblockable: true, flat: true, stun: 0.45 }); else e.life = e.t; }
+          }
+          break;
+        case 'verbox': {
+          // it circles its owner, and dives at the rival on the beat
+          const at = VERBOX.hits[e.hits], k = at === undefined ? 0 : clamp(1 - (at - e.t) / 0.25, 0, 1); e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
+          if (!inert && at !== undefined && e.t >= at) { e.hits++; if (Math.abs(d.x - a.x) < VERBOX.reach) { e.x = d.x; this.ultHit(e, d, a, VERBOX.power / VERBOX.hits.length, e.hits === VERBOX.hits.length ? 9 : 2); } }
+          break;
+        }
         case 'apple':
           e.vy -= G * this.mods.gravity * DT; e.y += e.vy * DT;
           if (e.y <= 0.55 && !e.spent) {
@@ -855,7 +894,7 @@ export class Fight {
     this.entities = []; this.scene = { side: f.side, t: 0 };
     const mid = clamp((f.x + o.x) / 2, -WALL + 2.2, WALL - 2.2), s = f.face;
     f.x = mid - s * 2.2; o.x = mid + s * 2.2; o.face = s === 1 ? -1 : 1;
-    for (const q of this.fighters) { q.law = null; q.vx = q.vy = q.y = 0; q.tip = q.driftT = q.dilate = q.flip = q.numb = q.root = q.loopT = 0; }
+    for (const q of this.fighters) { q.law = null; q.vx = q.vy = q.y = 0; q.tip = q.driftT = q.dilate = q.flip = q.numb = q.root = q.loopT = q.shield = 0; }
     this.set(f, 'scene'); this.set(o, 'caught');
     this.buf[0].action = this.buf[1].action = null;
     this.events.push({ type: 'scene', side: f.side });
@@ -930,6 +969,6 @@ function spawn(id: FighterId, side: Side): Fighter {
     id, side, x: side ? 2.2 : -2.2, y: 0, vx: 0, vy: 0, face: side ? -1 : 1, hp: 100, energy: 45, ult: 0, state: 'idle', t: 0, dur: 0,
     law: null, power: 1, countered: false, combo: 0, struck: false, guardT: 9, dilate: 0, invuln: 0, juggled: 0, castId: 0, wins: 0, walled: false, startX: 0,
     tip: 0, drift: 0, driftT: 0, stored: 0, recent: 0, used: [],
-    special: false, still: 0, flip: 0, numb: 0, root: 0, loopT: 0, loopX: 0,
+    special: false, still: 0, flip: 0, numb: 0, root: 0, loopT: 0, loopX: 0, shield: 0,
   };
 }

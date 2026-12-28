@@ -4,12 +4,16 @@ import './ui.css';
 import { answerTo, BEATS, ROSTER, type FighterId, type Law, type LawKey, type Side } from '../sim/types';
 import type { Fight } from '../sim/fight';
 import { ACTIONS, bindKey, defaultKeys, freeKey, keyName, SLOTS, type Action, type Keys } from '../meta/controls';
-import { arrows, face, fit, kit } from './grid';
+import { arrows, face, fit, kit, tag } from './grid';
+import { paintFace, portrait } from './faces';
+import { progress as expAt, STAGES, stageOf } from '../meta/exp';
 import { MOVES } from '../sim/tuning';
 import { LAW_COLOR, LAW_KEYS, LAW_LABEL, LAWS, QUESTIONS, WHY, type Question } from '../meta/laws';
 import { dailyRival, duelReady, experimentFor, GATE, mastery, nextUp, owns, RANKS, rankOf, today, trialFor, UNLOCKS, winsTo, type Save } from '../meta/save';
 import { BIO, matchup, NAME } from '../meta/roster';
 
+/** closes every character grid */
+export const SOON = '<div class="tile soon"><b>More characters coming soon!</b></div>';
 const ORDER: Law[] = ['force', 'field', 'frame'];
 export const touch = matchMedia('(pointer: coarse), (max-width: 700px)');
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -22,6 +26,14 @@ export interface ResultData {
   learned: { key: LawKey; from: number; to: number }[]; question: Question | null; eased: boolean;
   /** scientist won in this duel, gold outfit earned, and what comes next */
   unlocked: FighterId | null; gold: boolean; next: string; primary: string;
+  /** Gupta Ji's experience before and after, if he fought; and the second way on after winning somebody over */
+  exp: { from: number; to: number } | null; other: string;
+}
+
+/** experience on the result sheet: the bar, and what a new level or stage of blue light means */
+function expRow(e: { from: number; to: number }): string {
+  const a = expAt(e.from), b = expAt(e.to), up = b.level > a.level, st = stageOf(e.to), grew = st > stageOf(e.from);
+  return `<div class="row">${up ? `Level up! Gupta Ji is level ${b.level}` : `Gupta Ji, level ${b.level}`}<span>${e.to > e.from ? `+${e.to - e.from} EXP` : 'Highest level'}</span></div><div class="meter xp"><i data-to="${b.k}" style="transform:scaleX(${up ? 0 : a.k})"></i></div>${grew ? `<p class="sub stage"><strong>${STAGES[st].name}.</strong> ${STAGES[st].gain}</p>` : ''}`;
 }
 
 export class UI {
@@ -65,7 +77,7 @@ export class UI {
   /** Anime cut-in: the caster's eyes slash across the screen as an ultimate starts. */
   private cutEl!: HTMLElement;
   cutin(id: FighterId, side: Side): void {
-    const e = (this.cutEl ??= $('.cutin')), d = side ? -1 : 1; e.style.setProperty('--c', `var(--${id})`); const img = $('i', e); img.style.backgroundImage = `url(/faces/${id}.webp)`;
+    const e = (this.cutEl ??= $('.cutin')), d = side ? -1 : 1; e.style.setProperty('--c', `var(--${id})`); const img = $('i', e); paintFace(img, id);
     for (const a of [...e.getAnimations(), ...img.getAnimations()]) a.cancel();
     e.animate([{ opacity: 1, transform: `translateX(${-110 * d}%) skewY(-4deg)` }, { opacity: 1, transform: `translateX(${-2 * d}%) skewY(-4deg)`, offset: 0.16 }, { opacity: 1, transform: `translateX(${2 * d}%) skewY(-4deg)`, offset: 0.8 }, { opacity: 1, transform: `translateX(${112 * d}%) skewY(-4deg)` }], { duration: 920, easing: 'cubic-bezier(.3,0,.5,1)' });
     img.animate([{ transform: `translateX(${-16 * d}%) scaleX(${d})` }, { transform: `translateX(${10 * d}%) scaleX(${d})` }], { duration: 920 });
@@ -74,8 +86,8 @@ export class UI {
   /** Shown while a match loads. Duels wait for the player; other matches start by themselves. */
   versus(me: FighterId, foe: FighterId, o: { duel: boolean; trial: boolean; place: string; year: string; tries: number }): { ready(): void; go: Promise<void> } {
     this.layer.querySelector('.vs')?.remove(); const b = BIO[foe], L = LAWS[b.watch], v = document.createElement('div'); v.className = `vs${o.duel ? ' duel' : ''}`;
-    v.innerHTML = `<div class="half a" style="--c:var(--${me})"><i style="background-image:url(/faces/${me}.webp)"></i><span><b>${BIO[me].full}</b><small>${BIO[me].years}</small></span></div>
-      <div class="half b" style="--c:var(--${foe})"><i style="background-image:url(/faces/${foe}.webp)"></i><span><b>${b.full}</b><small>${b.years}</small></span></div>
+    v.innerHTML = `<div class="half a" style="--c:var(--${me})"><i ${portrait(me)}></i><span><b>${BIO[me].full}</b><small>${BIO[me].years}</small></span></div>
+      <div class="half b" style="--c:var(--${foe})"><i ${portrait(foe)}></i><span><b>${b.full}</b><small>${b.years}</small></span></div>
       <strong>VS</strong><div class="note"><em>${o.place}, ${o.year}</em>${o.duel ? `<p class="say">“${b.line}”</p><p><u>${L.formula}</u> ${b.tip}</p>${o.tries ? '<p>You have been here before, so this time the CPU is a little kinder.</p>' : ''}<button class="btn" disabled>Loading</button>` : `<p class="say">${o.trial ? 'Free trial: one match, no strings. ' : ''}${matchup(me, foe)}</p>`}</div>`;
     this.layer.append(v); let ready = () => {};
     const go = new Promise<void>((done) => { const t0 = performance.now(), btn = v.querySelector<HTMLButtonElement>('.btn'); ready = () => { if (btn) { btn.disabled = false; btn.textContent = `Win ${NAME[foe]} over`; btn.onclick = () => done(); btn.focus(); } else setTimeout(done, Math.max(0, 1500 - (performance.now() - t0))); }; });
@@ -84,9 +96,9 @@ export class UI {
   toast(msg: string): void { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; this.app.append(t); setTimeout(() => t.remove(), 4200); }
 
   /** `you` is the side this player controls; in a two-player match both names are labelled */
-  begin(f: Fight, you: Side = 0, two = false): void {
+  begin(f: Fight, you: Side = 0, two = false, level = 0): void {
     this.you = you; this.me = f.fighters[you].id; this.app.classList.toggle('two', two);
-    f.fighters.forEach((p, i) => { this.pl[i].style.setProperty('--c', `var(--${p.id})`); this.pl[i].classList.toggle('you', two && i === you); $('.face', this.pl[i]).style.backgroundImage = `url(/faces/${p.id}.webp)`; $('.nm span', this.pl[i]).textContent = i === 0 ? NAME[p.id] : f.fighters[0].id === p.id ? `${NAME[p.id]} II` : NAME[p.id]; });
+    f.fighters.forEach((p, i) => { this.pl[i].style.setProperty('--c', `var(--${p.id})`); this.pl[i].classList.toggle('you', two && i === you); paintFace($('.face', this.pl[i]), p.id); $('.nm span', this.pl[i]).textContent = i === 0 ? `${NAME[p.id]}${level ? ` Lv ${level}` : ''}` : f.fighters[0].id === p.id ? `${NAME[p.id]} II` : NAME[p.id]; });
     for (const l of ORDER) $('b', this.lawBtn[l]).textContent = LAWS[`${this.me}.${l}`].short;
     $('b', this.ultBtn).textContent = LAWS[`${this.me}.ult`].short;
     this.seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] }; this.threat(null); this.coach(null); this.clashEl.hidden = true; this.film(null); this.spOn = -1;
@@ -150,21 +162,21 @@ export class UI {
   menu(s: Save, h: MenuHooks): void {
     const r = rankOf(s.rating), top = r === RANKS.length - 1, ex = experimentFor(), done = s.daily === today(), up = nextUp(s), trial = trialFor(s);
     const goal = !up ? 'Every scientist has joined you' : up.ready ? `${up.id === 'noether' ? 'The last challenger' : NAME[up.id]} is waiting` : `${up.wins} win${up.wins > 1 ? 's' : ''} to ${up.id === 'noether' ? 'the last challenger' : NAME[up.id]}`;
-    this.layer.innerHTML = `<div class="screen choose menu"><header><h2>Choose your scientist</h2>
-      <div class="icons"><button class="ico" data-a="back">Modes</button><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
+    this.layer.innerHTML = `<div class="screen choose menu"><header><h2>Choose your fighter</h2>
+      <div class="icons"><button class="ico" data-a="back">Back</button><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
       <div class="board"><section class="hero"><div class="tag me"><b></b><small></small><button class="goldbtn" hidden></button></div><div class="kit"></div></section>
-      <section class="wall"><div class="roster" role="group" aria-label="Scientists">${ROSTER.map((id) => {
+      <section class="wall"><div class="roster" role="group" aria-label="Fighters">${ROSTER.map((id) => {
         const own = owns(s, id), ready = duelReady(s, id), tr = trial === id, hide = id === 'noether' && !own && !ready;
-        return `<button class="tile ${own ? 'own' : ready ? 'ready' : 'locked'}${tr ? ' trial' : ''}" data-id="${id}" style="--c:var(--${id})" aria-label="${hide ? 'Hidden scientist' : BIO[id].full}${own ? '' : ready ? ', duel ready' : tr ? ', free trial today' : ', locked'}">${face(id)}${s.gold.includes(id) ? '<u class="star" aria-hidden="true"></u>' : ''}<span>${hide ? '?' : own ? NAME[id].split(' ').pop() : ready ? 'Duel' : tr ? 'Try today' : NAME[id].split(' ').pop()}</span></button>`;
-      }).join('')}</div></section></div>
+        return `<button class="tile ${own ? 'own' : ready ? 'ready' : 'locked'}${tr ? ' trial' : ''}" data-id="${id}" style="--c:var(--${id})" aria-label="${hide ? 'Hidden scientist' : BIO[id].full}${own ? '' : ready ? ', duel ready' : tr ? ', free trial today' : ', locked'}">${face(id)}${s.gold.includes(id) ? '<u class="star" aria-hidden="true"></u>' : ''}<span>${hide ? '?' : own ? tag(id) : ready ? 'Duel' : tr ? 'Try today' : tag(id)}</span></button>`;
+      }).join('')}${SOON}</div></section></div>
       <div class="go"><div class="rank"><div>${RANKS[r]}<span>${top ? `${s.rating}` : `${s.rating % 100} / 100`}</span></div><div class="meter"><i style="transform:scaleX(${top ? 1 : (s.rating % 100) / 100})"></i></div><small class="goal">${goal}</small></div>
       <button class="rival" aria-label="Change rival"><i></i><span><small>Rival</small><b></b><em>Change</em></span></button>
       <button class="btn" data-a="fight">Next: location</button><button class="daily" data-a="daily"><b>Today: ${ex.name}${done ? ' (won)' : ''}</b><small>${ex.rule} Rival: <span class="drv"></span>.</small></button></div></div>`;
-    const grid = $('.roster', this.layer); fit(grid, 0.95, 76); arrows(grid);
+    const grid = $('.roster', this.layer); fit(grid, 0.95, 58); arrows(grid);
     for (const b of this.layer.querySelectorAll<HTMLElement>('.tile')) b.onclick = () => {
       const id = b.dataset.id as FighterId;
       if (owns(s, id) || trial === id) h.pick(id); else if (duelReady(s, id)) h.rival(id);
-      else { const n = winsTo(s, id); $('.goal', this.layer).textContent = id === 'noether' ? 'Someone Einstein looked up to. Win over everyone else first.' : id === 'galileo' ? 'Win one match and Galileo will challenge you.' : `${NAME[id]} duels you at ${RANKS[GATE[id]]}: about ${n} win${n > 1 ? 's' : ''} away.`; }
+      else { const n = winsTo(s, id); $('.goal', this.layer).textContent = id === 'noether' ? 'Someone Einstein looked up to. Win over everyone else first.' : id === 'newton' ? 'Beat Einstein and Newton will challenge you.' : `${NAME[id]} duels you at ${RANKS[GATE[id]]}: about ${n} win${n > 1 ? 's' : ''} away.`; }
     };
     const on = (a: string, fn: () => void) => { $(`[data-a=${a}]`, this.layer).onclick = fn; };
     $('.rival', this.layer).onclick = () => h.rival(); $('.goldbtn', this.layer).onclick = () => h.gold();
@@ -175,8 +187,8 @@ export class UI {
   /** names, highlights and the main button, after a change of fighter or rival */
   refresh(s: Save, h: MenuHooks): void {
     const st = h.state(), m = this.layer.querySelector<HTMLElement>('.menu'); if (!m) return;
-    const me = $('.tag.me', m), foe = $('.rival', m); me.style.setProperty('--c', `var(--${st.side})`); $('b', me).textContent = BIO[st.side].full; $('small', me).textContent = `${BIO[st.side].years}. ${BIO[st.side].style}`;
-    $('.kit', m).innerHTML = kit(st.side); foe.style.setProperty('--c', `var(--${st.rival})`); $('b', foe).textContent = NAME[st.rival]; $('i', foe).style.backgroundImage = `url(/faces/${st.rival}.webp)`; $('small', foe).textContent = st.duel ? 'Duel' : 'Rival';
+    const me = $('.tag.me', m), foe = $('.rival', m); me.style.setProperty('--c', `var(--${st.side})`); $('b', me).textContent = BIO[st.side].full; $('small', me).textContent = st.side === 'gupta' ? `Level ${expAt(s.exp).level}: ${STAGES[stageOf(s.exp)].name}. ${BIO.gupta.style}` : `${BIO[st.side].years}. ${BIO[st.side].style}`;
+    $('.kit', m).innerHTML = kit(st.side); foe.style.setProperty('--c', `var(--${st.rival})`); $('b', foe).textContent = NAME[st.rival]; paintFace($('i', foe), st.rival); $('small', foe).textContent = st.duel ? 'Duel' : 'Rival';
     $('.drv', m).textContent = NAME[dailyRival(st.side)];
     const g = $<HTMLButtonElement>('.goldbtn', m); g.hidden = !s.gold.includes(st.side); g.textContent = s.plain ? 'Wear gold' : 'Wear classic';
     m.querySelectorAll<HTMLElement>('.tile').forEach((t) => { t.setAttribute('aria-pressed', String(t.dataset.id === st.side)); t.classList.toggle('foe', t.dataset.id === st.rival); });
@@ -235,19 +247,20 @@ export class UI {
     $('[data-a=r]', v).onclick = resume; $('[data-a=q]', v).onclick = quit; $('[data-a=h]', v).onclick = how; $('[data-a=c]', v).onclick = controls; $('[data-a=r]', v).focus();
   }
 
-  result(d: ResultData, h: { again(): void; menu(): void; share(b: HTMLElement): void; answer(right: boolean): number }): void {
+  result(d: ResultData, h: { again(): void; other(): void; menu(): void; share(b: HTMLElement): void; answer(right: boolean): number }): void {
     const foe = NAME[d.foe], r0 = rankOf(d.before), r1 = rankOf(d.after), up = r1 > r0, last = RANKS.length - 1;
     const near = !d.won && d.foeHp <= 25 ? `${foe} survived with ${Math.max(1, Math.round(d.foeHp))}% health.` : '';
     const line = d.won ? (d.streak > 1 ? `${d.streak} wins in a row${d.streak === d.best && d.streak > 2 ? ', your best run yet' : ''}.` : `${foe} concedes the point.`) : near || `${foe} takes this one.`;
     const prog = (r: number) => (rankOf(r) === last ? 1 : (r % 100) / 100);
-    const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i style="background-image:url(/faces/${d.unlocked}.webp)"></i><div><small>New scientist</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
+    const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New scientist</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
       <div class="row">${up ? `Promoted to ${RANKS[r1]}` : RANKS[r1]}<span>${d.after - d.before >= 0 ? '+' : '−'}${Math.abs(d.after - d.before)} rating</span></div><div class="meter"><i style="transform:scaleX(${up ? 0 : prog(d.before)})"></i></div>
+      ${d.exp ? expRow(d.exp) : ''}
       ${up && UNLOCKS[r1] ? `<p class="sub">${UNLOCKS[r1]}.</p>` : ''}${d.next ? `<p class="sub">${d.next}</p>` : ''}${d.eased ? '<p class="sub">The CPU will ease off a notch next match.</p>' : ''}
       ${d.learned.length ? `<div class="learn">${d.learned.map((l) => { const a = mastery(l.from), b = mastery(l.to); return `<div><span>${LAWS[l.key].name}: ${b.name}${b.next ? `, ${b.next - l.to} more to ${mastery(b.next).name}` : ''}</span><div class="meter"><i data-to="${b.k}" style="transform:scaleX(${b.tier > a.tier ? 0 : a.k})"></i></div></div>`; }).join('')}</div>` : ''}
       ${d.question ? `<div class="quiz"><h3>${d.question.q}</h3><div class="opts">${d.question.a.map((o, i) => `<button class="opt" data-i="${i}">${o}</button>`).join('')}</div><p hidden></p></div>` : ''}
-      <div class="acts"><button class="btn" data-a="again">${d.primary}</button><button class="btn alt" data-a="share">Share</button><button class="btn alt" data-a="menu">Menu</button></div>`);
+      <div class="acts${d.other ? ' pair' : ''}"><button class="btn" data-a="again">${d.primary}</button>${d.other ? `<button class="btn" data-a="other">${d.other}</button>` : ''}<button class="btn alt" data-a="share">Share</button><button class="btn alt" data-a="menu">Menu</button></div>`);
     const bar = $('.sheet > .meter i', v), chip = $('.row span', v);
-    requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transform = `scaleX(${prog(d.after)})`; for (const m of v.querySelectorAll<HTMLElement>('.learn i')) m.style.transform = `scaleX(${m.dataset.to})`; }));
+    requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transform = `scaleX(${prog(d.after)})`; for (const m of v.querySelectorAll<HTMLElement>('.learn i, .xp i')) m.style.transform = `scaleX(${m.dataset.to})`; }));
     if (d.question) {
       const q = d.question;
       for (const b of v.querySelectorAll<HTMLButtonElement>('.opt')) b.onclick = () => {
@@ -256,7 +269,7 @@ export class UI {
         if (ok) { chip.textContent = `${now - d.before >= 0 ? '+' : '−'}${Math.abs(now - d.before)} rating`; if (rankOf(now) > r1) { $('.row', v).firstChild!.textContent = `Promoted to ${RANKS[rankOf(now)]}`; } bar.style.transform = `scaleX(${prog(now)})`; }
       };
     }
-    $('[data-a=again]', v).onclick = h.again; $('[data-a=menu]', v).onclick = h.menu; $('[data-a=share]', v).onclick = (e) => h.share(e.currentTarget as HTMLElement);
+    $('[data-a=again]', v).onclick = h.again; const alt = v.querySelector<HTMLElement>('[data-a=other]'); if (alt) alt.onclick = h.other; $('[data-a=menu]', v).onclick = h.menu; $('[data-a=share]', v).onclick = (e) => h.share(e.currentTarget as HTMLElement);
     $('[data-a=again]', v).focus({ preventScroll: true });
   }
   pickQuestion(used: LawKey[], n: number): Question { const pool = QUESTIONS.filter((q) => used.includes(q.key)); const p = pool.length ? pool : QUESTIONS; return p[n % p.length]; }

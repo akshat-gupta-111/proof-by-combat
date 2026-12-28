@@ -1,14 +1,15 @@
 import { ROSTER, type FighterId } from '../sim/types';
 import { PLACES, type PlaceId } from '../meta/places';
 import { BIO, NAME } from '../meta/roster';
-import { RANKS, rankOf, type Save } from '../meta/save';
+import { owned, RANKS, rankOf, type Save } from '../meta/save';
 import { ownServer, type Versus } from '../net/versus';
-import { arrows, face, fit, kit } from './grid';
-import { touch, type UI } from './ui';
+import { arrows, face, fit, kit, tag } from './grid';
+import { progress, STAGES, stageOf } from '../meta/exp';
+import { SOON, touch, type UI } from './ui';
 
 /** Title, mode choice and everything a two-player match needs around the fight. Plain DOM, like `ui.ts`. */
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
-const last = (id: FighterId) => NAME[id].split(' ').pop()!;
+const last = tag;
 export interface IconHooks { codex(): void; how(): void; controls(): void; sound(): void }
 
 /** Redraws a screen in place without losing keyboard focus. */
@@ -33,17 +34,32 @@ export function title(ui: UI, start: () => void): void {
   addEventListener('keydown', key); e.onclick = go;
 }
 
-export function modes(ui: UI, s: Save, h: IconHooks & { solo(): void; two(): void; back(): void }): void {
-  const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
+export function modes(ui: UI, s: Save, h: IconHooks & { solo(): void; two(): void; back(): void; story(): void }): void {
+  const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="story">Watch story</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
     <div class="cards">
       <button class="card" data-a="solo" style="--c:var(--${s.side})"><span class="art">${face(s.side)}</span><span class="txt"><b>Solo</b><small>Fight the computer, climb the ranks and win new scientists over.</small><em>${RANKS[rankOf(s.rating)]}</em></span></button>
-      <button class="card duo" data-a="two" style="--c:var(--newton);--d:var(--einstein)"><span class="art">${face('newton')}${face('einstein')}</span><span class="txt"><b>Two players</b><small>Two computers on the same network, one player on each.</small><em>All scientists open</em></span></button>
+      <button class="card duo" data-a="two" style="--c:var(--newton);--d:var(--einstein)"><span class="art">${face('newton')}${face('einstein')}</span><span class="txt"><b>Two players</b><small>Two computers on the same network, one player on each.</small><em>Everyone unlocked</em></span></button>
     </div><footer><button class="ico" data-a="back">Back</button></footer>`);
-  click(e, 'solo', h.solo); click(e, 'two', h.two); click(e, 'back', h.back); click(e, 'how', h.how); click(e, 'codex', h.codex); click(e, 'controls', h.controls);
+  click(e, 'solo', h.solo); click(e, 'two', h.two); click(e, 'back', h.back); click(e, 'how', h.how); click(e, 'codex', h.codex); click(e, 'controls', h.controls); click(e, 'story', h.story);
   click(e, 'sound', () => { h.sound(); const b = $('[data-a=sound]', e); b.textContent = `Sound ${s.sound ? 'on' : 'off'}`; b.setAttribute('aria-pressed', String(s.sound)); });
+  walk(e);
+}
+/** two big cards, and the arrow keys between them */
+function walk(e: HTMLElement): void {
   const cards = [...e.querySelectorAll<HTMLElement>('.card')];
   e.onkeydown = (k) => { const d = k.key === 'ArrowRight' || k.key === 'ArrowDown' ? 1 : k.key === 'ArrowLeft' || k.key === 'ArrowUp' ? 0 : -1; if (d >= 0) { k.preventDefault(); cards[d].focus(); } };
   cards[0].focus({ preventScroll: true });
+}
+
+/** Solo starts with two ways on: keep travelling as the Dev, or take somebody he has won over. */
+export function who(ui: UI, s: Save, o: { rival: FighterId; duel: boolean }, h: { dev(): void; other(): void; back(): void }): void {
+  const x = progress(s.exp), won = owned(s).filter((id) => id !== 'gupta'), show = s.side !== 'gupta' ? s.side : won.at(-1);
+  const e = put(ui, 'who', `<header><h2>Who fights today?</h2></header>
+    <div class="cards">
+      <button class="card" data-a="dev" style="--c:var(--gupta)"><span class="art">${face('gupta')}</span><span class="txt"><b>Continue with the Dev</b><small>${NAME.gupta}, level ${x.level}: ${STAGES[stageOf(s.exp)].name}. ${o.duel ? 'Duel' : 'Next'}: ${NAME[o.rival]}.</small><span class="meter xp"><i style="transform:scaleX(${x.k})"></i></span></span></button>
+      <button class="card${show ? '' : ' none'}" data-a="other" style="--c:var(--${show ?? 'einstein'})"><span class="art">${face(show ?? 'einstein')}</span><span class="txt"><b>Unlocked characters</b><small>${show ? 'Play as anyone you have beaten in a duel.' : 'Nobody yet. Beat Einstein to unlock the first one.'}</small><em>${won.length} of ${ROSTER.length - 1} unlocked</em></span></button>
+    </div><footer><button class="ico" data-a="back">Back</button></footer>`);
+  click(e, 'dev', h.dev); click(e, 'other', h.other); click(e, 'back', h.back); walk(e);
 }
 
 /** the address the other computer should open */
@@ -71,12 +87,12 @@ export function lobby(ui: UI, v: Versus, h: { back(): void }): void {
 
 export function select(ui: UI, v: Versus, h: { pick(id: FighterId): void; ready(on: boolean): void; leave(): void; controls(): void }): void {
   const me = v.side, mine = v.picks[me], theirs = v.picks[v.rival], set = v.ready[me], other = v.ready[v.rival];
-  const e = put(ui, 'select', `<header><h2>Choose your scientist</h2><div class="icons">${v.match ? `<div class="tally">You ${v.score[me]} – ${v.score[v.rival]} Other player</div>` : ''}<button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="leave">Leave</button></div></header>
+  const e = put(ui, 'select', `<header><h2>Choose your fighter</h2><div class="icons">${v.match ? `<div class="tally">You ${v.score[me]} – ${v.score[v.rival]} Other player</div>` : ''}<button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="leave">Leave</button></div></header>
     <div class="board"><section class="hero"><div class="tag me" style="--c:var(--${mine})"><b>${BIO[mine].full}</b><small>${BIO[mine].years}. ${BIO[mine].style}</small></div><div class="kit">${kit(mine)}</div></section>
-    <section class="wall"><div class="roster scroll" role="group" aria-label="Scientists">${ROSTER.map((id) => `<button class="tile own${theirs === id ? ' foe' : ''}" data-a="t-${id}" style="--c:var(--${id})" aria-pressed="${mine === id}" aria-label="${BIO[id].full}" ${set ? 'disabled' : ''}>${face(id)}<span>${last(id)}</span></button>`).join('')}</div></section></div>
+    <section class="wall"><div class="roster scroll" role="group" aria-label="Fighters">${ROSTER.map((id) => `<button class="tile own${theirs === id ? ' foe' : ''}" data-a="t-${id}" style="--c:var(--${id})" aria-pressed="${mine === id}" aria-label="${BIO[id].full}" ${set ? 'disabled' : ''}>${face(id)}<span>${last(id)}</span></button>`).join('')}${SOON}</div></section></div>
     <div class="go"><div class="rival" style="--c:var(--${theirs})">${face(theirs)}<span><small>Other player</small><b>${NAME[theirs]}</b><em class="${other ? 'on' : ''}">${other ? 'Ready' : 'Choosing'}</em></span></div>
     <button class="btn" data-a="ready">${set ? 'Change' : 'Ready'}</button><div class="daily where"><b>${set ? (other ? 'Starting' : 'Waiting for the other player') : other ? 'The other player is ready' : 'Pick, then press Ready'}</b><small>${v.hosting ? 'You choose' : 'The host chooses'} the fight location next.</small></div></div>`);
-  e.classList.add('choose'); const grid = $('.roster', e); fit(grid, 0.95, 76); arrows(grid);
+  e.classList.add('choose'); const grid = $('.roster', e); fit(grid, 0.95, 58); arrows(grid);
   for (const id of ROSTER) click(e, `t-${id}`, () => h.pick(id));
   click(e, 'ready', () => h.ready(!set)); click(e, 'leave', h.leave); click(e, 'controls', h.controls);
 }

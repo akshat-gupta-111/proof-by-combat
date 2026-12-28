@@ -8,6 +8,7 @@ import { MAT as M } from './textures';
 import { celMaterial, inkMaterial } from './toon';
 import { boltMaterial } from './venues';
 import { buildIndian } from './attacksIndia';
+import { buildGupta } from './attacksGupta';
 
 /** Everything a prop may emit, supplied by Vfx so all particles share one draw call. */
 export interface Emit { (o: { x: number; y: number; z?: number; vx?: number; vy?: number; vz?: number; g?: number; drag?: number; life?: number; s0?: number; s1?: number; a?: number; add?: number; str?: number; shape?: number }, color: number): void }
@@ -17,6 +18,7 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a), pick = (a: r
 
 /** which props each scientist needs, so only the two fighters in a match are prepared */
 export const KINDS: Record<FighterId, EntityKind[]> = {
+  gupta: ['chips', 'chips', 'chips', 'search', 'loop', 'loop', 'verbox'],
   newton: ['apple', 'inertia', 'train'], einstein: ['photon', 'photon', 'photon', 'singularity', 'bubble', 'annihilate'],
   galileo: ['pendulum', 'ball', 'ball', 'deck', 'moons'], raman: ['ray', 'ray', 'wave', 'shift', 'sea'], archimedes: ['lever', 'water', 'tip', 'mirrors'],
   curie: ['alpha', 'glow', 'decay', 'nobel'], tesla: ['arc', 'rotor', 'resonance', 'coil'], noether: ['momentum', 'burst', 'rotate', 'symmetry'],
@@ -29,7 +31,7 @@ const solid = (g: Geo[], rim: number, ink = 0.012) => { const geo = mergeGeometr
 const RAD = 'vec2 p=u*2.-1.; float r=length(p), a=atan(p.y,p.x);';
 
 export function buildAttack(kind: EntityKind, g: THREE.Group, emit: Emit, glsl: Glsl): Tick {
-  const own = buildIndian(kind, g, emit, glsl); if (own) return own;
+  const own = buildIndian(kind, g, emit, glsl) ?? buildGupta(kind, g, emit, glsl); if (own) return own;
   const plane = (w: number, h: number, m: THREE.Material, flat = false) => { const q = new THREE.Mesh(flat ? new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2) : new THREE.PlaneGeometry(w, h), m); if (flat) q.position.y = 0.035; g.add(q); return q; };
   const tk = (m: THREE.ShaderMaterial, t: number, k: number) => { m.uniforms.t.value = t; m.uniforms.k.value = k; };
   const trail = (e: Entity, hue: readonly number[], n = 2, s = 0.35) => { for (let i = 0; i < n; i++) emit({ x: e.x - Math.sign(e.vx) * rand(0.1, 0.9), y: e.y + rand(-0.35, 0.35), z: rand(-0.3, 0.3), vx: -e.vx * 0.12, vy: rand(-0.6, 0.6), life: rand(0.18, 0.4), s0: s, s1: 0.03 }, pick(hue)); };

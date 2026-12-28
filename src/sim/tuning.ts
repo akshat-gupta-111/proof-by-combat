@@ -8,6 +8,11 @@ export const G = 22;
 export interface LawMove { cost: number; windup: number; recover: number; dmg: number }
 
 export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
+  gupta: {
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 16 },
+    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 17 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 4 },
+  },
   newton: {
     force: { cost: 30, windup: 0.78, recover: 0.42, dmg: 9.5 },
     field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 16 },
@@ -89,8 +94,14 @@ export const BEES = [3, 5, 6, 1] as const;
 /** Patanjali: how many sound rings, how fast and how far they travel. */
 export const OM = { rings: 3, gap: 0.26, speed: 10.5, reach: 5.4 } as const;
 
+/** Gupta Ji: when each look of the binary search halves what is left, and when it strikes. */
+export const SEARCH = { looks: [0.2, 0.38, 0.56], strike: 0.84 } as const;
+/** Gupta Ji: seconds of protection, how much faster he moves, and when the butterfly strikes. Its strikes share `power` of an ultimate: the shield is worth the rest. */
+export const VERBOX = { time: 4, speed: 1.4, hits: [0.6, 1.5, 2.4, 3.3], power: 0.5, reach: 9 } as const;
+
 /** How the CPU plays each scientist: `zone` 0 brawls … 1 keeps away; each law lists the range where it shines. */
 export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, number]>> = {
+  gupta: { zone: 0.5, force: [1.5, 9], field: [0, 9], frame: [0, 7] },
   newton: { zone: 0, force: [2.5, 9], field: [0, 9], frame: [0, 6] },
   einstein: { zone: 1, force: [0, 9], field: [0, 9], frame: [0, 5] },
   galileo: { zone: 0.4, force: [0, 9], field: [0, 9], frame: [2, 7] },
@@ -112,7 +123,7 @@ export const STRIKES = [
   { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 },
 ] as const;
 
-export const SPEED: Record<FighterId, number> = { newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8 };
+export const SPEED: Record<FighterId, number> = { gupta: 5.1, newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8 };
 export const PARRY_WINDOW = 0.17;
 export const COUNTER_POWER = 1.45;
 export const COUNTER_WINDUP = 0.3;
