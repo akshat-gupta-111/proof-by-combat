@@ -67,7 +67,15 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
              vec3 rr = reflect(-vv, normal); outgoingLight += vec3(0.20, 0.19, 0.17) * smoothstep(0.62, 0.7, rr.y + (det - 0.5) * 0.4);
            }
          }
-         if (uAura > 0.5) {
+         if (uAura > 19.0) {
+           // everybody but Gupta Ji: experience shows as a rim of light in their own colour
+           outgoingLight += uRim * pow(rimK, 2.6) * (uAura - 20.0) * (0.17 + 0.03 * sin(uClock * 2.6));
+         } else if (uAura > 9.0) {
+           // Ravan's body is worn by an AI: here and there the skin still breaks into red cells, more often when he is hurt
+           vec3 q = (uRest * vec4(vRest, 1.0)).xyz * 26.0, id = floor(q), fr = abs(fract(q) - 0.5); float h = fract(sin(dot(id, vec3(12.9, 78.2, 37.7))) * 43758.5), hurt = uAura - 10.0;
+           float on = smoothstep(0.965 - hurt * 0.14, 1.0, 0.5 + 0.5 * sin(uClock * (1.2 + h * 2.4) + h * 40.0)) * step(0.62 - hurt * 0.25, h) * mix(1.0, hurt * 0.8, step(41.0, q.y) * step(float(mId), 1.5)), edge = smoothstep(0.36, 0.47, max(fr.x, max(fr.y, fr.z)));
+           outgoingLight = mix(outgoingLight, mix(vec3(0.55, 0.02, 0.03), vec3(1.5, 0.34, 0.16), edge), on * 0.9);
+         } else if (uAura > 0.5) {
            // blue light grows with experience: eyes, hands and hair, circuits, half a machine, all of it
            vec3 q = (uRest * vec4(vRest, 1.0)).xyz; float ey = length((vec2(abs(q.x), q.y) - vec2(0.0435, 1.7306)) * vec2(1.0, 0.85)), eye = (1.0 - smoothstep(0.013, 0.021, ey)) * step(0.1, q.z) * step(float(mId), 1.5);
            vec3 hot = vec3(0.72, 0.95, 1.0), blue = vec3(0.10, 0.48, 1.0); float pulse = 0.75 + 0.25 * sin(uClock * 3.0), glowK = 0.0;

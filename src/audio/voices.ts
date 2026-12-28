@@ -16,4 +16,5 @@ export const STRIKE_VOICE: Record<FighterId, { of: Material; air: number; long: 
   bhaskara: { of: 'wood', air: 900, long: 0.14, breath: 0.9 },
   sushruta: { of: 'steel', air: 2400, long: 0.08, breath: 0.9 },
   patanjali: { of: 'palm', air: 620, long: 0.2, breath: 0.84 },
+  ravan: { of: 'iron', air: 700, long: 0.2, breath: 0.74 },
 };

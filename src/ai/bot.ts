@@ -1,6 +1,7 @@
 import { answerTo, type Input, type Law } from '../sim/types';
 import type { Fight } from '../sim/fight';
 import { SpiritSense } from './spirit';
+import { COMBOS, type Combo } from '../sim/combos';
 import { BRAIN, DT, MOVES, PULSES, VERBOX, WALL } from '../sim/tuning';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -43,6 +44,7 @@ export class Bot {
   private swapped = 0;
   private beat = -1; private inTime = false;
   private dive = -1;
+  private recipe: Combo | null = null; private want: Combo | null = null;
 
   constructor(readonly side: 0 | 1, readonly level: number, readonly habits: Habits, private rng: () => number = Math.random) {
     this.skill = skillFor(level);
@@ -130,6 +132,12 @@ export class Bot {
       } else if (this.now - r.at > 0.5) this.react = null;
     }
     if (this.now < this.guardUntil) { inp.guard = true; return inp; }
+    /* --- a combo it has set its mind on: goes on only while every blow lands --- */
+    if (this.recipe) {
+      const c = this.recipe, n = me.chain.length;
+      if (!n || n >= c.keys.length || me.chain.some((k, i) => k !== c.keys[i])) this.recipe = null;
+      else { if (me.landed && me.struck && s.canAct(me)) { const k = c.keys[n]; if (k === 'strike') inp.strike = true; else inp.law = k; } return inp; }
+    }
     if (this.now < this.walk.until) { inp.move = this.walk.dir; return inp; }
 
     /* --- the special: saved for an opening, or gambled on --- */
@@ -154,8 +162,11 @@ export class Bot {
         else if (op.state !== 'down' && op.state !== 'getup') {
           // lower levels drop their combos
           if (me.state === 'strike') { if (me.struck && this.combo > 0) { this.combo--; inp.strike = true; } }
-          else { inp.strike = true; this.combo = p() < 0.25 + this.level * 0.09 ? 2 : p() < 0.5 ? 1 : 0; if (p() > 0.55) this.planT = 0; }
+          else {
+            inp.strike = true; const can = COMBOS.filter((c) => me.energy >= c.cost); this.recipe = null; this.want = this.level >= 2 && can.length && p() < this.level * 0.05 ? can[Math.floor(p() * can.length)] : null;
+            this.combo = p() < 0.25 + this.level * 0.09 ? 2 : p() < 0.5 ? 1 : 0; if (p() > 0.55) this.planT = 0; }
         }
+        if (me.state === 'strike' && this.want) { this.recipe = this.want; this.want = null; }
         break;
       case 'cast': {
         if (me.ult >= 100 && op.y <= 0 && p() < 0.5) { inp.ult = true; this.plan = 'hold'; break; }
@@ -191,7 +202,7 @@ export class Bot {
       ['hold', lerp(0.9, 0.12, this.level / 9)],
       ['press', dist < 1.9 ? 1.6 : 0],
       ['jumpin', dist > 1.8 && dist < 3.6 ? 0.35 : 0],
-      ['cast', me.ult >= 100 ? 2 : me.energy < 28 ? 0 : rich * lerp(1.4, 1.9, z) * lerp(0.75, 1.2, this.level / 9)],
+      ['cast', me.ult >= 100 ? 2 : me.mute > 0 ? 0 : me.energy < 28 ? 0 : rich * lerp(1.4, 1.9, z) * lerp(0.75, 1.2, this.level / 9)],
     ];
     let r = p() * w.reduce((a, x) => a + x[1], 0);
     for (const [pl, q] of w) { r -= q; if (r <= 0) { this.plan = pl; return; } }

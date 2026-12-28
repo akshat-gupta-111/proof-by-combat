@@ -30,6 +30,8 @@ export const THEMES: Record<Exclude<FighterId, 'newton'>, Theme> = {
   bhaskara: { bpm: 130, steps: 14, root: 48, scale: YAMAN, bars: [0, 0, 1, 0, 4, 4, 1, 0], fig: [0, _, 2, 4, _, 6, _, 4, _, 2, 3, _, 1, _], tune: [6, _, 7, 8, _, 7, _, 6, _, 4, 3, _, 4, _, 8, _, 9, 8, _, 6, _, 4, _, 3, 2, _, 1, _], figure: 'veena', lead: 'veena', drums: 'hand', drone: true },
   sushruta: { bpm: 116, steps: 16, root: 47, scale: BHAIRAVI, bars: [0, 0, 5, 0, 3, 3, 1, 0], fig: [0, _, _, 4, _, _, 7, _, 5, _, _, 4, _, _, 2, _], tune: [7, _, _, _, 8, _, 7, _, 5, _, _, _, 4, _, _, _, 5, _, _, _, 4, _, 2, _, 1, _, _, _, 0, _, _, _], figure: 'lyre', lead: 'flute', drums: 'hand', drone: true },
   patanjali: { bpm: 108, steps: 16, root: 45, scale: MALKAUNS, bars: [0, 0, 0, 0, 2, 2, 0, 0], fig: [0, _, _, _, 3, _, _, _, 5, _, _, _, 3, _, 2, _], tune: [5, _, _, _, _, _, 7, _, 6, _, _, _, 5, _, _, _, 3, _, _, _, _, _, 4, _, 2, _, _, _, 0, _, _, _], figure: 'bells', lead: 'flute', drums: 'hand', drone: true },
+  // seven beats, low strings and the machine's kit
+  ravan: { bpm: 144, steps: 14, root: 38, scale: CARNATIC, bars: [0, 0, 1, 0, 5, 5, 1, 0], fig: [0, 7, 0, 4, 7, 0, 8, 7, 0, 5, 4, 0, 1, 2], tune: [7, _, 8, 7, _, 5, 4, _, 5, 7, 8, _, 11, _, 12, _, 11, 9, _, 8, 7, _, 8, 5, 4, _, 1, _], figure: 'veena', lead: 'synth', drums: 'kit', drone: true, bass: true },
 };
 
 export const SR = 32000;

@@ -1,5 +1,6 @@
+import type { Btn, ComboId } from './combos';
 /** The whole roster, in unlock order. */
-export const ROSTER = ['gupta', 'newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali'] as const;
+export const ROSTER = ['gupta', 'newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali', 'ravan'] as const;
 export type FighterId = (typeof ROSTER)[number];
 export type Law = 'force' | 'field' | 'frame';
 export type Side = 0 | 1;
@@ -23,7 +24,7 @@ export interface Input {
 
 export type State =
   | 'idle' | 'move' | 'air' | 'strike' | 'airstrike' | 'guard' | 'cast' | 'rush' | 'recover'
-  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead';
+  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead' | 'link' | 'flex';
 
 export type LawKey = `${FighterId}.${Law | 'ult' | 'special'}` | 'third';
 
@@ -67,6 +68,12 @@ export interface Fighter {
   loopT: number; loopX: number;
   /** seconds of Verbox left: nothing but an ultimate gets through, and he moves faster */
   shield: number;
+  /** which emote the final boss is showing */
+  emote: number;
+  /** seconds without laws, lost in Maya */
+  mute: number;
+  /** buttons of the combo so far, whether its last blow landed, and seconds left to press the next one */
+  chain: readonly Btn[]; landed: boolean; link: number;
 }
 
 export const ENTITY_KINDS = [
@@ -74,7 +81,7 @@ export const ENTITY_KINDS = [
   'pendulum', 'ball', 'deck', 'moons', 'ray', 'wave', 'shift', 'sea', 'lever', 'water', 'tip', 'mirrors',
   'alpha', 'glow', 'decay', 'nobel', 'arc', 'rotor', 'resonance', 'coil', 'momentum', 'burst', 'rotate', 'symmetry',
   'sine', 'eclipse', 'spin', 'circle', 'wheel', 'pull', 'cycle', 'bees', 'needle', 'smoke', 'marma', 'kit', 'breath', 'om', 'nirodha', 'limbs',
-  'chips', 'search', 'loop', 'verbox',
+  'chips', 'search', 'loop', 'verbox', 'crescent', 'peak', 'maya', 'heads',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 export interface Entity {
@@ -108,6 +115,9 @@ export type GameEvent =
   | { type: 'clash'; law: Law | 'ult' }
   | { type: 'clashEnd'; winner: Side | -1 }
   | SpiritEvent
+  /** the last button of a combo landed */
+  | { type: 'combo'; side: Side; id: ComboId; x: number }
+  | { type: 'link'; side: Side; law: Law }
   | { type: 'whoosh'; side: Side }
   | { type: 'jump'; side: Side }
   | { type: 'land'; side: Side; v: number }
@@ -118,10 +128,16 @@ export type GameEvent =
   | { type: 'topple'; side: Side }
   | { type: 'swap'; side: Side; from: number; to: number }
   | { type: 'absorb'; side: Side; x: number; y: number }
-  | { type: 'nope'; side: Side; why: 'energy' | 'ult' | 'special' | 'spent' | 'numb' }
+  | { type: 'nope'; side: Side; why: 'energy' | 'ult' | 'special' | 'spent' | 'numb' | 'mute' }
+  /** the final boss had no health left, and a new head took over */
+  | { type: 'reborn'; side: Side }
+  /** the final boss shows off, and is open while he does; `n` counts his emotes */
+  | { type: 'flex'; side: Side; n: number }
+  /** one of the three seals on his nectar broke */
+  | { type: 'seal'; side: Side; left: number; why: 'pride' | 'counter' | 'parry' }
   | { type: 'ko'; loser: Side; time: boolean; perfect: boolean }
   | { type: 'over'; winner: Side };
 
 /** `edge` multiplies what side 0 deals: the player's experience, solo only */
-export interface Mods { gravity: number; energy: number; damage: number; clocks: number; edge: number }
-export const NO_MODS: Mods = { gravity: 1, energy: 1, damage: 1, clocks: 1, edge: 1 };
+export interface Mods { gravity: number; energy: number; damage: number; clocks: number; edge: number; /** the final boss on side 1: rises once a round, thinks faster */ boss: boolean }
+export const NO_MODS: Mods = { gravity: 1, energy: 1, damage: 1, clocks: 1, edge: 1, boss: false };

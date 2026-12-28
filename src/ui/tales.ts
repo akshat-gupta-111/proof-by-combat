@@ -2,33 +2,33 @@ import './tales.css';
 import type { FighterId } from '../sim/types';
 import { PLACES } from '../meta/places';
 import { NAME } from '../meta/roster';
-import { chapterDone, chapterOpen, chapterWait, nextChapter, STORIES, storyDone } from '../meta/stories';
-import type { Run, Save } from '../meta/save';
+import { chapterDone, chapterOpen, nextChapter, STORIES, storyDone } from '../meta/stories';
+import { owned, type Run, type Save } from '../meta/save';
 import { face } from './grid';
 import { click, put } from './screens';
 import type { UI } from './ui';
 
 /** The story of a character: the list of chapters, the pages told before a fight, and the offer to carry on with a match. */
-const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-/** the last challenger stays a secret until she challenges you */
-const secret = (s: Save, me: FighterId, n: number): boolean => STORIES[me].chapters[n].foe === 'noether' && !chapterOpen(s, me, n);
+const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
+/** the final boss stays a secret until his chapter opens */
+const secret = (s: Save, me: FighterId, n: number): boolean => STORIES[me].chapters[n].foe === 'ravan' && !chapterOpen(s, me, n);
 
 export function chapters(ui: UI, s: Save, me: FighterId, at: number, h: { pick(n: number): void; go(n: number): void; free(): void; back(): void }): void {
-  const T = STORIES[me], first = !ui.layer.querySelector('.saga'), done = T.chapters.filter((_, i) => chapterDone(s, me, i)).length, open = chapterOpen(s, me, at), wait = chapterWait(s, me, at), all = storyDone(s, me);
+  const T = STORIES[me], first = !ui.layer.querySelector('.saga'), done = T.chapters.filter((_, i) => chapterDone(s, me, i)).length, open = chapterOpen(s, me, at); const all = storyDone(s, me);
   const row = (i: number): string => {
     const c = T.chapters[i], ok = chapterDone(s, me, i), can = chapterOpen(s, me, i), hide = secret(s, me, i), on = i === at;
-    const say = !on ? '' : hide ? '<p>Win everybody else over first.</p>' : `<p>${ok ? c.after : c.before[0]}</p>`;
+    const say = !on ? '' : hide ? '<p>Beat everybody else first.</p>' : `<p>${ok ? c.after : c.before[0]}</p>`;
     return `<button class="chap${ok ? ' done' : can ? ' next' : ' shut'}" data-a="c-${i}" style="--c:var(--${c.foe})" aria-pressed="${on}">${face(c.foe)}<span><small>Chapter ${roman[i]}. ${hide ? '' : c.year}</small><b>${hide ? '?' : c.title}</b>${say}</span><em>${ok ? 'Done' : can ? 'Next' : 'Locked'}</em></button>`;
   };
   const e = put(ui, 'saga', `<header><h2>${T.title}</h2><button class="ico" data-a="back">Back</button></header>
     <div class="board"><section class="hero"><div class="tag me" style="--c:var(--${me})"><b>${NAME[me]}’s story</b><small>${all ? T.end : T.intro}</small></div></section>
     <section class="wall"><div class="chaps scroll" role="group" aria-label="Chapters">${T.chapters.map((_, i) => row(i)).join('')}</div></section></div>
     <div class="go"><div class="rank"><div>${all ? 'Story complete' : 'Story'}<span>${done} of ${T.chapters.length}</span></div><div class="meter"><i style="transform:scaleX(${done / T.chapters.length})"></i></div></div>
-    <button class="btn" data-a="go" ${open || wait ? '' : 'disabled'}>${wait ? 'Fight on' : open ? (chapterDone(s, me, at) ? 'Play again' : `Play chapter ${roman[at]}`) : 'Locked'}</button>
-    ${wait ? `<p class="note2">About ${wait} win${wait > 1 ? 's' : ''} until this chapter opens.</p>` : '<button class="ico" data-a="free">Free match</button>'}</div>`);
+    <button class="btn" data-a="go" ${open ? '' : 'disabled'}>${open ? (chapterDone(s, me, at) ? 'Play again' : `Play chapter ${roman[at]}`) : 'Locked'}</button>
+    ${owned(s).some((id) => id !== me) ? '<button class="ico" data-a="free">Free match</button>' : ''}</div>`);
   e.classList.add('choose');
   T.chapters.forEach((_, i) => click(e, `c-${i}`, () => h.pick(i)));
-  click(e, 'go', () => (wait ? h.free() : h.go(at))); click(e, 'free', h.free); click(e, 'back', h.back);
+  click(e, 'go', () => h.go(at)); click(e, 'free', h.free); click(e, 'back', h.back);
   if (first) { e.querySelector('.chap[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); e.querySelector<HTMLElement>('[data-a=go]')?.focus({ preventScroll: true }); }
 }
 

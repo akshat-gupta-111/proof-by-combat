@@ -5,11 +5,13 @@ import { answerTo, BEATS, ROSTER, type FighterId, type Law, type LawKey, type Si
 import type { Fight } from '../sim/fight';
 import { ACTIONS, bindKey, defaultKeys, freeKey, keyName, SLOTS, type Action, type Keys } from '../meta/controls';
 import { arrows, face, fit, kit, tag } from './grid';
+import { noZoom, stick } from './stick';
 import { paintFace, portrait } from './faces';
-import { progress as expAt, STAGES, stageOf } from '../meta/exp';
+import { expOf, progress as expAt, stageOf, stageText } from '../meta/exp';
 import { MOVES } from '../sim/tuning';
 import { LAW_COLOR, LAW_KEYS, LAW_LABEL, LAWS, QUESTIONS, WHY, type Question } from '../meta/laws';
-import { dailyRival, duelReady, experimentFor, GATE, mastery, nextUp, owns, RANKS, rankOf, today, trialFor, UNLOCKS, winsTo, type Save } from '../meta/save';
+import { dailyRival, experimentFor, HIDDEN, mastery, owned, owns, RANKS, rankOf, today, trialFor, UNLOCKS, type Save } from '../meta/save';
+import { duelReady, nextUp, pathTo, STORIES } from '../meta/stories';
 import { BIO, matchup, NAME } from '../meta/roster';
 import { storyLabel } from './tales';
 import { STRIKE_TEXT } from '../meta/strikes';
@@ -22,22 +24,22 @@ const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.quer
 const glyph = (l: Law) => `<span class="g ${l}"></span>`;
 export type PadKey = Action;
 export type Screen = 'boot' | 'menu' | 'fight';
-export interface MenuHooks { back(): void; story(): void; pick(id: FighterId): void; rival(id?: FighterId): void; gold(): void; fight(daily: boolean): void; state(): { side: FighterId; rival: FighterId; duel: boolean; trial: boolean }; codex(): void; how(): void; controls(): void; sound(): void }
+export interface MenuHooks { back(): void; story(): void; /** open the story in which this rival can be won over */ path(id: FighterId): void; pick(id: FighterId): void; rival(id?: FighterId): void; gold(): void; fight(daily: boolean): void; state(): { side: FighterId; rival: FighterId; duel: boolean; trial: boolean }; codex(): void; how(): void; controls(): void; sound(): void }
 export interface ResultData {
   won: boolean; me: FighterId; foe: FighterId; foeHp: number; before: number; after: number; streak: number; best: number; tip: string;
   learned: { key: LawKey; from: number; to: number }[]; question: Question | null; eased: boolean;
   /** scientist won in this duel, gold outfit earned, and what comes next */
   unlocked: FighterId | null; gold: boolean; next: string; primary: string;
-  /** Gupta Ji's experience before and after, if he fought; and the second way on after winning somebody over */
+  /** the fighter's experience before and after, unless it was a trial; and the second way on after winning somebody over */
   exp: { from: number; to: number } | null; other: string;
   /** what really happened, after a story chapter, and the end of the story after the last one */
   told: { title: string; text: string; end: string } | null;
 }
 
-/** experience on the result sheet: the bar, and what a new level or stage of blue light means */
-function expRow(e: { from: number; to: number }): string {
-  const a = expAt(e.from), b = expAt(e.to), up = b.level > a.level, st = stageOf(e.to), grew = st > stageOf(e.from);
-  return `<div class="row">${up ? `Level up! Gupta Ji is level ${b.level}` : `Gupta Ji, level ${b.level}`}<span>${e.to > e.from ? `+${e.to - e.from} EXP` : 'Highest level'}</span></div><div class="meter xp"><i data-to="${b.k}" style="transform:scaleX(${up ? 0 : a.k})"></i></div>${grew ? `<p class="sub stage"><strong>${STAGES[st].name}.</strong> ${STAGES[st].gain}</p>` : ''}`;
+/** experience on the result sheet: the bar, and what a new level or a new light means */
+function expRow(id: FighterId, e: { from: number; to: number }): string {
+  const a = expAt(e.from), b = expAt(e.to), up = b.level > a.level, st = stageOf(e.to), grew = st > stageOf(e.from), T = stageText(id, st);
+  return `<div class="row">${up ? `Level up! ${NAME[id]} is level ${b.level}` : `${NAME[id]}, level ${b.level}`}<span>${e.to > e.from ? `+${e.to - e.from} EXP` : 'Highest level'}</span></div><div class="meter xp"><i data-to="${b.k}" style="transform:scaleX(${up ? 0 : a.k})"></i></div>${grew ? `<p class="sub stage"><strong>${T.name}.</strong> ${T.gain}</p>` : ''}`;
 }
 
 export class UI {
@@ -54,9 +56,8 @@ export class UI {
     $('#ui').innerHTML = `<i class="lb t"></i><i class="lb b"></i><div class="hud"><div class="top">${side(0)}<div class="time">60</div>${side(1)}</div><button class="pausebtn" aria-label="Pause"></button>
       <div class="cutin"><i></i></div><div class="warn"></div><div class="cap"></div><div class="verse"><b lang="sa"></b><small></small></div><div class="film" role="status"></div><div class="call"><b></b><small></small></div>
       <div class="clash" hidden><b></b><div><i></i></div></div><div class="coach" role="status" hidden></div></div>`;
-    const arrow = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
     $('#pad').innerHTML = `<div class="bar"><div class="en"><i></i></div><div class="laws">${ORDER.map((l, i) => `<button class="lw" data-k="${l}" style="--c:var(--${l})">${glyph(l)}<span><b></b><em>${LAW_LABEL[l]}</em></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="lw ult" data-k="ult"><i></i><span><b></b><em>Eureka</em></span><kbd>4</kbd></button><button class="lw sp" data-k="special"><span><b>Special</b><em>Once a match</em></span><kbd>5</kbd></button></div></div>
-      <div class="keys"><button class="key k-left" data-k="left" aria-label="Move left">${arrow('M16 3 5 12l11 9z')}</button><button class="key k-right" data-k="right" aria-label="Move right">${arrow('M8 3l11 9-11 9z')}</button><button class="key k-jump" data-k="jump" aria-label="Jump">${arrow('M12 4 21 17H3z')}</button><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
+      <div class="keys"><div class="stick" role="group" aria-label="Move: slide sideways to walk, up to jump"></div><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
     this.pl = [...document.querySelectorAll<HTMLElement>('.pl')]; this.life = this.pl.map((p) => $('.life', p)); this.ghost = this.pl.map((p) => $('.ghost', p)); this.pips = this.pl.map((p) => [...p.querySelectorAll<HTMLElement>('.pip')]);
     this.timeEl = $('.time'); this.verseEl = $('.verse'); this.filmEl = $('.film'); this.spBtn = $('.lw.sp'); this.warn = $('.warn'); this.cap = $('.cap'); this.call = $('.call'); this.clashEl = $('.clash'); this.clashBar = $('.clash i'); this.coachEl = $('.coach'); this.energy = $('.en i'); this.ultBtn = $('.lw.ult'); this.ultFill = $('.lw.ult i');
     for (const l of ORDER) this.lawBtn[l] = $(`.lw[data-k=${l}]`);
@@ -66,10 +67,9 @@ export class UI {
       const up = () => { if (held) { held = false; b.classList.remove('down'); onPad(k, false); } };
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); held = true; b.classList.add('down'); if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); onPad(k, true); });
       b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
-      // sliding a thumb between the two arrows should just work
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'touch' && e.buttons && (k === 'left' || k === 'right')) { held = true; b.classList.add('down'); onPad(k, true); } });
       b.addEventListener('contextmenu', (e) => e.preventDefault()); b.tabIndex = -1;
     }
+    stick($('.stick'), onPad); noZoom();
   }
   private strikeKey = 'J';
   /** print the player's own keys on the law bar */
@@ -164,14 +164,14 @@ export class UI {
   get open(): boolean { return !!this.layer.querySelector('.veil'); }
 
   menu(s: Save, h: MenuHooks): void {
-    const r = rankOf(s.rating), top = r === RANKS.length - 1, ex = experimentFor(), done = s.daily === today(), up = nextUp(s), trial = trialFor(s);
-    const goal = !up ? 'Every scientist has joined you' : up.ready ? `${up.id === 'noether' ? 'The last challenger' : NAME[up.id]} is waiting` : `${up.wins} win${up.wins > 1 ? 's' : ''} to ${up.id === 'noether' ? 'the last challenger' : NAME[up.id]}`;
+    const r = rankOf(s.rating), top = r === RANKS.length - 1, ex = experimentFor(), done = s.daily === today(), side = h.state().side, up = nextUp(s, side), trial = trialFor(s);
+    const goal = !up ? (owned(s).length === ROSTER.length ? 'Everybody is on your team' : 'Play another story to win over the rest') : up.before ? `${up.before} chapter${up.before > 1 ? 's' : ''} to ${up.id === 'ravan' ? 'the final boss' : NAME[up.id]}` : `Next in the story: ${NAME[up.id]}`;
     this.layer.innerHTML = `<div class="screen choose menu"><header><h2>Choose your fighter</h2>
       <div class="icons"><button class="ico" data-a="back">Back</button><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
       <div class="board"><section class="hero"><div class="tag me"><b></b><small></small><button class="goldbtn" hidden></button></div><div class="kit"></div></section>
       <section class="wall"><div class="roster" role="group" aria-label="Fighters">${ROSTER.map((id) => {
-        const own = owns(s, id), ready = duelReady(s, id), tr = trial === id, hide = id === 'noether' && !own && !ready;
-        return `<button class="tile ${own ? 'own' : ready ? 'ready' : 'locked'}${tr ? ' trial' : ''}" data-id="${id}" style="--c:var(--${id})" aria-label="${hide ? 'Hidden scientist' : BIO[id].full}${own ? '' : ready ? ', duel ready' : tr ? ', free trial today' : ', locked'}">${face(id)}${s.gold.includes(id) ? '<u class="star" aria-hidden="true"></u>' : ''}<span>${hide ? '?' : own ? tag(id) : ready ? 'Duel' : tr ? 'Try today' : tag(id)}</span></button>`;
+        const own = owns(s, id), ready = duelReady(s, side, id), tr = trial === id, hide = HIDDEN.includes(id) && !own && !ready;
+        return `<button class="tile ${own ? 'own' : ready ? 'ready' : 'locked'}${tr ? ' trial' : ''}" data-id="${id}" style="--c:var(--${id})" aria-label="${hide ? 'Hidden rival' : BIO[id].full}${own ? '' : ready ? ', next rival in the story' : tr ? ', free trial today' : ', locked'}">${face(id)}${s.gold.includes(id) ? '<u class="star" aria-hidden="true"></u>' : ''}<span>${hide ? '?' : own ? tag(id) : ready ? 'Duel' : tr ? 'Try today' : tag(id)}</span></button>`;
       }).join('')}${SOON}</div></section></div>
       <div class="go"><div class="rank"><div>${RANKS[r]}<span>${top ? `${s.rating}` : `${s.rating % 100} / 100`}</span></div><div class="meter"><i style="transform:scaleX(${top ? 1 : (s.rating % 100) / 100})"></i></div><small class="goal">${goal}</small></div>
       <button class="rival" aria-label="Change rival"><i></i><span><small>Rival</small><b></b><em>Change</em></span></button>
@@ -179,8 +179,8 @@ export class UI {
     const grid = $('.roster', this.layer); fit(grid, 0.95, 58); arrows(grid);
     for (const b of this.layer.querySelectorAll<HTMLElement>('.tile')) b.onclick = () => {
       const id = b.dataset.id as FighterId;
-      if (owns(s, id) || trial === id) h.pick(id); else if (duelReady(s, id)) h.rival(id);
-      else { const n = winsTo(s, id); $('.goal', this.layer).textContent = id === 'noether' ? 'Someone Einstein looked up to. Win over everyone else first.' : id === 'newton' ? 'Beat Einstein and Newton will challenge you.' : `${NAME[id]} duels you at ${RANKS[GATE[id]]}: about ${n} win${n > 1 ? 's' : ''} away.`; }
+      if (owns(s, id) || trial === id) h.pick(id); else if (duelReady(s, h.state().side, id)) h.story();
+      else { const by = pathTo(s, h.state().side, id); $('.goal', this.layer).textContent = id === 'ravan' ? 'The final boss waits at the end of every story.' : by ? `${NAME[id]} joins when beaten in ${by === 'gupta' ? 'Gupta Ji' : NAME[by]}’s story.` : ''; if (by && by !== h.state().side) h.path(id); }
     };
     const on = (a: string, fn: () => void) => { $(`[data-a=${a}]`, this.layer).onclick = fn; };
     $('.rival', this.layer).onclick = () => h.rival(); $('.goldbtn', this.layer).onclick = () => h.gold();
@@ -191,12 +191,14 @@ export class UI {
   /** names, highlights and the main button, after a change of fighter or rival */
   refresh(s: Save, h: MenuHooks): void {
     const st = h.state(), m = this.layer.querySelector<HTMLElement>('.menu'); if (!m) return;
-    const me = $('.tag.me', m), foe = $('.rival', m); me.style.setProperty('--c', `var(--${st.side})`); $('b', me).textContent = BIO[st.side].full; $('small', me).textContent = st.side === 'gupta' ? `Level ${expAt(s.exp).level}: ${STAGES[stageOf(s.exp)].name}. ${BIO.gupta.style}` : `${BIO[st.side].years}. ${BIO[st.side].style}`;
-    $('.kit', m).innerHTML = kit(st.side); foe.style.setProperty('--c', `var(--${st.rival})`); $('b', foe).textContent = NAME[st.rival]; paintFace($('i', foe), st.rival); $('small', foe).textContent = st.duel ? 'Duel' : 'Rival';
-    $('[data-a=story]', m).textContent = storyLabel(s, st.side); $('[data-a=story]', m).hidden = st.trial; $('[data-a=fight]', m).classList.toggle('alt', !st.trial); $('[data-a=fight]', m).textContent = st.trial ? 'Next: location' : st.duel ? 'Duel' : 'Free match';
+    const me = $('.tag.me', m), foe = $('.rival', m); me.style.setProperty('--c', `var(--${st.side})`); $('b', me).textContent = BIO[st.side].full; $('small', me).textContent = `${owns(s, st.side) ? `Level ${expAt(expOf(s, st.side)).level}. ` : ''}${BIO[st.side].years}. ${BIO[st.side].style}`;
+    $('.kit', m).innerHTML = kit(st.side); foe.style.setProperty('--c', `var(--${st.rival})`); $('b', foe).textContent = NAME[st.rival]; paintFace($('i', foe), st.rival); $('small', foe).textContent = st.duel ? 'Next in the story' : 'Rival';
+    $('[data-a=story]', m).textContent = storyLabel(s, st.side); $('[data-a=story]', m).hidden = st.trial || !STORIES[st.side].chapters.length; $('[data-a=fight]', m).hidden = st.duel; $('[data-a=fight]', m).classList.toggle('alt', !st.trial); $('[data-a=fight]', m).textContent = st.trial ? 'Next: location' : 'Free match';
     $('.drv', m).textContent = NAME[dailyRival(st.side)];
     const g = $<HTMLButtonElement>('.goldbtn', m); g.hidden = !s.gold.includes(st.side); g.textContent = s.plain ? 'Wear gold' : 'Wear classic';
     m.querySelectorAll<HTMLElement>('.tile').forEach((t) => { t.setAttribute('aria-pressed', String(t.dataset.id === st.side)); t.classList.toggle('foe', t.dataset.id === st.rival); });
+    // the next rival depends on whose story it is
+    m.querySelectorAll<HTMLElement>('.tile:not(.own)').forEach((t) => { const id = t.dataset.id as FighterId, on = duelReady(s, st.side, id); t.classList.toggle('ready', on); t.classList.toggle('locked', !on); });
   }
 
   sheet(label: string, html: string, onClose?: () => void): HTMLElement {
@@ -212,8 +214,8 @@ export class UI {
       return `<article class="${n ? '' : 'locked'}"><div><div class="f">${L.formula}</div><div class="t">${m.name}${m.next ? `, ${n} / ${m.next}` : ''}</div><div class="meter"><i style="transform:scaleX(${m.k})"></i></div></div><div><h3>${L.law ? glyph(L.law) + ' ' : ''}${L.name}, ${L.year}</h3><p>${L.plain}</p><p><strong>In a fight:</strong> ${L.inGame}</p><p>${n ? L.real : `Land ${k === 'third' ? 'a parry' : `${L.move.toLowerCase()}`} to unlock the story.`}</p></div></article>`;
     };
     this.sheet('Cheat sheet of rules', `<h2>Cheat sheet of rules</h2><p class="sub">Land a law to study it. ${s.right} of ${s.asked} questions answered correctly.</p><div class="codex">${ROSTER.map((id) => {
-      const keys = LAW_KEYS.filter((k) => k.startsWith(id)), seen = keys.filter((k) => s.laws[k]).length, hide = id === 'noether' && !owns(s, id) && !seen;
-      return hide ? '<h4 style="--c:var(--noether)">?<span>Win over everyone else first</span></h4>' : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4><article><div><div class="f">Strikes</div><div class="t">${STRIKE_TEXT[id].tool}</div></div><div><h3>${STRIKE_TEXT[id].tool}</h3><p><strong>In a fight:</strong> ${STRIKE_TEXT[id].moves}</p><p>${STRIKE_TEXT[id].real}</p></div></article>${keys.map(entry).join('')}`;
+      const keys = LAW_KEYS.filter((k) => k.startsWith(id)), seen = keys.filter((k) => s.laws[k]).length, hide = HIDDEN.includes(id) && !owns(s, id) && !seen;
+      return hide ? `<h4 style="--c:var(--${id})">?<span>Beat everybody else first</span></h4>` : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4><article><div><div class="f">Strikes</div><div class="t">${STRIKE_TEXT[id].tool}</div></div><div><h3>${STRIKE_TEXT[id].tool}</h3><p><strong>In a fight:</strong> ${STRIKE_TEXT[id].moves}</p><p>${STRIKE_TEXT[id].real}</p></div></article>${keys.map(entry).join('')}`;
     }).join('')}<h4 style="--c:var(--gold)">For everyone</h4>${entry('third')}</div>`, done);
   }
   how(done: () => void, keys: Keys): void {
@@ -257,10 +259,10 @@ export class UI {
     const near = !d.won && d.foeHp <= 25 ? `${foe} survived with ${Math.max(1, Math.round(d.foeHp))}% health.` : '';
     const line = d.won ? (d.streak > 1 ? `${d.streak} wins in a row${d.streak === d.best && d.streak > 2 ? ', your best run yet' : ''}.` : `${foe} concedes the point.`) : near || `${foe} takes this one.`;
     const prog = (r: number) => (rankOf(r) === last ? 1 : (r % 100) / 100);
-    const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New scientist</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
+    const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New on your team</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
       ${d.told ? `<div class="told" style="--c:var(--${d.foe})"><h3>${d.told.title}</h3><p>${d.told.text}</p>${d.told.end ? `<p>${d.told.end}</p>` : ''}</div>` : ''}
       <div class="row">${up ? `Promoted to ${RANKS[r1]}` : RANKS[r1]}<span>${d.after - d.before >= 0 ? '+' : '−'}${Math.abs(d.after - d.before)} rating</span></div><div class="meter"><i style="transform:scaleX(${up ? 0 : prog(d.before)})"></i></div>
-      ${d.exp ? expRow(d.exp) : ''}
+      ${d.exp ? expRow(d.me, d.exp) : ''}
       ${up && UNLOCKS[r1] ? `<p class="sub">${UNLOCKS[r1]}.</p>` : ''}${d.next ? `<p class="sub">${d.next}</p>` : ''}${d.eased ? '<p class="sub">The CPU will ease off a notch next match.</p>' : ''}
       ${d.learned.length ? `<div class="learn">${d.learned.map((l) => { const a = mastery(l.from), b = mastery(l.to); return `<div><span>${LAWS[l.key].name}: ${b.name}${b.next ? `, ${b.next - l.to} more to ${mastery(b.next).name}` : ''}</span><div class="meter"><i data-to="${b.k}" style="transform:scaleX(${b.tier > a.tier ? 0 : a.k})"></i></div></div>`; }).join('')}</div>` : ''}
       ${d.question ? `<div class="quiz"><h3>${d.question.q}</h3><div class="opts">${d.question.a.map((o, i) => `<button class="opt" data-i="${i}">${o}</button>`).join('')}</div><p hidden></p></div>` : ''}

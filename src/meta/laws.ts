@@ -46,6 +46,31 @@ export const LAWS: Record<LawKey, LawInfo> = {
     inGame: 'The dash calls in the iron suit. It closes around Gupta Ji and does the talking: both hands are out of the pockets now.',
     real: 'This game was made that way: the Dev built it together with Claude, an AI.',
   },
+  'ravan.force': {
+    key: 'ravan.force', law: 'force', shout: 'Chandrahāsa!', move: 'Moon blade', formula: 'P = F / A', name: 'Pressure', year: 'legend', short: 'P = F / A',
+    plain: 'Squeeze the same push onto a smaller area and the pressure goes up. That is why a sharp knife cuts.',
+    inGame: 'The blade gets thinner as it flies, so it hits almost twice as hard from far away as from close up. Step in, or jump it.',
+    real: 'In legend Shiva himself gave Ravan the sword Chandrahasa, the laughing moon. A drawing pin works by the same law, with less ceremony.',
+  },
+  'ravan.field': {
+    key: 'ravan.field', law: 'field', shout: 'I lift mountains!', move: 'The shaking of Kailash', formula: 'W = m g', name: 'Weight', year: 'legend', short: 'Kailash',
+    plain: 'Weight is the pull of the Earth on a mass. Lifting something means pushing harder than that.',
+    inGame: 'A circle marks where the mountain will rise. Stand inside it and you go up too. Two steps are enough.',
+    real: 'In legend Ravan tried to lift Mount Kailash with Shiva on it, and Shiva pressed it down with one toe. The scene is carved at Ellora.',
+  },
+  'ravan.frame': {
+    key: 'ravan.frame', law: 'frame', shout: 'Māyā!', move: 'Mirage', formula: 'n₁ sin θ₁ = n₂ sin θ₂', name: 'Snell’s law', year: '1621', short: 'Maya',
+    plain: 'Light bends when it passes from one material into another, or from cool air into hot.',
+    inGame: 'Whoever is caught loses hold of what is real: no laws for almost two seconds. Strikes and guard still work.',
+    real: 'A mirage is real light, bent by hot air near the ground. The “water” on a summer road is a piece of the sky.',
+  },
+  'ravan.ult': {
+    key: 'ravan.ult', law: null, shout: 'Ten voices, one mantra!', move: 'Dashanan', formula: 'I ∝ N²', name: 'Waves in step', year: 'legend', short: 'Ten heads',
+    chant: { deva: 'डमड्डमड्डमड्डमन्निनादवड्डमर्वयं', say: 'ḍamaḍ-ḍamaḍ-ḍamaḍ-ḍaman-nināda-vaḍ-ḍamarvayaṃ', from: 'Shiva Tandava Stotra, verse 1, by tradition Ravan’s own hymn: the drum of Shiva' },
+    plain: 'When ten waves arrive exactly in step they do not add up to ten times the intensity, but to a hundred.',
+    inGame: 'Ten heads speak in turn: ten equal blows, the same total as any other ultimate.',
+    real: 'The old texts call Ravan a great scholar of the Vedas and a master of the veena. The ten heads are often read as the breadth of what he knew.',
+  },
   'newton.force': {
     key: 'newton.force', law: 'force', shout: 'Second law!', move: 'Infinite acceleration', formula: 'F = ma', name: 'Newton’s second law', year: '1687', short: 'F = ma',
     plain: 'Push harder and an object speeds up faster. Give it more mass and it speeds up less.',
@@ -426,6 +451,12 @@ export const LAWS: Record<LawKey, LawInfo> = {
     inGame: 'Once per match, at half health or below. Guard it, or jump over his dash, and the scene never starts.',
     real: 'By tradition Patanjali is an incarnation of the great serpent Shesha, which is why statues show him under a hood of serpents.',
   },
+  'ravan.special': {
+    key: 'ravan.special', law: null, shout: 'Hear the strings!', move: 'Rāvaṇahatthā', formula: 'f = √(T / μ) / 2L', name: 'The law of strings', year: '1636', short: 'Special',
+    plain: 'A string sounds higher when it is shorter, tighter or lighter.',
+    inGame: 'Once per match, at half health or below. Guard it, or jump over his dash, and the scene never starts.',
+    real: 'The ravanahatha, a bowed string instrument still played in Rajasthan, is said to be Ravan’s invention. Marin Mersenne wrote down the law of strings in 1636.',
+  },
   third: {
     key: 'third', law: null, shout: 'Third law!', move: 'Action and reaction', formula: 'F₁₂ = −F₂₁', name: 'Newton’s third law', year: '1687', short: 'Parry',
     plain: 'Forces come in pairs. Push on something and it pushes back just as hard.',
@@ -437,6 +468,13 @@ export const LAW_KEYS = Object.keys(LAWS) as LawKey[];
 
 export interface Question { key: LawKey; q: string; a: [string, string, string]; right: 0 | 1 | 2 }
 export const QUESTIONS: Question[] = [
+  { key: 'ravan.force', q: 'The same push on half the area gives…', a: ['Half the pressure', 'The same pressure', 'Twice the pressure'], right: 2 },
+  { key: 'ravan.force', q: 'Snowshoes stop you sinking because they…', a: ['Make you lighter', 'Spread your weight', 'Melt the snow'], right: 1 },
+  { key: 'ravan.field', q: 'On the Moon your mass is…', a: ['A sixth of what it is here', 'The same as here', 'Zero'], right: 1 },
+  { key: 'ravan.field', q: 'Weight is measured in…', a: ['Newtons', 'Metres', 'Seconds'], right: 0 },
+  { key: 'ravan.frame', q: 'The “water” you see on a hot road is really…', a: ['Oil', 'Light from the sky, bent by hot air', 'Your imagination'], right: 1 },
+  { key: 'ravan.frame', q: 'A straw in a glass of water looks broken because light…', a: ['Slows down and bends', 'Stops', 'Gets heavier'], right: 0 },
+  { key: 'ravan.ult', q: 'Two equal waves meet exactly in step. The intensity there is…', a: ['The same', 'Twice as much', 'Four times as much'], right: 2 },
   { key: 'gupta.force', q: 'Double something ten times. It is now about…', a: ['Ten times as big', 'A hundred times as big', 'A thousand times as big'], right: 2 },
   { key: 'gupta.force', q: 'Moore’s law is about the number of…', a: ['Parts on a chip', 'Bugs in a program', 'Computers in the world'], right: 0 },
   { key: 'gupta.field', q: 'Binary search only works if the list is…', a: ['Short', 'Sorted', 'Full of numbers'], right: 1 },

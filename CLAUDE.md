@@ -1,6 +1,6 @@
 # Proof by Combat: developer guide
 
-A 3D browser fighting game where the attacks are laws of physics. One developer and twelve scientists, thirteen arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
+A 3D browser fighting game where the attacks are laws of physics. One developer, twelve scientists and a final boss, fourteen arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
 
 Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
 
@@ -32,6 +32,9 @@ Development shortcuts:
 - Everyone also has a **special move**, once per match, at half health or less: a dash that, if it connects, plays a cutscene of that scientist's invention and then deals `SPECIAL_DMG`, the same for all. A guard stops it, a jump avoids it.
 - After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
 - Everyone starts as **Gupta Ji, the Dev**. The scientists are won in duels, in the order of `TRAVEL` in `save.ts`: Einstein at once, Newton after him, the rest as the player ranks up. Nothing is sold and nothing earned is taken away: players from before keep the six who used to be free.
+- **Combos:** six patterns of four buttons (strike and laws) that anyone can play. In solo, time almost stops to show the next button until a combo has been finished twice.
+- **Ravan, the final boss,** opens after everybody else has been won over. See "The final boss" below.
+- On touch screens a ball moves the fighter (sideways to walk, flick up to jump), and the page cannot be zoomed by accident (`src/ui/stick.ts`).
 - Solo always offers two ways on: continue with the Dev, or play as somebody already unlocked (`screens.who`).
 - **Everyone has a story** (`src/meta/stories.ts`): twelve chapters for Gupta Ji, which are his duels, and four for each of the others. A chapter tells something true before the fight and what came of it after a win.
 - **Every round of a solo match is a checkpoint** in the browser. Whoever leaves or closes the page can continue from the start of that round; no server is involved.
@@ -68,6 +71,7 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/render/arena.ts`, `venues.ts`, `kit.ts` | Lights and sky, the arenas, small geometry helpers. `venuesIndia.ts` holds four of them |
 | `src/render/attacks.ts`, `vfx.ts` | A visual for each attack; particles, rings, formulas, sound words |
 | `src/render/attacksIndia.ts` | The attack visuals of Aryabhata, Bhaskara, Sushruta and Patanjali |
+| `src/render/attacksRavan.ts`, `venuesRavan.ts` | Ravan's attack visuals and Golden Lanka |
 | `src/render/cutscene.ts` | The special moves' films, one set per scientist, driven by `fight.scene.t` |
 | `src/render/post.ts` | Glow, colour grade and vignette on the finished picture, top quality tier only |
 | `src/render/poses.ts`, `fighterView.ts`, `ragdoll.ts` | Animation: key poses, blending, knockdowns |
@@ -86,6 +90,23 @@ One gauge that every scientist has. **A new scientist gets it automatically: the
 - Rules and numbers: `src/sim/spirit.ts`. CPU: `src/ai/spirit.ts`. Gauge, captions and sounds: `src/spirit/hud.ts`. Effects: `src/spirit/fx.ts`. Tests: `tests/spirit.test.ts`.
 - The logo is `public/logo.svg`; the loading screen in `index.html` draws the same shapes, animated by `src/ui/brand.css`.
 - Extra sections in How to play go in `src/ui/extras.ts`, so that two people can add to it at once.
+
+## Combos
+
+- Patterns, costs and timing: `src/sim/combos.ts`. Names and explanations: `src/meta/combos.ts`. Hints and buttons on screen: `src/combos/hud.ts`. Effects: `src/combos/fx.ts`. Tests: `tests/combos.test.ts`.
+- Every combo starts with a strike and belongs to everybody: nothing to add per character. A miss, a guard or a pause ends it, and the last button costs energy.
+- The slow motion that teaches a combo is in `game.ts` (`study`), for solo only. The sim knows nothing about it.
+
+## The final boss
+
+An AI that has read every mantra and took the body of Ravan. Try him at once with `/?vs=ravan`.
+
+- As a fighter he follows the same balance rules as everybody. The boss rules are extra, only with `mods.boss` (solo, side 1, not in the daily experiment, never between two players): `src/sim/boss.ts`, numbers in `BOSS`.
+- **How he is beaten:** after a critical hit he shows off (`flex`) and waits until the player is standing again. A blow then does more damage, while his boon softens all others. That blow, a counter-proof or a parry breaks one of three seals. With a seal left he rises once a round; with none he stays down.
+- `tests/boss.test.ts` checks that ignoring this mostly loses and using it helps clearly. Keep it that way when changing numbers.
+- Emotes: `src/boss/emotes.ts`, a line and a pose each. They play in turn, so none repeats before all have been seen. Add one to `EMOTES` and a case to `flexPose` before the `default`.
+- Seals, speech bubble and hints: `src/boss/hud.ts`. The arrival as cubes: `src/boss/entrance.ts` (picture) and `entry.ts` (words, sounds, skipping). It plays before the match, not before a rematch, and the sim waits for it.
+- He has twenty arms and ten heads, as in the Ramayana. The thousand arms belong to another king, Kartavirya Arjuna. The nectar in his navel comes from later tellings: call it a legend.
 
 ## Rules that keep it working
 
@@ -156,7 +177,7 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 8. **Texts:** five entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
    Also a story in `STORIES` and a line in `STRIKE_TEXT`.
 9. **Special move:** a `<id>.special` law text, two poses under `<id>.special` in `poses.ts`, and a set in `BUILD` in `cutscene.ts`. Everything in a set must be a function of the scene time `t`, with particles as the only exception.
-10. **Unlocking:** set the rank in `GATE` and the place in the journey in `TRAVEL`, both in `save.ts`. Noether is the hidden final challenger and Newton opens after Einstein; both have special cases in `save.ts` and `ui.ts`.
+10. **Unlocking:** add them to `HEROES` in `stories.ts`; every hero is a possible starting character, has a story of thirteen chapters and appears once as the rival in everybody else's.
 11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`, a row in `STRIKE_VOICE`, a piece in `THEMES` and an echo in `ROOM`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 

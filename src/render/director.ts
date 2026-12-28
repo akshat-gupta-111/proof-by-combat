@@ -8,7 +8,7 @@ interface Frame { px: number; py: number; pz: number; lx: number; ly: number; lz
 type Shot = { life: number; letterbox: boolean; frame: (u: number, t: number) => Partial<Frame> };
 const BASE_FOV = 34;
 /** ultimates: everything that should shake the whole room */
-export const BIG: ReadonlySet<EntityKind> = new Set<EntityKind>(['train', 'annihilate', 'moons', 'sea', 'mirrors', 'nobel', 'coil', 'symmetry', 'circle', 'bees', 'kit', 'limbs']);
+export const BIG: ReadonlySet<EntityKind> = new Set<EntityKind>(['train', 'annihilate', 'moons', 'sea', 'mirrors', 'nobel', 'coil', 'symmetry', 'circle', 'bees', 'kit', 'limbs', 'heads']);
 const ease = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const out3 = (t: number) => 1 - (1 - Math.min(1, t)) ** 3;
 const bump = (u: number, a: number, b: number) => ease(u / a) * (1 - ease((u - b) / (1 - b)));

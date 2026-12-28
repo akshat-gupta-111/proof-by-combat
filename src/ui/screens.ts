@@ -1,13 +1,13 @@
 import { ROSTER, type FighterId } from '../sim/types';
 import { PLACES, type PlaceId } from '../meta/places';
 import { BIO, NAME } from '../meta/roster';
-import { owned, RANKS, rankOf, type Save } from '../meta/save';
+import { RANKS, rankOf, type Save } from '../meta/save';
 import { ownServer, type Versus } from '../net/versus';
 import { arrows, face, fit, kit, tag } from './grid';
-import { progress, STAGES, stageOf } from '../meta/exp';
+import { expOf, progress } from '../meta/exp';
 import { SOON, touch, type UI } from './ui';
 import { resumeStrip } from './tales';
-import { nextChapter, STORIES, storyDone } from '../meta/stories';
+import { HEROES, nextChapter, nextUp, STORIES, storyDone, team } from '../meta/stories';
 
 /** Title, mode choice and everything a two-player match needs around the fight. Plain DOM, like `ui.ts`. */
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
@@ -39,7 +39,7 @@ export function title(ui: UI, start: () => void): void {
 export function modes(ui: UI, s: Save, h: IconHooks & { solo(): void; two(): void; back(): void; story(): void; resume(): void }): void {
   const e = put(ui, 'modes', `<header><h2>Choose a mode</h2><div class="icons"><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="story">Watch story</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>${s.run ? resumeStrip(s.run) : ''}
     <div class="cards">
-      <button class="card" data-a="solo" style="--c:var(--${s.side})"><span class="art">${face(s.side)}</span><span class="txt"><b>Solo</b><small>Follow a story for every character, climb the ranks and win new scientists over.</small><em>${RANKS[rankOf(s.rating)]}</em></span></button>
+      <button class="card" data-a="solo" style="--c:var(--${s.side})"><span class="art">${face(s.side)}</span><span class="txt"><b>Solo</b><small>Play your character’s story. Every rival you beat joins your team.</small><em>${RANKS[rankOf(s.rating)]}</em></span></button>
       <button class="card duo" data-a="two" style="--c:var(--newton);--d:var(--einstein)"><span class="art">${face('newton')}${face('einstein')}</span><span class="txt"><b>Two players</b><small>Two computers on the same network, one player on each.</small><em>Everyone unlocked</em></span></button>
     </div><footer><button class="ico" data-a="back">Back</button></footer>`);
   e.classList.toggle('waits', !!s.run); click(e, 'resume', h.resume); click(e, 'solo', h.solo); click(e, 'two', h.two); click(e, 'back', h.back); click(e, 'how', h.how); click(e, 'codex', h.codex); click(e, 'controls', h.controls); click(e, 'story', h.story);
@@ -53,15 +53,27 @@ function walk(e: HTMLElement): void {
   cards[0].focus({ preventScroll: true });
 }
 
-/** Solo starts with two ways on: keep travelling as the Dev, or take somebody he has won over. */
-export function who(ui: UI, s: Save, h: { dev(): void; other(): void; back(): void; resume(): void }): void {
-  const x = progress(s.exp), won = owned(s).filter((id) => id !== 'gupta'), show = s.side !== 'gupta' ? s.side : won.at(-1);
+/** A new player's first choice: thirteen characters, each with a story of the same length. */
+export function starter(ui: UI, at: FighterId, h: { pick(id: FighterId): void; go(): void; back(): void }): void {
+  const T = STORIES[at], first = !ui.layer.querySelector('.starter');
+  const e = put(ui, 'starter', `<header><h2>Who are you?</h2><button class="ico" data-a="back">Other modes</button></header>
+    <div class="board"><section class="hero"><div class="tag me" style="--c:var(--${at})"><b>${BIO[at].full}</b><small>${BIO[at].years}. ${BIO[at].style}</small></div><div class="kit">${kit(at)}</div></section>
+    <section class="wall"><div class="roster scroll" role="group" aria-label="Characters">${HEROES.map((id) => `<button class="tile own" data-a="t-${id}" style="--c:var(--${id})" aria-pressed="${at === id}" aria-label="${BIO[id].full}">${face(id)}<span>${tag(id)}</span></button>`).join('')}</div></section></div>
+    <div class="go"><div class="plot" style="--c:var(--${at})" role="status"><b>${T.title}</b><small>${T.intro}</small></div><button class="btn" data-a="go">Start as ${NAME[at]}</button><p class="note2">${T.chapters.length} chapters. Every rival you beat joins your team, and then you can play them too.</p></div>`);
+  e.classList.add('choose'); const grid = $('.roster', e); fit(grid, 0.95, 58); arrows(grid);
+  for (const id of HEROES) click(e, `t-${id}`, () => h.pick(id));
+  click(e, 'go', h.go); click(e, 'back', h.back); if (first) e.querySelector<HTMLElement>(`[data-a="t-${at}"]`)?.focus({ preventScroll: true });
+}
+
+/** Solo afterwards: go on with the story, or change to somebody from the team. */
+export function who(ui: UI, s: Save, lead: FighterId, h: { go(): void; other(): void; back(): void; resume(): void }): void {
+  const T = STORIES[lead], n = nextChapter(s, lead), all = T.chapters.length, crew = team(s), x = progress(expOf(s, lead)), up = nextUp(s, lead);
   const e = put(ui, 'who', `<header><h2>Who fights today?</h2></header>${s.run ? resumeStrip(s.run) : ''}
     <div class="cards">
-      <button class="card" data-a="dev" style="--c:var(--gupta)"><span class="art">${face('gupta')}</span><span class="txt"><b>Continue with the Dev</b><small>${NAME.gupta}, level ${x.level}: ${STAGES[stageOf(s.exp)].name}. ${storyDone(s, 'gupta') ? 'His story is complete.' : `Chapter ${nextChapter(s, 'gupta') + 1} of ${STORIES.gupta.chapters.length} of his story.`}</small><span class="meter xp"><i style="transform:scaleX(${x.k})"></i></span></span></button>
-      <button class="card${show ? '' : ' none'}" data-a="other" style="--c:var(--${show ?? 'einstein'})"><span class="art">${face(show ?? 'einstein')}</span><span class="txt"><b>Unlocked characters</b><small>${show ? 'Everyone you have won over has a story of their own.' : 'Nobody yet. Beat Einstein to unlock the first one.'}</small><em>${won.length} of ${ROSTER.length - 1} unlocked</em></span></button>
+      <button class="card" data-a="go" style="--c:var(--${lead})"><span class="art">${face(lead)}</span><span class="txt"><b>${T.title}</b><small>${NAME[lead]}, level ${x.level}. ${storyDone(s, lead) ? 'This story is complete.' : `Chapter ${n + 1} of ${all}.`}</small><span class="meter xp"><i style="transform:scaleX(${n / all})"></i></span></span></button>
+      <button class="card crew" data-a="other" style="--c:var(--${crew.at(-1) ?? up?.id ?? lead})"><span class="art">${(crew.length ? crew.slice(-3) : []).map(face).join('')}</span><span class="txt"><b>Your team</b><small>${crew.length ? 'Play as anybody on it. Each has a story of their own.' : 'Nobody yet. The first rival you beat joins you.'}</small><em>${crew.length} of ${ROSTER.length - 1} have joined</em></span></button>
     </div><footer><button class="ico" data-a="back">Back</button></footer>`);
-  e.classList.toggle('waits', !!s.run); click(e, 'resume', h.resume); click(e, 'dev', h.dev); click(e, 'other', h.other); click(e, 'back', h.back); walk(e);
+  e.classList.toggle('waits', !!s.run); click(e, 'resume', h.resume); click(e, 'go', h.go); click(e, 'other', h.other); click(e, 'back', h.back); walk(e);
 }
 
 /** the address the other computer should open */
