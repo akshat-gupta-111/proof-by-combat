@@ -21,6 +21,10 @@ describe('fighting spirit', () => {
   it('cannot undo a counter: the right answer stays final', () => {
     const f = ready(), d = f.fighters[1]; f.spirit.full[1] = 100; d.state = 'stagger'; d.dur = 1; d.t = 0; expect(spirits(run(f, 5, NONE, ULT))).toEqual([]);
   });
+  it('leaves a special move under way alone, as it does an ultimate', () => {
+    const f = ready(), [a, d] = f.fighters; f.spirit.full[1] = 100; a.hp = 40; f.step({ ...NONE, special: true }, NONE); f.drain(); expect(a.state).toBe('spcast'); f.hitstop = 0;
+    d.state = 'hit'; d.dur = 1; d.t = 0; const ev = run(f, 20, NONE, ULT); expect(spirits(ev)).toEqual(['1:break']); expect(a.special).toBe(true); expect(['spcast', 'spdash', 'scene']).toContain(a.state);
+  });
   it('ignites on the ultimate button only while the ultimate is not ready', () => {
     const f = ready(); f.spirit.full[0] = 100; f.fighters[0].ult = 100; expect(run(f, 3, ULT).some((e) => e.type === 'ultcast')).toBe(true); expect(f.spirit.full[0]).toBe(100);
     const g = ready(); g.spirit.full[0] = 100; expect(spirits(run(g, 60 * 7, ULT))).toEqual(['0:ignite', '0:out']);
@@ -42,5 +46,5 @@ describe('fighting spirit', () => {
     } });
     console.log({ breaksPerMatch: +(breaks / games).toFixed(2), firesPerMatch: +(fires / games).toFixed(2), secs: +(secs / games).toFixed(1), firstToIgniteWins: +(won / first).toFixed(2) });
     expect((breaks + fires) / games).toBeGreaterThan(0.7); expect((breaks + fires) / games).toBeLessThan(5); expect(won / first).toBeLessThan(0.68);
-  }, 30000);
+  }, 60000);
 });

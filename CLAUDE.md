@@ -76,7 +76,7 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 One gauge that every scientist has. **A new scientist gets it automatically: there is nothing to add per character.**
 
 - It fills from blows taken, counters, parries and lost rounds. When full, the ultimate button either breaks free (while being hit) or ignites for six seconds (on your feet, when the ultimate is not ready).
-- It never undoes a counter or a parry, and never boosts ultimates. Using it to survive means not having it to win.
+- It never undoes a counter or a parry, never interrupts an ultimate or a special move, and never boosts either. Using it to survive means not having it to win.
 - Rules and numbers: `src/sim/spirit.ts`. CPU: `src/ai/spirit.ts`. Gauge, captions and sounds: `src/spirit/hud.ts`. Effects: `src/spirit/fx.ts`. Tests: `tests/spirit.test.ts`.
 - The logo is `public/logo.svg`; the loading screen in `index.html` draws the same shapes, animated by `src/ui/brand.css`.
 - Extra sections in How to play go in `src/ui/extras.ts`, so that two people can add to it at once.

@@ -216,7 +216,7 @@ export class Fight {
   /** Spirit breaks free: up again at once, and the rival is thrown back unhurt. */
   private shockwave(f: Fighter, o: Fighter): void {
     this.buf[f.side].action = null; if (f.y > 0) f.vy = 2.5; this.set(f, f.y > 0 ? 'air' : 'idle');
-    if (Math.abs(o.x - f.x) > SPIRIT.reach || o.y > 2.5 || o.state === 'ultcast' || o.state === 'down' || o.state === 'getup') return;
+    if (Math.abs(o.x - f.x) > SPIRIT.reach || o.y > 2.5 || o.state === 'ultcast' || o.state === 'spcast' || o.state === 'spdash' || o.state === 'down' || o.state === 'getup') return;
     o.law = null; o.vx = (Math.sign(o.x - f.x) || f.face) * SPIRIT.push; this.set(o, 'hit', 0.4);
   }
 

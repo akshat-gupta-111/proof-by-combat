@@ -298,3 +298,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .story .load { position: absolute; color: #cbbfd8; font-weight: 600; }
 .acts.pair .btn:not(.alt) { flex: 1 1 200px; font-size: 19px; padding-inline: 12px; outline: 0; }
 @media (max-width: 560px) { .roster .tile span { font-size: 11.5px; padding-inline: 0; } }
+/* the header buttons stay on one row, so that a selection grid below keeps its height */
+@media (max-width: 560px) { .screen .icons { gap: 5px; } .screen .icons .ico { min-height: 40px; padding: 0 7px; font-size: 14px; } }
+@media (max-height: 480px) { .screen.modes h2 { font-size: 26px; } .screen.modes .icons .ico { min-height: 36px; padding: 0 10px; font-size: 15px; } }
+/* four buttons on the first menu: How to play, Cheat sheet, Watch story, Sound */
+@media (max-width: 560px) { .screen.modes .icons { gap: 4px; } .screen.modes .icons .ico { padding: 0 4px; font-size: clamp(11.5px, 3.45vw, 14px); } }

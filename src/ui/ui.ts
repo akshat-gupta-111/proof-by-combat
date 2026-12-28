@@ -163,7 +163,7 @@ export class UI {
     const r = rankOf(s.rating), top = r === RANKS.length - 1, ex = experimentFor(), done = s.daily === today(), up = nextUp(s), trial = trialFor(s);
     const goal = !up ? 'Every scientist has joined you' : up.ready ? `${up.id === 'noether' ? 'The last challenger' : NAME[up.id]} is waiting` : `${up.wins} win${up.wins > 1 ? 's' : ''} to ${up.id === 'noether' ? 'the last challenger' : NAME[up.id]}`;
     this.layer.innerHTML = `<div class="screen choose menu"><header><h2>Choose your fighter</h2>
-      <div class="icons"><button class="ico" data-a="back">Back</button><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Codex</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
+      <div class="icons"><button class="ico" data-a="back">Back</button><button class="ico" data-a="how">How to play</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="codex">Cheat sheet of rules</button><button class="ico" data-a="sound" aria-pressed="${s.sound}">Sound ${s.sound ? 'on' : 'off'}</button></div></header>
       <div class="board"><section class="hero"><div class="tag me"><b></b><small></small><button class="goldbtn" hidden></button></div><div class="kit"></div></section>
       <section class="wall"><div class="roster" role="group" aria-label="Fighters">${ROSTER.map((id) => {
         const own = owns(s, id), ready = duelReady(s, id), tr = trial === id, hide = id === 'noether' && !own && !ready;
@@ -206,7 +206,7 @@ export class UI {
       const L = LAWS[k], n = s.laws[k] ?? 0, m = mastery(n);
       return `<article class="${n ? '' : 'locked'}"><div><div class="f">${L.formula}</div><div class="t">${m.name}${m.next ? `, ${n} / ${m.next}` : ''}</div><div class="meter"><i style="transform:scaleX(${m.k})"></i></div></div><div><h3>${L.law ? glyph(L.law) + ' ' : ''}${L.name}, ${L.year}</h3><p>${L.plain}</p><p><strong>In a fight:</strong> ${L.inGame}</p><p>${n ? L.real : `Land ${k === 'third' ? 'a parry' : `${L.move.toLowerCase()}`} to unlock the story.`}</p></div></article>`;
     };
-    this.sheet('Codex', `<h2>Codex</h2><p class="sub">Land a law to study it. ${s.right} of ${s.asked} questions answered correctly.</p><div class="codex">${ROSTER.map((id) => {
+    this.sheet('Cheat sheet of rules', `<h2>Cheat sheet of rules</h2><p class="sub">Land a law to study it. ${s.right} of ${s.asked} questions answered correctly.</p><div class="codex">${ROSTER.map((id) => {
       const keys = LAW_KEYS.filter((k) => k.startsWith(id)), seen = keys.filter((k) => s.laws[k]).length, hide = id === 'noether' && !owns(s, id) && !seen;
       return hide ? '<h4 style="--c:var(--noether)">?<span>Win over everyone else first</span></h4>' : `<h4 style="--c:var(--${id})">${BIO[id].full}<span>${BIO[id].years}, ${seen} of ${keys.length} studied</span></h4>${keys.map(entry).join('')}`;
     }).join('')}<h4 style="--c:var(--gold)">For everyone</h4>${entry('third')}</div>`, done);
