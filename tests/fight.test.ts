@@ -81,6 +81,22 @@ describe('ultimates', () => {
   });
 });
 
+describe('Verbox', () => {
+  const start = () => { const f = ready('gupta', 'einstein'); f.fighters[0].x = -1.2; f.fighters[1].x = 1.2; f.fighters[0].ult = 100; f.step({ ...N, ult: true }, N); while (!f.fighters[0].shield) f.step(N, N); f.drain(); return f; };
+  it('lets the rival act between dives, and never strikes them on the floor', () => {
+    const f = start(), d = f.fighters[1]; let locked = 0, worst = 0, free = 0, all = 0;
+    while (f.fighters[0].shield > 0) { const was = d.state; f.step(N, N); all++; if (f.canAct(d)) { free++; locked = 0; } else worst = Math.max(worst, ++locked); if (f.drain().some((e) => e.type === 'hit')) expect(['down', 'getup']).not.toContain(was); }
+    expect(free / all).toBeGreaterThan(0.6); expect(worst / 60).toBeLessThan(0.8);
+  });
+  it('waits until a rival who was knocked down is up and ready', () => {
+    const f = start(), d = f.fighters[1]; d.state = 'down'; d.t = 0; d.dur = 0.75; let up = -1; for (let i = 0; i < 240; i++) { f.step(N, N); if (up < 0 && f.canAct(d)) up = i; if (f.drain().some((e) => e.type === 'hit')) { expect(up).toBeGreaterThan(0); expect((i - up) / 60).toBeGreaterThan(0.5); return; } } throw new Error('it never dived');
+  });
+  it('can be guarded, and jumped over', () => {
+    const g = start(), a = run(g, 230, N, { ...N, guard: true }); expect(a.some((e) => e.type === 'hit')).toBe(false); expect(a.filter((e) => e.type === 'block')).toHaveLength(4); expect(g.fighters[1].hp).toBeGreaterThan(96);
+    const j = start(); j.fighters[1].y = 2; j.fighters[1].vy = 1; j.fighters[1].state = 'air'; j.entities.find((e) => e.kind === 'verbox')!.amp = 0.05; expect(run(j, 8).some((e) => e.type === 'hit')).toBe(false);
+  });
+});
+
 describe('special moves', () => {
   const S: Input = { ...N, special: true };
   const low = (id: FighterId, foe: FighterId = 'newton') => { const f = ready(id, foe); f.fighters[0].hp = 40; return f; };

@@ -37,7 +37,7 @@ export const LAWS: Record<LawKey, LawInfo> = {
   'gupta.ult': {
     key: 'gupta.ult', law: null, shout: 'Access denied!', move: 'Verbox', formula: 'deny( * )', name: 'Policy as code', year: 'today', short: 'Verbox',
     plain: 'Write the rules down as code, and a machine can check every action before it happens.',
-    inGame: 'A butterfly guards Gupta Ji for four seconds. Only another ultimate gets through, he moves faster, and it dives at his rival four times. The dives add up to half of any other ultimate.',
+    inGame: 'A butterfly guards Gupta Ji for four seconds. Only another ultimate gets through, and he moves faster. It dives up to four times, rising before each dive: guard or jump. It never dives at a rival who is down. Four dives add up to half of any other ultimate.',
     real: 'Verbox is one of the Dev’s own projects. It checks what an AI agent is about to do, and stops it when the rules say no. Its sign is an orange butterfly.',
   },
   'gupta.special': {

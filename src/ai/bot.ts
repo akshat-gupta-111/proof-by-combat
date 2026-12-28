@@ -1,7 +1,7 @@
 import { answerTo, type Input, type Law } from '../sim/types';
 import type { Fight } from '../sim/fight';
 import { SpiritSense } from './spirit';
-import { BRAIN, DT, MOVES, PULSES, WALL } from '../sim/tuning';
+import { BRAIN, DT, MOVES, PULSES, VERBOX, WALL } from '../sim/tuning';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -42,6 +42,7 @@ export class Bot {
   private combo = 0;
   private swapped = 0;
   private beat = -1; private inTime = false;
+  private dive = -1;
 
   constructor(readonly side: 0 | 1, readonly level: number, readonly habits: Habits, private rng: () => number = Math.random) {
     this.skill = skillFor(level);
@@ -98,6 +99,12 @@ export class Bot {
     }
     this.seenStrike = striking;
 
+    /* --- the butterfly shows each dive in advance: guard that one, or not --- */
+    if (op.shield > 0) {
+      const v = s.entities.find((e) => e.kind === 'verbox' && e.owner === op.side && e.hits < VERBOX.dives);
+      if (v && v.amp - v.t < Math.min(0.3, VERBOX.warn - k.reaction * 0.5) && this.dive !== v.hits && s.canAct(me)) { this.dive = v.hits; if (p() < k.guard) this.guardUntil = Math.max(this.guardUntil, this.now + 0.4); }
+    } else this.dive = -1;
+
     /* --- resonance: tap on the beat, more reliably at higher levels --- */
     if (me.id === 'tesla') {
       const w = s.entities.find((e) => e.kind === 'resonance' && e.owner === me.side && !e.spent), b = w ? PULSES[w.hits] : undefined;
@@ -137,7 +144,7 @@ export class Bot {
     if (!s.canAct(me)) return inp;
 
     const helpless = op.state === 'frozen' || op.state === 'stagger' || op.dilate > 0;
-    if (helpless && this.level > 0) this.plan = 'press';
+    if ((helpless || me.shield > 0) && this.level > 0) this.plan = 'press';
     switch (this.plan) {
       case 'approach': inp.move = dist > 1.5 ? to : 0; if (dist < 1.5) { this.plan = 'press'; this.planT = 0.5; } break;
       case 'retreat': inp.move = Math.abs(me.x) > WALL - 0.4 ? 0 : -to; break;

@@ -62,10 +62,10 @@ export function buildGupta(kind: EntityKind, g: THREE.Group, emit: Emit, glsl: G
       const shield = glsl('void main(){ float f=pow(1.-abs(dot(n,v)),2.2); vec2 h=u*vec2(26.,15.); h.x+=step(1.,mod(h.y,2.))*.5; vec2 q=abs(fract(h)-.5); float c=smoothstep(.42,.49,max(q.x,q.y)); gl_FragColor=vec4(vec3(1.,.55,.12)*(f*.95+c*.22*(.35+f))*k,1.); }', {}), bub = new THREE.Mesh(new THREE.SphereGeometry(1.16, 28, 20), shield); g.add(bub);
       const base = flat(3, 3, glsl('void main(){ vec2 p=u*2.-1.; float r=length(p), a=atan(p.y,p.x); float q=smoothstep(.03,0.,abs(r-.84))+smoothstep(.02,0.,abs(r-.7))*step(.4,fract(a*3.8197+t*.6)); gl_FragColor=vec4(vec3(1.,.55,.1)*q*k,1.); }', {}));
       return (e: Entity, clock) => {
-        const next = VERBOX.hits[e.hits] ?? 99, dive = ease(1 - (next - e.t) / 0.25), left = e.life - e.t, on = Math.min(1, e.t * 5) * (left < 0.8 ? 0.55 + 0.45 * Math.sin(clock * 34) : 1), own = e.ox - e.x, a = clock * 2.6;
+        const next = e.hits < VERBOX.dives ? e.amp : 99, warn = ease(1 - (next - e.t) / VERBOX.warn), dive = ease(1 - (next - e.t) / 0.25), left = e.life - e.t, on = Math.min(1, e.t * 5) * (left < 0.8 ? 0.55 + 0.45 * Math.sin(clock * 34) : 1), own = e.ox - e.x, a = clock * 2.6;
         bub.position.set(own, e.y - 0.55, 0); base.position.x = own; shield.uniforms.k.value = on; const bm = base.material as THREE.ShaderMaterial; bm.uniforms.t.value = clock; bm.uniforms.k.value = on;
-        b.o.position.set(Math.cos(a) * 1.05 * (1 - dive), e.y + 0.35 * (1 - dive) - dive * 0.35 + Math.sin(clock * 5) * 0.12, Math.sin(a) * 0.7 * (1 - dive) + 0.35); b.o.rotation.set(-0.35 + dive * 0.6, Math.sin(a) * 0.5, Math.cos(a) * 0.25); b.flap(0.5 + 0.5 * Math.sin(clock * (dive > 0 ? 60 : 24))); b.o.scale.setScalar(1 + dive * 0.7);
-        for (let i = 0; i < (dive > 0 ? 4 : 1); i++) emit({ x: e.x + b.o.position.x + rand(-0.2, 0.2), y: b.o.position.y + rand(-0.2, 0.2), z: b.o.position.z, vy: rand(-0.6, 0.2), life: rand(0.3, 0.6), s0: 0.16, s1: 0.02 }, pick(VERB));
+        b.o.position.set(Math.cos(a) * 1.05 * (1 - dive), e.y + (0.35 + warn * 0.55) * (1 - dive) - dive * 0.35 + Math.sin(clock * 5) * 0.12, Math.sin(a) * 0.7 * (1 - dive) + 0.35); b.o.rotation.set(-0.35 + dive * 0.6, Math.sin(a) * 0.5, Math.cos(a) * 0.25); b.flap(0.5 + 0.5 * Math.sin(clock * (warn > 0 ? 60 : 24))); b.o.scale.setScalar(1 + warn * 0.7);
+        for (let i = 0; i < (warn > 0 ? 4 : 1); i++) emit({ x: e.x + b.o.position.x + rand(-0.2, 0.2), y: b.o.position.y + rand(-0.2, 0.2), z: b.o.position.z, vy: rand(-0.6, 0.2), life: rand(0.3, 0.6), s0: 0.16, s1: 0.02 }, pick(VERB));
       };
     }
     default: return null;

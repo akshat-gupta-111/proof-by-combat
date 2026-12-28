@@ -362,7 +362,7 @@ export class Fight {
     this.events.push({ type: 'ultfire', side: f.side });
     const u = { owner: f.side, power: 1, law: null }, s = f.face, here = { ...u, x: clamp(o.x, -WALL, WALL), y: 1.1 };
     switch (f.id) {
-      case 'gupta': f.shield = VERBOX.time; this.add('verbox', { ...u, x: f.x, y: 1.6, life: VERBOX.time }); break;
+      case 'gupta': f.shield = VERBOX.time; this.add('verbox', { ...u, x: f.x, y: 1.6, life: VERBOX.time, amp: VERBOX.first }); break;
       case 'newton': this.add('train', { ...u, x: f.x - s * 13, vx: s * 27, life: 1.7 }); break;
       case 'einstein': this.add('annihilate', { ...here, life: 1 }); break;
       case 'galileo': this.add('moons', { ...here, life: 1.15, amp: 4 }); break;
@@ -518,9 +518,19 @@ export class Fight {
           }
           break;
         case 'verbox': {
-          // it circles its owner, and dives at the rival on the beat
-          const at = VERBOX.hits[e.hits], k = at === undefined ? 0 : clamp(1 - (at - e.t) / 0.25, 0, 1); e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
-          if (!inert && at !== undefined && e.t >= at) { e.hits++; if (Math.abs(d.x - a.x) < VERBOX.reach) { e.x = d.x; this.ultHit(e, d, a, VERBOX.power / VERBOX.hits.length, e.hits === VERBOX.hits.length ? 9 : 2); } }
+          // it circles its owner and dives at the rival at the time in `amp`: never at somebody who is down or reeling, who first gets back on their feet
+          const more = e.hits < VERBOX.dives, helpless = d.state === 'down' || d.state === 'getup' || d.state === 'hit' || d.state === 'stagger' || d.state === 'frozen';
+          if (more && helpless) e.amp = Math.max(e.amp, e.t + VERBOX.grace);
+          const k = more ? clamp(1 - (e.amp - e.t) / 0.25, 0, 1) : 0; e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
+          if (!inert && more && e.t >= e.amp) {
+            e.hits++; e.amp = e.t + VERBOX.gap; const last = e.hits === VERBOX.dives;
+            if (Math.abs(d.x - a.x) < VERBOX.reach && d.y < VERBOX.jump) {
+              e.x = d.x;
+              // a guard pays only the usual price of a block
+              if (last && d.state !== 'guard') this.ultHit(e, d, a, VERBOX.power / VERBOX.dives, 9);
+              else { this.events.push({ type: 'impact', kind: e.kind, x: d.x, owner: e.owner }); this.hit(d, a, ULT_DMG * VERBOX.power / VERBOX.dives, { kb: 2, key: 'gupta.ult', heavy: false, flat: true, noParry: true, stun: VERBOX.stun }); }
+            }
+          }
           break;
         }
         case 'apple':
