@@ -268,7 +268,7 @@ export class Fight {
     // the boss gives what the player has started a moment to end, and clears the rest of the floor
     this.boss.late += DT; if (!NEUTRAL.has(f.state) || f.y > 0 || o.state === 'ultcast' || o.state === 'spcast' || o.state === 'spdash') return;
     if (this.boss.late < FORM.wait && (this.entities.some((e) => e.owner === o.side) || !(NEUTRAL.has(o.state) || o.state === 'recover' || o.state === 'down' || o.state === 'getup'))) return;
-    this.entities = []; if (o.state === 'cast' || o.state === 'strike' || o.state === 'link') { o.law = null; this.set(o, 'recover', 0.2); }
+    this.entities = this.entities.filter((e) => e.kind === 'verbox'); if (o.state === 'cast' || o.state === 'strike' || o.state === 'link') { o.law = null; this.set(o, 'recover', 0.2); }
     const again = this.boss.woke++ > 0; this.boss.wake = { t: 0, dur: again ? FORM.again : FORM.scene }; f.vx = 0; f.law = null; f.form = DT; this.set(f, 'wake'); this.buf[0].action = this.buf[1].action = null;
     this.events.push({ type: 'wake', side: 1, again });
   }
@@ -399,8 +399,8 @@ export class Fight {
       f.law = act; f.power = 1; f.castId++;
       if (counter) {
         // knowing the answer is free, faster and stronger
-        for (const e of this.entities) if (e.owner === o.side) e.spent = true;
-        this.entities = this.entities.filter((e) => e.owner !== o.side);
+        for (const e of this.entities) if (e.owner === o.side && e.kind !== 'verbox') e.spent = true;
+        this.entities = this.entities.filter((e) => e.owner !== o.side || e.kind === 'verbox'); // only another ultimate gets through Verbox
         o.law = null; this.set(o, 'stagger', 0.95); o.vx = -o.face * 2.5;
         this.set(f, 'cast', COUNTER_WINDUP); f.countered = true; f.power = COUNTER_POWER; f.invuln = 0.35;
         f.energy = Math.min(100, f.energy + 10); f.ult = Math.min(100, f.ult + 22); f.dilate = 0;
@@ -659,7 +659,8 @@ export class Fight {
           // it circles its owner and dives at the rival at the time in `amp`: never at somebody who is down or reeling, who first gets back on their feet
           const more = e.hits < VERBOX.dives, helpless = d.state === 'down' || d.state === 'getup' || d.state === 'hit' || d.state === 'stagger' || d.state === 'frozen';
           if (more && helpless) e.amp = Math.max(e.amp, e.t + VERBOX.grace);
-          const k = more ? clamp(1 - (e.amp - e.t) / 0.25, 0, 1) : 0; e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
+          // `vx` is how far out it is, 0 to 1. It always flies back the same way, also when the rival falls or the round ends in the middle of a dive
+          e.vx = clamp(e.vx + (more && !inert && e.amp - e.t <= VERBOX.out ? DT / VERBOX.out : -DT / VERBOX.back), 0, 1); const k = e.vx; e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
           if (!inert && more && e.t >= e.amp) {
             e.hits++; e.amp = e.t + VERBOX.gap; const last = e.hits === VERBOX.dives;
             if (Math.abs(d.x - a.x) < VERBOX.reach && d.y < VERBOX.jump) {

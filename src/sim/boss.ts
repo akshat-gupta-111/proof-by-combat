@@ -59,6 +59,6 @@ export class Boss {
   rises(s: Fight, f: Fighter): boolean {
     if (this.reborn || this.seals <= 0) return false;
     this.reborn = true; this.proud = false; f.hp = BOSS.hp; f.invuln = BOSS.safe; f.energy = 100;
-    s.entities = s.entities.filter((e) => e.owner === f.side); s.say({ type: 'reborn', side: f.side }); return true;
+    s.entities = s.entities.filter((e) => e.owner === f.side || e.kind === 'verbox'); s.say({ type: 'reborn', side: f.side }); return true;
   }
 }

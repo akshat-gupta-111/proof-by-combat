@@ -112,10 +112,10 @@ export const GIANT = { grow: 0.8, stomps: [1.3, 2.15], end: 2.9, dmg: 13, skin: 
 /** Gupta Ji: when each look of the binary search halves what is left, and when it strikes. */
 export const SEARCH = { looks: [0.2, 0.38, 0.56], strike: 0.84 } as const;
 /**
- * Gupta Ji: seconds of protection, how much faster he moves, and how the butterfly dives: `dives` times at most, `gap` seconds apart, each announced `warn` seconds ahead.
+ * Gupta Ji: seconds of protection, how much faster he moves, and how the butterfly dives: `dives` times at most, `gap` seconds apart, each announced `warn` seconds ahead. It flies `out` and `back` in that many seconds.
  * It leaves a rival who is down or reeling alone, and gives them `grace` seconds on their feet before the next dive. The dives share `power` of an ultimate: the shield is worth the rest.
  */
-export const VERBOX = { time: 4, speed: 1.4, dives: 4, first: 0.7, gap: 0.9, warn: 0.45, grace: 0.6, stun: 0.25, jump: 1, power: 0.5, reach: 9 } as const;
+export const VERBOX = { time: 4, speed: 1.4, dives: 4, first: 0.7, gap: 0.9, warn: 0.45, grace: 0.6, stun: 0.25, jump: 1, power: 0.5, reach: 9, out: 0.25, back: 0.3 } as const;
 
 /** How the CPU plays each scientist: `zone` 0 brawls … 1 keeps away; each law lists the range where it shines. */
 export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, number]>> = {
