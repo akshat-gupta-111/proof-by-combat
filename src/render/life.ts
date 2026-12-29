@@ -77,7 +77,7 @@ export class Living {
       const s = new Sheet(7, 10, f.w, f.len, f.color, f.hem, 0xfff0d0, f.hang === 'top' ? 1 : 0.9), side = f.hang === 'side'; this.flags.push({ s, f }); this.group.add(s.group);
       for (let i = 0; i < 7; i++) { const t = s.part[i]; s.pin(i, f.at[0] + (side ? 0 : (t - 0.5) * f.w), f.at[1] - (side ? t * f.w : 0), f.at[2]); }
       if (f.pole) poles.push(new THREE.CylinderGeometry(0.035, 0.05, f.pole, 7).translate(f.at[0] - 0.04, f.pole / 2, f.at[2]), new THREE.SphereGeometry(0.09, 8, 6).translate(f.at[0] - 0.04, f.pole + 0.05, f.at[2]));
-      else poles.push(new THREE.CylinderGeometry(0.03, 0.03, f.w + 0.3, 7).rotateZ(Math.PI / 2).translate(f.at[0], f.at[1] + 0.01, f.at[2]));
+      else poles.push(new THREE.CylinderGeometry(0.03, 0.03, f.w + 0.3, 7).rotateZ(Math.PI / 2).translate(f.at[0], f.at[1] + 0.01, f.at[2]), new THREE.CylinderGeometry(0.035, 0.05, f.at[1], 7).translate(f.at[0], f.at[1] / 2, f.at[2] - 0.09), new THREE.CylinderGeometry(0.2, 0.26, 0.09, 10).translate(f.at[0], 0.045, f.at[2] - 0.09));
     }
     if (poles.length) { const m = new THREE.Mesh(mergeGeometries(poles), new THREE.MeshLambertMaterial({ color: 0xb8863c })); m.castShadow = true; m.layers.enable(REFLECT); this.group.add(m); }
     // every small thing that shines by itself gets a soft halo in its own colour

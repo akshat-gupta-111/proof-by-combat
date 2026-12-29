@@ -43,8 +43,8 @@ async function portrait(id: FighterId): Promise<void> {
 async function landscape(id: FighterId): Promise<void> {
   const [{ Arena }, { Mirror }] = await Promise.all([import('./arena'), import('./mirror')]), W = 480, H = 300;
   const R = new THREE.WebGLRenderer({ antialias: true, stencil: true, preserveDrawingBuffer: true }); R.setSize(W * 2, H * 2, false); R.shadowMap.enabled = true;
-  const sc = new THREE.Scene(), mirror = new Mirror(), arena = new Arena(sc, mirror), c = new THREE.PerspectiveCamera(46, W / H, 0.1, 400); mirror.configure(0.5, W * 2, H * 2); arena.setShadow(1024); arena.use(id); arena.setSky('day'); arena.dim = 0; arena.update(2, 60);
-  c.position.set(0, 2.1, 8.5); c.lookAt(0, 2.3, 0); mirror.render(R, sc, c); R.render(sc, c);
+  const sc = new THREE.Scene(), mirror = new Mirror(), arena = new Arena(sc, mirror), c = new THREE.PerspectiveCamera(46, W / H, 0.1, 400); mirror.configure(0.5, W * 2, H * 2); arena.setShadow(1024); arena.use(id); arena.setSky('day'); arena.dim = 0; arena.setAir(18, 1, 1, W * 2, H * 2); arena.update(2, 60);
+  c.position.set(0, 2.1, 8.5); c.lookAt(0, 2.3, 0); for (let i = 0; i < 40; i++) arena.before(R, c, 2 + i / 30, 1 / 30, W / H, H * 2, 0); mirror.render(R, sc, c); R.render(sc, c);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(R.domElement, 0, 0, W, H);
   const a = document.createElement('a'); a.id = 'shot'; a.href = cv.toDataURL('image/webp', 0.82); a.download = `${id}.webp`; a.textContent = `Save ${id}.webp`; a.style.cssText = 'position:fixed;left:16px;top:16px;font:700 20px sans-serif'; a.append(cv); document.body.append(a);
 }

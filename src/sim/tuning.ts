@@ -74,12 +74,12 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },
   hawking: {
-    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
-    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 18 },
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 16 },
+    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 17 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },
   ramanujan: {
-    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 18 },
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
     field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 17 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },

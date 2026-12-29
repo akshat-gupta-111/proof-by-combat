@@ -18,6 +18,8 @@ export class Surroundings {
   /** `sun` makes the disc in the sky as bright as a sun is, for this picture only */
   take(r: THREE.WebGLRenderer, scene: THREE.Scene, sun: (k: number) => void): void {
     if (!this.stale) return; this.stale = false;
+    // a few old phones cannot draw into half-float pictures: they get ordinary ones
+    if (this.rt.texture.type === THREE.HalfFloatType && !r.extensions.has('EXT_color_buffer_float') && !r.extensions.has('EXT_color_buffer_half_float')) this.rt.texture.type = THREE.UnsignedByteType;
     const auto = r.shadowMap.needsUpdate, keep = detail.uEnv.value; detail.uEnv.value = 0; r.shadowMap.needsUpdate = false; sun(9);
     this.eye.update(r, scene); sun(1); detail.uEnv.value = Math.max(1, keep); detail.tEnv.value = this.rt.texture; r.shadowMap.needsUpdate = auto;
   }
