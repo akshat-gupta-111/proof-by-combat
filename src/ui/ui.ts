@@ -120,7 +120,7 @@ export class UI {
     const t = Math.ceil(f.time); if (t !== s.t) { s.t = t; this.timeEl.textContent = String(t); this.timeEl.classList.toggle('hot', t <= 10); }
     const me = f.fighters[this.you], en = Math.round(me.energy); if (en !== s.en) { s.en = en; this.energy.style.transform = `scaleX(${en / 100})`; for (const l of ORDER) this.lawBtn[l].classList.toggle('dim', en < MOVES[me.id][l].cost); }
     const sp = me.special ? 2 : f.canSpecial(me) ? 1 : 0; if (sp !== this.spOn) { this.spOn = sp; this.spBtn.classList.toggle('full', sp === 1); this.spBtn.classList.toggle('gone', sp === 2); $('em', this.spBtn).textContent = sp === 2 ? 'Used' : sp ? 'Ready' : 'At half health'; }
-    const as = f.canCall(me) ? 1 : 0; if (me.mate && as !== this.asOn) { this.asOn = as; this.asBtn.classList.toggle('full', !!as); this.asBtn.classList.toggle('gone', !as); $('em', this.asBtn).textContent = as ? 'Teammate' : 'Called'; }
+    const as = f.canCall(me) ? 1 : 0; if (me.mate && as !== this.asOn) { this.asOn = as; this.asBtn.classList.toggle('full', !!as); this.asBtn.classList.toggle('gone', !as); $('em', this.asBtn).textContent = as ? 'Ally' : 'Called'; }
     const u = Math.floor(me.ult); if (u !== s.ult) { s.ult = u; this.ultFill.style.transform = `scaleX(${u / 100})`; this.ultBtn.classList.toggle('full', u >= 100); }
     if (f.clash) { const b = Math.round(f.clash.bal * 50) / 50; if (b !== s.bal) { s.bal = b; this.clashBar.style.transform = `scaleX(${0.5 + b / 2})`; } }
   }

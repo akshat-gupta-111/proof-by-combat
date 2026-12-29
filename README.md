@@ -1,6 +1,6 @@
 # Proof by Combat
 
-A 3D browser fighter where the laws of physics are the attacks. One developer, twelve scientists, a final boss, fourteen arenas, solo against the CPU or two players on the same network, no login.
+A 3D browser fighter where the laws of physics are the attacks. One developer, fourteen scientists, a final boss, sixteen arenas, solo against the CPU or two players on the same network, no login.
 
 Live at https://qed.akshatcodes.me. Every push to `main` deploys there. Developers: read [CLAUDE.md](CLAUDE.md) for the architecture and step-by-step guides.
 
@@ -30,13 +30,13 @@ Both players open the site and choose **Two players**. One presses **Host**; the
 | `tools/lan.mjs` | The same for `npm run lan`, without internet. |
 | `src/ui`, `src/audio` | HUD, menus, touch controls; fully synthesised sound. |
 
-Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `physics.ts` is the rigid-body world for loose props (cannon-es, visual only), `ragdoll.ts` takes over a knocked-down body, `mirror.ts` draws floor reflections, `textures.ts` generates every surface pattern in code, and `quality.ts` lowers resolution and effects when frames run slow.
+Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `physics.ts` is the rigid-body world for loose props (cannon-es, visual only), `ragdoll.ts` takes over a knocked-down body, `mirror.ts` draws floor reflections, `textures.ts` generates every surface pattern in code, `env.ts` and `haze.ts` make the light and the fog of each place, `cloth.ts` simulates capes, shawls and flags, and `quality.ts` lowers resolution and effects when frames run slow.
 
 **Adding a scientist, arena or law:** follow the checklists in [CLAUDE.md](CLAUDE.md).
 
 ## Roster and arenas
-Fourteen fighters (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), five attacks (`src/meta/laws.ts`), effects (`src/render/attacks.ts`) and a special move with its own cutscene (`src/render/cutscene.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
-A new player chooses any of thirteen characters and plays that character's story, thirteen chapters each (`src/meta/stories.ts`). Every rival beaten in a story joins the team, and the final boss waits at the end. `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
+Sixteen fighters (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), five attacks (`src/meta/laws.ts`), effects (`src/render/attacks.ts`) and a special move with its own cutscene (`src/render/cutscene.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
+A new player chooses any of fifteen characters and plays that character's story, fifteen chapters each (`src/meta/stories.ts`). Every rival beaten in a story joins the team, and the final boss waits at the end. `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
 
 ## Statistics
 The game counts visits and matches anonymously; players can switch it off under How to play. The owner sees the numbers at `/admin`, which needs `ADMIN_KEY` set in the Vercel project. Details are in [CLAUDE.md](CLAUDE.md).

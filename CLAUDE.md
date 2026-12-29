@@ -31,12 +31,14 @@ Development shortcuts:
 - Answering a rival's announced law with the family that beats it is free, faster and stronger. The same family at the same moment starts a clash. A guard tapped at the last instant is a parry.
 - Everyone also has a **special move**, once per match, at half health or less: a dash that, if it connects, plays a cutscene of that scientist's invention and then deals `SPECIAL_DMG`, the same for all. A guard stops it, a jump avoids it.
 - After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
-- A new player **chooses any of the thirteen characters to start as** (`Save.hero`, `screens.starter`) and plays that character's story. The film is only shown when asked for. Every rival beaten in a story joins the **team** and can be played from then on. Nothing is sold and nothing earned is taken away: whoever played before stays with Gupta Ji and keeps everybody they had.
+- A new player **chooses any of the fifteen characters to start as** (`Save.hero`, `screens.starter`) and plays that character's story. The film is only shown when asked for. Every rival beaten in a story joins the **team** and can be played from then on. Nothing is sold and nothing earned is taken away: whoever played before stays with Gupta Ji and keeps everybody they had.
+- **A teammate for every fight** (`screens.mates`, `Fighter.mate`): before each fight the player picks one member of the team. Once per match they run in and play their own special move. A guard stops them like any other special move. In two-player matches both players choose.
+- **Every rival has a personality** (`src/meta/nature.ts`): a trait, how to deal with it, lines during the fight, and how the CPU plays them. It changes the style and not the strength; `tests/nature.test.ts` measures both.
 - **Combos:** six patterns of four buttons (strike and laws) that anyone can play. In solo, time almost stops to show the next button until a combo has been finished twice.
 - **Ravan, the final boss,** is the last chapter of every story. He joins the team too, but nobody can start with him and he has no story. See "The final boss" below.
 - On touch screens a ball moves the fighter (sideways to walk, flick up to jump), and the page cannot be zoomed by accident (`src/ui/stick.ts`).
 - Solo afterwards offers two ways on (`screens.who`): go on with the story, or change to somebody from the team. Free matches are against the team.
-- **All thirteen stories weigh the same** (`src/meta/stories.ts`): thirteen chapters, against each of the other twelve once and Ravan last, a small cutscene before the fight and one after (`src/story/`): the texts become subtitles while the fighters walk in, act and bring out an object, one staged beat per text. Nothing is told as a page of text. For everybody but Gupta Ji, four chapters come from their life (`ch`) and eight are meetings that connect the two people (`meet`). Rivals get stronger with the chapter and the player's rank (`storyLevel`).
+- **All fifteen stories weigh the same** (`src/meta/stories.ts`): fifteen chapters, against each of the other fourteen once and Ravan last, a small cutscene before the fight and one after (`src/story/`): the texts become subtitles while the fighters walk in, act and bring out an object, one staged beat per text. Nothing is told as a page of text. For everybody but Gupta Ji, four chapters come from their life (`ch`) and eight are meetings that connect the two people (`meet`). Rivals get stronger with the chapter and the player's rank (`storyLevel`).
 - **Every round of a solo match is a checkpoint** in the browser. Whoever leaves or closes the page can continue from the start of that round; no server is involved.
 - Everyone strikes with **something from their own life**, in their own rhythm: Curie's iron rod, Raman's pocket spectroscope, Sushruta's forceps (`src/meta/strikes.ts`).
 - **Everybody on the team collects experience of their own** (`src/meta/exp.ts`): levels 1 to 20, up to 25% more damage, and six stages of light. Gupta Ji turns into a blue machine, the others glow in their own colour. Solo only, so two-player matches stay equal.
@@ -74,10 +76,13 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/render/attacksIndia.ts` | The attack visuals of Aryabhata, Bhaskara, Sushruta and Patanjali |
 | `src/render/attacksRavan.ts`, `venuesRavan.ts` | Ravan's attack visuals and Golden Lanka |
 | `src/render/cutscene.ts` | The special moves' films, one set per scientist, driven by `fight.scene.t` |
-| `src/render/post.ts` | Glow, colour grade and vignette on the finished picture, top quality tier only |
+| `src/render/post.ts` | Glow and contrast on the finished picture, top quality tier only |
+| `src/render/look.ts` | What each place is like: polish and water on the ground, fog, colour grade, what floats in the air, the floor's emissive map |
+| `src/render/env.ts`, `haze.ts`, `motes.ts` | Light from an HDR picture of the place itself; volumetric fog and the colour grade; floating particles |
+| `src/render/cloth.ts`, `life.ts` | Cloth simulation, what the scientists wear loose; flags, plants and lamp halos of each place |
 | `src/render/poses.ts`, `fighterView.ts`, `ragdoll.ts` | Animation: key poses, blending, knockdowns |
 | `src/render/director.ts` | Camera, shake and cinematic shots |
-| `src/render/toon.ts`, `textures.ts`, `mirror.ts` | Cel shader and outlines, surface patterns, floor reflections |
+| `src/render/toon.ts`, `textures.ts`, `mirror.ts` | Cel shader with a physically based part on top, surface patterns with roughness and metalness (`ROUGH`, `METAL`), floor and water reflections |
 | `src/render/quality.ts` | Lowers resolution, then features, when frames run slow |
 | `src/render/physics.ts` | Crates, trunks and rubble. Visual only |
 | `tools/bake-models.mjs` | Sculpts, colours and rigs the models into `public/models/*.glb` |
@@ -142,6 +147,14 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - Anything first drawn mid-fight causes a stutter. `Stage.warmUp` draws all effects behind the versus card; list new effect kinds in `KINDS` so they are included.
 - Only the two fighters in a match are downloaded. The last three arenas stay in memory.
 
+### Light, fog and cloth
+- The cel shading is the diffuse light. Reflections, sun glint and the light of the place are added after it in `toon.ts`, from `ROUGH` and `METAL` by material id.
+- `Surroundings` photographs the place once after it or its sky changes (`mark()`), never per frame. The floor is on the layer `AROUND` only for that camera.
+- Fog is walked at about a third of the resolution and laid over the place **before** the fighters are drawn, so it needs no depth buffer. Tiers 0 and 1 update it every second frame.
+- The colour grade is two blended rectangles and works on every tier.
+- `Sheet` keeps its points in world space and hangs under the wearer only to come and go with them. Call `reset()` when a wearer is put somewhere else. Add a garment in `WEAR`, a flag or a field of plants in `LIFE`.
+- `TIERS` sets fog steps and the share of particles and plants. Measure before you raise them.
+
 ### Shader traps
 - Effect shaders use the `glsl()` helper in `vfx.ts`. It already declares uniforms `t` (time) and `k` (strength) and varyings `u` (uv), `n` (normal) and `v` (view), plus the noise function `ns(vec2)`. **Do not name your own uniform any of these**, or the shader will not compile.
 - `mat` numbers in `kit.ts` and the baker must match `MAT` in `textures.ts`.
@@ -181,13 +194,14 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 10. **Unlocking:** whoever has chapters in `STORIES` is in `HEROES`, a possible starting character. A new character needs a full story and one chapter in everybody else's.
 11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`, a row in `STRIKE_VOICE`, a piece in `THEMES` and an echo in `ROOM`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
-13. **Cutscenes:** stage their thirteen chapters in `src/story/scenes.ts`, and add a row for them to everybody else's story; `tests/scenes.test.ts` finds missing rows and unknown props.
+13. **Cutscenes:** stage their fifteen chapters in `src/story/scenes.ts`, and add a row for them to everybody else's story; `tests/scenes.test.ts` finds missing rows and unknown props.
 
 ### Add or change an arena
 Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. Its name and year are in `PLACES` in `src/meta/places.ts`. The picture on the location screen is `public/places/<id>.webp` **(not type-checked)**: with `npm run dev` running, take it with `node tools/shoot-places.mjs <id>`.
 - `S`: static geometry. `C`: static geometry that casts shadows. `E`: self-lit geometry such as lamps and windows.
 - `floor` paints a repeating 1024 px tile. `far` is the back edge of the floor (negative z).
 - `sky: null` uses the skies the player has unlocked. A named sky fixes the mood.
+- Give it a row in `LOOK` (`look.ts`, required) and, if something should grow or fly there, in `LIFE` (`life.ts`).
 - `air` adds petals, embers or snow in the air.
 - `extras` holds moving or transparent objects, and `tick(clock, timeLeft)` animates them.
 - Fighters move along x between -7.4 and 7.4 at z = 0. Keep scenery behind about z = -4.5 and check it on a narrow phone screen.
