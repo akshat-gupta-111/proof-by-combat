@@ -15,7 +15,7 @@ interface Theme {
 }
 const _ = null, MINOR = [0, 2, 3, 5, 7, 8, 10], DORIAN = [0, 2, 3, 5, 7, 9, 10], MAJOR = [0, 2, 4, 5, 7, 9, 11], PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
 /** five or seven notes, named after the raga each is close to; only the notes are borrowed */
-const BHUPALI = [0, 2, 4, 7, 9], BHAIRAVI = PHRYGIAN, YAMAN = [0, 2, 4, 6, 7, 9, 11], MALKAUNS = [0, 3, 5, 8, 10], CARNATIC = [0, 1, 4, 5, 7, 8, 11];
+const BHUPALI = [0, 2, 4, 7, 9], BHAIRAVI = PHRYGIAN, HAMSADHVANI = [0, 2, 4, 7, 11], YAMAN = [0, 2, 4, 6, 7, 9, 11], MALKAUNS = [0, 3, 5, 8, 10], CARNATIC = [0, 1, 4, 5, 7, 8, 11];
 export const THEMES: Record<Exclude<FighterId, 'newton'>, Theme> = {
   gupta: { bpm: 148, steps: 16, root: 45, scale: MINOR, bars: [0, 0, 5, 5, 3, 3, 4, 6], fig: [0, 2, 4, 7, 4, 2, 0, 4, 0, 2, 4, 9, 7, 4, 2, 4], tune: [7, _, _, 9, _, _, 8, _, 7, _, 4, _, 5, _, 4, _, 7, _, _, 9, _, _, 11, _, 10, _, 9, _, 8, _, 6, _], figure: 'chip', lead: 'synth', drums: 'kit', bass: true },
   einstein: { bpm: 144, steps: 16, root: 43, scale: MINOR, bars: [0, 0, 3, 3, 5, 6, 4, 4], fig: [0, 4, 7, 4, 9, 7, 4, 2, 0, 4, 7, 4, 9, 11, 9, 7], tune: [7, _, 9, 8, 7, _, 4, _, 5, 6, 7, _, _, _, 4, _, 8, _, 9, 10, 11, _, 9, _, 8, 7, 6, _, 7, _, _, _], figure: 'violin', lead: 'violin', drums: 'kit', bass: true },
@@ -30,6 +30,10 @@ export const THEMES: Record<Exclude<FighterId, 'newton'>, Theme> = {
   bhaskara: { bpm: 130, steps: 14, root: 48, scale: YAMAN, bars: [0, 0, 1, 0, 4, 4, 1, 0], fig: [0, _, 2, 4, _, 6, _, 4, _, 2, 3, _, 1, _], tune: [6, _, 7, 8, _, 7, _, 6, _, 4, 3, _, 4, _, 8, _, 9, 8, _, 6, _, 4, _, 3, 2, _, 1, _], figure: 'veena', lead: 'veena', drums: 'hand', drone: true },
   sushruta: { bpm: 116, steps: 16, root: 47, scale: BHAIRAVI, bars: [0, 0, 5, 0, 3, 3, 1, 0], fig: [0, _, _, 4, _, _, 7, _, 5, _, _, 4, _, _, 2, _], tune: [7, _, _, _, 8, _, 7, _, 5, _, _, _, 4, _, _, _, 5, _, _, _, 4, _, 2, _, 1, _, _, _, 0, _, _, _], figure: 'lyre', lead: 'flute', drums: 'hand', drone: true },
   patanjali: { bpm: 108, steps: 16, root: 45, scale: MALKAUNS, bars: [0, 0, 0, 0, 2, 2, 0, 0], fig: [0, _, _, _, 3, _, _, _, 5, _, _, _, 3, _, 2, _], tune: [5, _, _, _, _, _, 7, _, 6, _, _, _, 5, _, _, _, 3, _, _, _, _, _, 4, _, 2, _, _, _, 0, _, _, _], figure: 'bells', lead: 'flute', drums: 'hand', drone: true },
+  // wide open fifths over a slow, turning bass
+  hawking: { bpm: 136, steps: 16, root: 42, scale: YAMAN, bars: [0, 0, 1, 1, 5, 5, 4, 0], fig: [0, 4, 7, 11, 7, 4, 9, 4, 0, 4, 7, 11, 13, 11, 7, 4], tune: [7, _, _, 11, _, _, 10, _, 9, _, _, _, 8, _, 7, _, 6, _, _, 9, _, _, 8, _, 7, _, _, _, _, _, 4, _], figure: 'bells', lead: 'synth', drums: 'kit', bass: true },
+  // Hamsadhvani, a raga of the south: a figure inside a figure, each half as long as the one before
+  ramanujan: { bpm: 132, steps: 16, root: 49, scale: HAMSADHVANI, bars: [0, 0, 2, 0, 3, 3, 2, 0], fig: [0, _, _, _, 2, _, 3, _, 5, _, 3, 2, 3, 2, 1, 2], tune: [5, _, _, _, 7, _, 8, _, 7, _, 6, 7, 6, 5, 4, 3, 4, _, _, _, 5, _, 7, _, 6, _, 5, 4, 3, 2, 1, 0], figure: 'veena', lead: 'flute', drums: 'hand', drone: true },
   // seven beats, low strings and the machine's kit
   ravan: { bpm: 144, steps: 14, root: 38, scale: CARNATIC, bars: [0, 0, 1, 0, 5, 5, 1, 0], fig: [0, 7, 0, 4, 7, 0, 8, 7, 0, 5, 4, 0, 1, 2], tune: [7, _, 8, 7, _, 5, 4, _, 5, 7, 8, _, 11, _, 12, _, 11, 9, _, 8, 7, _, 8, 5, 4, _, 1, _], figure: 'veena', lead: 'synth', drums: 'kit', drone: true, bass: true },
 };

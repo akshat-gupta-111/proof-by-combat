@@ -73,6 +73,16 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 21 },
     frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
   },
+  hawking: {
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
+    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 18 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
+  ramanujan: {
+    force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 18 },
+    field: { cost: 35, windup: 0.82, recover: 0.5, dmg: 17 },
+    frame: { cost: 28, windup: 0.72, recover: 0.35, dmg: 7 },
+  },
   ravan: {
     force: { cost: 28, windup: 0.74, recover: 0.42, dmg: 17 },
     field: { cost: 35, windup: 0.84, recover: 0.5, dmg: 18 },
@@ -98,6 +108,19 @@ export const WHEEL_V = 19, WHEEL_DRAG = 14;
 export const BEES = [3, 5, 6, 1] as const;
 /** Patanjali: how many sound rings, how fast and how far they travel. */
 export const OM = { rings: 3, gap: 0.26, speed: 10.5, reach: 5.4 } as const;
+
+/** Hawking: the horizon waits `warn` seconds, then its radius grows by `grow` a second and never shrinks; it strikes at `strike`, `reach` metres to each side of its centre. */
+export const HORIZON = { warn: 0.3, first: 0.5, grow: 3.2, max: 2.6, pull: 3.2, strike: 0.95, reach: 1.7 } as const;
+/** Hawking: a black hole shines more brightly the smaller it gets. Seconds of its bursts, and each one's share. */
+export const BURSTS = [[0.45, 1], [0.82, 2], [1.08, 3], [1.27, 4], [1.42, 5]] as const;
+/** Ramanujan: each term is half of the one before; `gap` seconds between them. All of them together would come to exactly one. */
+export const SERIES = { terms: 4, gap: 0.14, speed: 17 } as const;
+/** Ramanujan: 1729 is a sum of two cubes in two ways. First the middle is struck, then the ring around it. */
+export const TAXICAB = { first: 0.66, second: 1, inner: 1.05, outer: 2.6 } as const;
+/** Ramanujan: 1 / (1 + 1 / (1 + …)), the golden ratio, and how long it lasts. */
+export const FRACTION = { ratio: 0.618, time: 3 } as const;
+/** Ramanujan: the shares of the lost notebook's pages: halves of halves, and the rest at once. */
+export const PAGES = [1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 16] as const;
 
 /** Ravan: the crescent sharpens for `edge` seconds; the mountain rises `rise` seconds after its warning, `half` metres to each side; Maya takes the laws away for `mute`. */
 export const RAVAN = { edge: 0.36, rise: 0.55, half: 1.5, mute: 1.8, heads: 10 } as const;
@@ -126,6 +149,8 @@ export const BRAIN: Record<FighterId, { zone: number } & Record<Law, [number, nu
   bhaskara: { zone: 0.3, force: [0, 5.5], field: [0, 9], frame: [0, 7] },
   sushruta: { zone: 0.1, force: [2, 8], field: [0, 4], frame: [0, 7] },
   patanjali: { zone: 0.6, force: [0, 9], field: [0, 5], frame: [0, 7] },
+  hawking: { zone: 0.7, force: [0, 9], field: [0, 9], frame: [0, 7] },
+  ramanujan: { zone: 0.6, force: [0, 9], field: [0, 9], frame: [0, 7] },
   ravan: { zone: 0.35, force: [2.5, 9], field: [0, 9], frame: [0, 7] },
 };
 
@@ -149,10 +174,12 @@ export const STRIKES: Record<FighterId, readonly [Strike, Strike, Strike]> = {
   bhaskara: [{ hit: 0.1, end: 0.27, dmg: 4, reach: 1.45, kb: 2 }, { hit: 0.11, end: 0.29, dmg: 4, reach: 1.45, kb: 2.2 }, { hit: 0.19, end: 0.52, dmg: 7, reach: 1.6, kb: 10 }],
   sushruta: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.4, kb: 1.3 }, { hit: 0.1, end: 0.27, dmg: 4, reach: 1.4, kb: 1.4 }, { hit: 0.17, end: 0.48, dmg: 4, reach: 1.5, kb: 6 }],
   patanjali: [{ hit: 0.1, end: 0.26, dmg: 3, reach: 1.5, kb: 2.2 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.55, kb: 2.4 }, { hit: 0.18, end: 0.5, dmg: 6, reach: 1.7, kb: 11 }],
+  hawking: [{ hit: 0.1, end: 0.27, dmg: 4, reach: 1.5, kb: 2.2 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 2 }, { hit: 0.18, end: 0.5, dmg: 7, reach: 1.7, kb: 9.5 }],
+  ramanujan: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 1.7 }, { hit: 0.18, end: 0.49, dmg: 6, reach: 1.65, kb: 8 }],
   ravan: [{ hit: 0.1, end: 0.26, dmg: 4, reach: 1.45, kb: 1.6 }, { hit: 0.1, end: 0.28, dmg: 4, reach: 1.5, kb: 1.8 }, { hit: 0.18, end: 0.5, dmg: 7, reach: 1.65, kb: 8.5 }],
 };
 
-export const SPEED: Record<FighterId, number> = { gupta: 5.1, newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8, ravan: 4.9 };
+export const SPEED: Record<FighterId, number> = { gupta: 5.1, newton: 5.4, einstein: 5.0, galileo: 5.2, raman: 5.5, archimedes: 4.9, curie: 4.9, tesla: 5.3, noether: 5.0, aryabhata: 5.3, bhaskara: 5.0, sushruta: 5.2, patanjali: 4.8, hawking: 5.3, ramanujan: 5.0, ravan: 4.9 };
 export const PARRY_WINDOW = 0.17;
 export const COUNTER_POWER = 1.45;
 export const COUNTER_WINDUP = 0.3;
@@ -163,6 +190,8 @@ export const ULT_WINDUP = 0.65;
 export const ULT_CINEMATIC = 1.05;
 /** the special move: once per match, only at half health or below, the same strength for everybody */
 export const SPECIAL_HP = 50, SPECIAL_DMG = 24, SPECIAL_WINDUP = 0.42, SPECIAL_FREEZE = 0.35, SPECIAL_SPEED = 18, SPECIAL_REACH = 0.36;
+/** the teammate: called once per match, at any health. They run in for `run` seconds at most; a guard pays only for a block, and a miss is lost. Their film deals less than one's own special. */
+export const ASSIST = { call: 0.34, speed: 15, run: 0.8, from: 2.6, dmg: 14, guarded: 20 } as const;
 /** length of the cutscene. Part of the sim, so two linked computers stay in step through it */
 export const SCENE_TIME = 4.4;
 /** fighters cannot drift further apart than this, which keeps both readable on a phone */

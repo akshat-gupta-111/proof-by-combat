@@ -8,7 +8,7 @@ import { click, put } from './screens';
 import type { UI } from './ui';
 
 /** The story of a character: the list of chapters, the pages told before a fight, and the offer to carry on with a match. */
-const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII'];
+const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
 /** the final boss stays a secret until his chapter opens */
 const secret = (s: Save, me: FighterId, n: number): boolean => STORIES[me].chapters[n].foe === 'ravan' && !chapterOpen(s, me, n);
 

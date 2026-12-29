@@ -1,6 +1,6 @@
 import type { Law } from '../sim/types';
 
-export type Action = 'left' | 'right' | 'jump' | 'guard' | 'strike' | Law | 'ult' | 'special';
+export type Action = 'left' | 'right' | 'jump' | 'guard' | 'strike' | Law | 'ult' | 'special' | 'assist';
 /** Everything a player can put on a key, in the order the Controls screen lists it. Keys are `KeyboardEvent.code`s; the first one is shown in hints. */
 export const ACTIONS: { id: Action; label: string; keys: string[] }[] = [
   { id: 'left', label: 'Move left', keys: ['KeyA', 'ArrowLeft'] },
@@ -13,6 +13,7 @@ export const ACTIONS: { id: Action; label: string; keys: string[] }[] = [
   { id: 'frame', label: 'Frame law', keys: ['Digit3', 'KeyO'] },
   { id: 'ult', label: 'Ultimate', keys: ['Digit4', 'KeyL'] },
   { id: 'special', label: 'Special move', keys: ['Digit5', 'KeyP'] },
+  { id: 'assist', label: 'Call teammate', keys: ['Digit6', 'KeyH'] },
 ];
 export const SLOTS = 3;
 export type Keys = Record<Action, string[]>;

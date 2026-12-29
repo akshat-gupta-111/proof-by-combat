@@ -67,13 +67,16 @@ export class Audio {
       case 'chalk': H(4200, 5600, 0.05, 0.3 * k, 6); T(1500 * j, 1900 * j, 0.04, 0.06 * k, 'triangle'); H(5200, 3000, 0.09, 0.16 * k, 2, 'bandpass', 0.03); break;
       case 'steel': T(2637 * j, 2630 * j, 0.24, 0.09 * k); T(3951 * j, 3940 * j, 0.16, 0.06 * k); H(6000, 5000, 0.02, 0.24 * k, 3); break;
       case 'palm': H(900, 350, 0.09, 0.4 * k, 0.8); T(98 * j, 70 * j, 0.3, 0.3 * k); break;
+      // rubber and an electric motor; a wooden frame with a stone in it
+      case 'motor': T(96 * j, 210 * j, 0.22, 0.16 * k, 'sawtooth'); T(74 * j, 48 * j, 0.24, 0.42 * k); H(700, 260, 0.1, 0.34 * k, 0.9); break;
+      case 'slate': H(3600, 2400, 0.025, 0.42 * k, 4); T(980 * j, 760 * j, 0.05, 0.2 * k, 'triangle'); T(410 * j, 330 * j, 0.07, 0.24 * k, 'triangle'); break;
       case 'fist': H(1500, 500, 0.05, 0.36 * k, 1); break;
     }
   }
   /** a short, sharp breath out, shaped by a throat of the given size. Nobody shouts. */
-  private breath(size: number): void { this.hiss(620 * size, 430 * size, 0.17, 0.2, 5); this.hiss(1500 * size, 1050 * size, 0.15, 0.13, 6); this.hiss(2700 * size, 2300 * size, 0.1, 0.05, 6); }
+  private breath(size: number): void { if (size) this.hiss(620 * size, 430 * size, 0.17, 0.2, 5); this.hiss(1500 * size, 1050 * size, 0.15, 0.13, 6); this.hiss(2700 * size, 2300 * size, 0.1, 0.05, 6); }
   /** gathering breath before a law or an ultimate */
-  inhale(id: FighterId, x: number): void { if (this.live) this.at(x, () => { const s = STRIKE_VOICE[id].breath; this.hiss(700 * s, 1250 * s, 0.24, 0.1, 4); }); }
+  inhale(id: FighterId, x: number): void { if (this.live) this.at(x, () => { const s = STRIKE_VOICE[id].breath; if (!s) this.tone(58, 116, 0.3, 0.1, 'sawtooth'); else this.hiss(700 * s, 1250 * s, 0.24, 0.1, 4); }); }
   play(n: Sound, x = 0): void { if (this.live) this.at(x, () => this.make(n)); }
   private make(n: Sound): void {
     const T = this.tone.bind(this), H = this.hiss.bind(this);

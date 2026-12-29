@@ -2,7 +2,7 @@ import './tale.css';
 import type { Object3D } from 'three';
 import type { Audio, Sound } from '../audio/audio';
 import type { Fight } from '../sim/fight';
-import type { Side } from '../sim/types';
+import type { FighterId, Side } from '../sim/types';
 import { STORIES } from '../meta/stories';
 import type { Stage } from '../render/stage';
 import { click, put } from '../ui/screens';
@@ -20,6 +20,8 @@ import { subtitles } from './subtitles';
 export type View = [px: number, py: number, pz: number, lx: number, ly: number, lz: number, fov: number];
 interface Shot { kind: 'open' | 'beat' | 'face'; dur: number; line: string; beat: number; j: number }
 
+/** whose face is lower than standing height */
+const LOW: Partial<Record<FighterId, number>> = { patanjali: -0.36, hawking: -0.42 };
 const HOME = 1.9, OFF = 6.6, clamp = (k: number) => Math.min(1, Math.max(0, k)), ease = (k: number) => { k = clamp(k); return k * k * (3 - 2 * k); }, mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const pop = (k: number) => { k = clamp(k) - 1; return 1 + 2.7 * k * k * k + 1.7 * k * k; };
 /** what a thing sounds like when it appears */
@@ -100,7 +102,7 @@ export class Tale {
       // both: the one who acts and what they show
       case 0: { const d = fit(Math.abs(q.x - q.a) / 2 + 0.55 + big * 0.35, 35, sky ? 6.3 : 4.5 + Math.max(0, big - 1.2) * 1.3); return [mid + q.s * mix(0.9, 0.35, e), sky ? 1.1 : 1.5, d - e * 0.45, mid, (sky ? 1.85 : Math.max(1.32, q.y * 0.5 + 0.6)) - (tall ? 0.25 : 0), 0, 35]; }
       // the face
-      case 1: { const h = F[q.s < 0 ? 1 : 0].id === 'patanjali' ? -0.36 : 0; return [q.a + q.s * mix(1.15, 0.85, e), 1.62 + h, mix(2.75, 2.45, e) * (tall ? 1.35 : 1), q.a + q.s * 0.28, 1.5 + h - (tall ? 0.1 : 0), 0, 31]; }
+      case 1: { const h = LOW[F[q.s < 0 ? 1 : 0].id] ?? 0; return [q.a + q.s * mix(1.15, 0.85, e), 1.62 + h, mix(2.75, 2.45, e) * (tall ? 1.35 : 1), q.a + q.s * 0.28, 1.5 + h - (tall ? 0.1 : 0), 0, 31]; }
       // the thing
       case 2: { const a = q.s * mix(-0.42, 0.3, e), d = big * 2.5 * (tall ? 1.4 : 1) + 0.5; return [q.x + Math.sin(a) * d, Math.max(0.4, q.y - 0.12), q.z + Math.cos(a) * d, q.x, q.y - (tall ? 0.15 : 0.04), q.z, 36]; }
       // from the ground, with the place around them

@@ -5,6 +5,7 @@ import type { Entity, EntityKind, FighterId } from '../sim/types';
 import { REFLECT, reflect } from './mirror';
 import type { PropWorld } from './physics';
 import { celMaterial, inkMaterial } from './toon';
+import { CHALK, HOLE } from './attacksCosmos';
 import { LEAF, LOTUS, SAFFRON, STAR } from './attacksIndia';
 import { BLUE } from './attacksGupta';
 import { AMBER, AQUA, buildAttack, CORAL, GREEN, KINDS, ROSE, VOLT, type Emit } from './attacks';
@@ -113,7 +114,7 @@ function appleMesh(): THREE.Object3D {
 }
 
 const FIRE = [0xffe38a, 0xffa23a, 0xff5a26, 0xd8321e], ICE = [0xffffff, 0xa8e6ff, 0x4fb4ff, 0x6a7dff], VIOLET = [0xf0dcff, 0xb98aff, 0x7a4dff], CYAN = [0xffffff, 0x8ffff0, 0x25d8c8];
-export const HUES: Record<FighterId, number[]> = { gupta: BLUE, newton: FIRE, einstein: ICE, galileo: CORAL, raman: ROSE, archimedes: AQUA, curie: GREEN, tesla: VOLT, noether: AMBER, aryabhata: STAR, bhaskara: SAFFRON, sushruta: LEAF, patanjali: LOTUS, ravan: LANKA };
+export const HUES: Record<FighterId, number[]> = { gupta: BLUE, newton: FIRE, einstein: ICE, galileo: CORAL, raman: ROSE, archimedes: AQUA, curie: GREEN, tesla: VOLT, noether: AMBER, aryabhata: STAR, bhaskara: SAFFRON, sushruta: LEAF, patanjali: LOTUS, hawking: HOLE, ramanujan: CHALK, ravan: LANKA };
 const pick = (a: number[]) => a[(Math.random() * a.length) | 0];
 
 const FRONT = new THREE.Vector3(0, 0, 1);

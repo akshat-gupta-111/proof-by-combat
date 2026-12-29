@@ -1,6 +1,6 @@
 import type { Btn, ComboId } from './combos';
 /** The whole roster, in unlock order. */
-export const ROSTER = ['gupta', 'newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali', 'ravan'] as const;
+export const ROSTER = ['gupta', 'newton', 'einstein', 'galileo', 'raman', 'archimedes', 'curie', 'tesla', 'noether', 'aryabhata', 'bhaskara', 'sushruta', 'patanjali', 'hawking', 'ramanujan', 'ravan'] as const;
 export type FighterId = (typeof ROSTER)[number];
 export type Law = 'force' | 'field' | 'frame';
 export type Side = 0 | 1;
@@ -19,12 +19,14 @@ export interface Input {
   law?: Law;
   ult?: boolean;
   special?: boolean;
+  /** call the teammate */
+  assist?: boolean;
   mash?: boolean;
 }
 
 export type State =
   | 'idle' | 'move' | 'air' | 'strike' | 'airstrike' | 'guard' | 'cast' | 'rush' | 'recover'
-  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead' | 'link' | 'flex';
+  | 'hit' | 'stagger' | 'frozen' | 'down' | 'getup' | 'clash' | 'ultcast' | 'spcast' | 'spdash' | 'scene' | 'caught' | 'win' | 'dead' | 'link' | 'flex' | 'call';
 
 export type LawKey = `${FighterId}.${Law | 'ult' | 'special'}` | 'third';
 
@@ -60,6 +62,10 @@ export interface Fighter {
   used: Law[];
   /** the special move has been spent: one per match */
   special: boolean;
+  /** who waits outside the ring, and whether they have already been called in this match */
+  mate: FighterId | null; called: boolean;
+  /** Ramanujan: seconds during which every blow lands with only the golden ratio of its strength */
+  less: number;
   /** Patanjali: seconds spent without moving */
   still: number;
   /** seconds left of: left and right swapped, arms numb, feet rooted */
@@ -82,6 +88,7 @@ export const ENTITY_KINDS = [
   'alpha', 'glow', 'decay', 'nobel', 'arc', 'rotor', 'resonance', 'coil', 'momentum', 'burst', 'rotate', 'symmetry',
   'sine', 'eclipse', 'spin', 'circle', 'wheel', 'pull', 'cycle', 'bees', 'needle', 'smoke', 'marma', 'kit', 'breath', 'om', 'nirodha', 'limbs',
   'chips', 'search', 'loop', 'verbox', 'crescent', 'peak', 'maya', 'heads',
+  'radiation', 'horizon', 'drag', 'evaporate', 'series', 'taxicab', 'fraction', 'pages',
 ] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 export interface Entity {
@@ -105,7 +112,8 @@ export type GameEvent =
   | { type: 'ultfire'; side: Side }
   | { type: 'specialcast'; side: Side }
   /** the special connected: both computers play the cutscene for SCENE_TIME while the fight stands still */
-  | { type: 'scene'; side: Side }
+  | { type: 'scene'; side: Side; /** the teammate, when it is their film */ who?: FighterId }
+  | { type: 'assist'; side: Side; who: FighterId }
   | { type: 'sceneEnd'; side: Side }
   | { type: 'heal'; side: Side; amount: number }
   | { type: 'hit'; side: Side; by: Side; dmg: number; x: number; y: number; heavy: boolean; key: LawKey | 'strike'; dir: number; ko: boolean }
@@ -128,7 +136,7 @@ export type GameEvent =
   | { type: 'topple'; side: Side }
   | { type: 'swap'; side: Side; from: number; to: number }
   | { type: 'absorb'; side: Side; x: number; y: number }
-  | { type: 'nope'; side: Side; why: 'energy' | 'ult' | 'special' | 'spent' | 'numb' | 'mute' }
+  | { type: 'nope'; side: Side; why: 'energy' | 'ult' | 'special' | 'spent' | 'numb' | 'mute' | 'mate' | 'called' }
   /** the final boss had no health left, and a new head took over */
   | { type: 'reborn'; side: Side }
   /** the final boss shows off, and is open while he does; `n` counts his emotes */

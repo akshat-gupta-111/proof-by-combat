@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Fighter } from '../sim/types';
 import type { BoneName, FighterModel } from './model';
+import { ChairView } from './chair';
 import { Ragdoll } from './ragdoll';
 import { targetPose, type Pose, type Target } from './poses';
 
@@ -16,7 +17,7 @@ const GOLD = new THREE.Vector3(1, 0.78, 0.3), CYAN = new THREE.Vector3(0.35, 0.9
 export class FighterView {
   /** joint angles and their speeds: every joint is a spring that overshoots a little and settles */
   private cur = new Float32Array(NAMES.length * 3); private vel = new Float32Array(NAMES.length * 3);
-  private y = 0; private pitch = 0; private fwd = 0; private yaw = 0;
+  private y = 0; private pitch = 0; private fwd = 0; private yaw = 0; private tilt = 0; private turn = 0; private chair: ChairView | null;
   private coat = [0, 0, 0, 0]; private hair = [0, 0];
   private px = 0; private last = ''; private flash = 0; private shake = 0; private squash = 0;
   private flinch = [0, 0, 0, 0]; private kick: [number, number] | null = null;
@@ -24,7 +25,7 @@ export class FighterView {
   /** in a story scene: how this one stands, instead of the pose of the fight */
   act: (() => Target) | null = null;
 
-  constructor(readonly model: FighterModel) { this.doll = new Ragdoll(model); }
+  constructor(readonly model: FighterModel) { this.doll = new Ragdoll(model); this.chair = ChairView.of(model.root); if (this.chair) model.root.rotation.order = 'YXZ'; }
 
   reset(f: Fighter): void { this.px = f.x; this.yaw = f.face * YAW; this.flash = 0; this.flinch.fill(0); this.kick = null; this.doll.cancel(); this.pose(f, 0, 1); }
   /** dir: world direction of the blow; dmg sets the size of the impulse through the spine */
@@ -40,7 +41,8 @@ export class FighterView {
     else if (f.state === 'ultcast') this.last = `${f.id}.ult`;
     else if (f.state === 'spcast') this.last = `${f.id}.special`;
     const slow = f.dilate > 0 ? 0.38 : 1;
-    const limp = f.state === 'down' || f.state === 'dead', d = this.doll, pdt = held && f.state !== 'ultcast' && f.state !== 'spcast' ? 0 : dt * slow;
+    // nobody is ever thrown out of a wheelchair here
+    const limp = !this.chair && (f.state === 'down' || f.state === 'dead'), d = this.doll, pdt = held && f.state !== 'ultcast' && f.state !== 'spcast' ? 0 : dt * slow;
     if (d.active && !limp) d.release();
     if (!d.active) this.pose(f, clock, limp ? 0 : pdt);
 
@@ -48,6 +50,7 @@ export class FighterView {
     this.flash = Math.max(0, this.flash - dt * 7); this.shake *= Math.exp(-dt * 14); this.squash *= Math.exp(-dt * 11);
     const r = this.model.root, jitter = this.shake * Math.sin(clock * 90);
     r.rotation.set(0, this.yaw, f.tip > 0 && !limp ? Math.sin(clock * 6.5) * 0.13 * Math.min(1, f.tip * 2) : 0);
+    if (this.chair) { r.rotation.x = -this.tilt * D; r.rotation.y += this.turn * f.face * D; this.chair.update(x + f.face * this.fwd, y, f.face, clock, dt * slow); }
     r.position.set(x + jitter + f.face * this.fwd, y, 0);
     const vy = f.y > 0 ? Math.min(0.1, Math.abs(f.vy) * 0.008) : 0;
     if (limp) {
@@ -64,6 +67,7 @@ export class FighterView {
     else if (f.numb > 0) u.set(0.45, 1, 0.6, 0.22 + 0.1 * Math.sin(clock * 9));
     else if (f.root > 0) u.set(1, 0.72, 0.25, 0.3);
     else if (f.flip > 0) u.set(0.5, 0.6, 1, 0.24 + 0.1 * Math.sin(clock * 7));
+    else if (f.less > 0) u.set(1, 0.5, 0.62, 0.22 + 0.08 * Math.sin(clock * 6));
     else if (f.loopT > 0) u.set(1, 0.45, 0.35, 0.24);
     else u.w = 0;
 
@@ -91,6 +95,7 @@ export class FighterView {
       b[NAMES[i]].rotation.set(c[j] * D, c[j + 1] * D, c[j + 2] * D);
     }
     this.y += ((pose.y ?? 0) - this.y) * k; this.pitch += ((pose.pitch ?? 0) - this.pitch) * k; this.fwd += ((pose.fwd ?? 0) - this.fwd) * k;
+    this.tilt += ((pose.tilt ?? 0) - this.tilt) * k; this.turn += ((pose.turn ?? 0) - this.turn) * k;
     b.hips.position.set(0, 1 + this.y, 0);
     b.hips.rotation.x += this.pitch * D;
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { REFLECT } from './mirror';
+import { makeChair } from './chair';
 import { celMaterial, inkMaterial, type CelMaterial } from './toon';
 import type { FighterId } from '../sim/types';
 
@@ -16,7 +17,7 @@ export interface FighterModel {
   shadow: THREE.SkinnedMesh;
 }
 
-const RIM: Record<FighterId, number> = { gupta: 0x7fc0ff, newton: 0xffa040, einstein: 0x7fc8ff, galileo: 0xff8a70, raman: 0xff8ad0, archimedes: 0x5ff0dc, curie: 0xa8ff80, tesla: 0xb0a0ff, noether: 0xffe6a0, aryabhata: 0x9ab0ff, bhaskara: 0xffc070, sushruta: 0xa0ffc0, patanjali: 0xffd890, ravan: 0xff7a50 };
+const RIM: Record<FighterId, number> = { gupta: 0x7fc0ff, newton: 0xffa040, einstein: 0x7fc8ff, galileo: 0xff8a70, raman: 0xff8ad0, archimedes: 0x5ff0dc, curie: 0xa8ff80, tesla: 0xb0a0ff, noether: 0xffe6a0, aryabhata: 0x9ab0ff, bhaskara: 0xffc070, sushruta: 0xa0ffc0, patanjali: 0xffd890, hawking: 0xd0a0ff, ramanujan: 0xff8aa0, ravan: 0xff7a50 };
 
 /** Skinned mesh flattened onto the ground plane; stencil keeps overlapping limbs from double-darkening. */
 function shadowMaterial(): THREE.MeshBasicMaterial {
@@ -69,5 +70,6 @@ async function load(id: FighterId): Promise<FighterModel> {
   };
   twin(inkMaterial(0.0085, true), 0);
   const shadow = twin(shadowMaterial(), 1);
+  if (id === 'hawking') root.add(makeChair());
   return { root, bones, cel, shadow };
 }

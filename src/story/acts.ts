@@ -1,4 +1,4 @@
-import { IDLE, LOTUS, POCKET, type Pose, type Target } from '../render/poses';
+import { IDLE, LOTUS, POCKET, SEATED, type Pose, type Target } from '../render/poses';
 import type { BoneName } from '../render/model';
 import type { FighterId } from '../sim/types';
 import type { Act } from './scenes';
@@ -29,10 +29,17 @@ function arms(act: Act, c: number): Pose {
     case 'hold': return { armR: [-64 + s * 3, 0, -8], foreR: [-34, 0, 0], handR: [-12, 0, 0], armL: [4, 0, 9], foreL: [-20, 0, 0], head: [4, 6, 0], chest: [-2, 8, 0] };
   }
 }
+const CHAIR: Partial<Record<Act, (c: number) => Pose>> = {
+  think: () => ({ head: [-6, -4, 10], tilt: 5 }), point: () => ({ turn: 16, head: [2, 8, 6] }), up: () => ({ tilt: 13, head: [-14, 0, 6], neck: [-6, 0, 3] }), look: (c) => ({ tilt: 8, head: [-10, Math.sin(c * 1.2) * 8, 6], neck: [-4, 0, 3] }),
+  offer: () => ({ turn: 12, tilt: -3 }), explain: (c) => ({ turn: Math.sin(c * 1.1) * 10, head: [2, Math.sin(c * 1.7) * 6, 7] }), refuse: () => ({ turn: -22, head: [4, 12, 8] }), sad: () => ({ head: [16, 0, 9], neck: [8, 0, 5] }),
+  cheer: (c) => ({ turn: Math.min(c, 1.9) * 189, tilt: 6, head: [-4, 0, 6] }), bow: () => ({ tilt: -6, head: [12, 0, 7] }), read: () => ({ head: [9, -10, 7] }),
+};
 /** `clock` counts from the start of the act; without an act somebody simply stands and breathes */
 export function actPose(id: FighterId, act: Act | null, clock: number): Target {
   const b = Math.sin(clock * 1.9), a = act ? arms(act, clock) : {}, up = id === 'gupta' ? { ...swap(a), ...POCKET() } : a, pose: Pose = { ...STAND, ...up };
   pose.y = (pose.y ?? 0) + b * 0.006; pose.chest = [(pose.chest?.[0] ?? 0) + b * 1.4, pose.chest?.[1] ?? 0, 0];
   if (id === 'patanjali') Object.assign(pose, LOTUS, { hips: [0, 0, b * 1.2], y: (IDLE.patanjali.y ?? -0.4) + b * 0.012 });
+  // he speaks through his screen: a turn of the chair, a tilt and the eyes do what hands do for the others
+  if (id === 'hawking') return { pose: { ...SEATED(), spine: [-3, 0, 0], chest: [2 + b * 1.2, -3, 3], neck: [4, 0, 6], head: [5, 4 + b * 2, 9], ...(act ? CHAIR[act]?.(clock) : {}) }, rate: 6 };
   return { pose, rate: 8 };
 }

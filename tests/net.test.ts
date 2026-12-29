@@ -12,12 +12,12 @@ const N: Input = { move: 0, guard: false };
 
 describe('protocol', () => {
   it('packs every control and gets it back', () => {
-    for (const move of [-1, 0, 1]) for (const law of [undefined, 'force', 'field', 'frame'] as const) for (let b = 0; b < 64; b++) {
-      const i: Input = { move, law, guard: !!(b & 1), jump: !!(b & 2), strike: !!(b & 4), ult: !!(b & 8), mash: !!(b & 16), special: !!(b & 32) }; expect(unpack(pack(i))).toEqual(i);
+    for (const move of [-1, 0, 1]) for (const law of [undefined, 'force', 'field', 'frame'] as const) for (let b = 0; b < 128; b++) {
+      const i: Input = { move, law, guard: !!(b & 1), jump: !!(b & 2), strike: !!(b & 4), ult: !!(b & 8), mash: !!(b & 16), special: !!(b & 32), assist: !!(b & 64) }; expect(unpack(pack(i))).toEqual(i);
     }
   });
   it('drops anything malformed', () => {
-    for (const s of ['', '{', 'null', '7', '{"t":"pick","id":"hawking"}', '{"t":"in","m":1,"n":-1,"v":0}', '{"t":"in","m":1,"n":1,"v":99999}', '{"t":"start","m":1}', '{"t":"nope"}']) expect(parse(s)).toBeNull();
+    for (const s of ['', '{', 'null', '7', '{"t":"pick","id":"hooke"}', '{"t":"mate","id":"hooke"}', '{"t":"in","m":1,"n":-1,"v":0}', '{"t":"in","m":1,"n":1,"v":99999}', '{"t":"start","m":1}', '{"t":"nope"}']) expect(parse(s)).toBeNull();
     expect(parse('{"t":"pick","id":"curie"}')).toEqual({ t: 'pick', id: 'curie' });
   });
   it('has its own cosine that matches the real one', () => { for (let x = -40; x < 40; x += 0.0137) { expect(cos(x)).toBeCloseTo(Math.cos(x), 12); expect(sin(x)).toBeCloseTo(Math.sin(x), 12); } });
@@ -53,6 +53,11 @@ describe('two-player session', () => {
     q.setReady(true); await t.settle(); p.confirm(); await t.settle(); expect(t.starts[0]).toEqual(t.starts[1]); expect(t.loaded).toEqual([true, true]); expect(p.phase).toBe('fight');
   });
 
+  it('agrees on both teammates, and nobody brings themselves', async () => {
+    const t = table('curie', 'tesla'), [p, q] = t.players; await t.settle(); p.mate('hawking'); q.mate('tesla'); await t.settle(); expect(p.mates).toEqual(['hawking', '']); expect(q.mates).toEqual(['hawking', '']);
+    q.mate('ramanujan'); q.pick('ramanujan'); await t.settle(); expect(p.mates).toEqual(['hawking', '']); q.mate('newton'); await t.settle();
+    for (const x of t.players) x.setReady(true); await t.settle(); p.confirm(); await t.settle(); for (const s of t.starts) expect([s[0].c, s[0].d]).toEqual(['hawking', 'newton']);
+  });
   it('lets only the host choose the location, while the other player watches', async () => {
     const t = table('curie', 'tesla'), [p, q] = t.players; await t.settle(); for (const x of t.players) x.setReady(true); await t.settle();
     expect([p.phase, q.phase, p.place, q.place]).toEqual(['place', 'place', 'tesla', 'tesla']); p.setPlace('raman'); await t.settle(); expect(q.place).toBe('raman');

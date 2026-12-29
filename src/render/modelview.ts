@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import { loadFighter } from './model';
+import { BLOWS, CAST, GUARDED, IDLE, WIN, type Pose } from './poses';
 import type { FighterId } from '../sim/types';
+const RAD = Math.PI / 180;
+/** put a freshly loaded model into a pose: `idle`, `win`, `guard`, `blow1` to `blow3`, or a law such as `force0` (wind-up) and `force1` (release) */
+function stand(root: THREE.Object3D, id: FighterId, name: string): Pose {
+  const n = Number(name.at(-1)), law = name.slice(0, -1), q: Pose = name === 'win' ? WIN[id] : name === 'guard' ? GUARDED[id] ?? IDLE[id] : law === 'blow' ? BLOWS[id]?.[n - 1].p ?? IDLE[id] : CAST[`${id}.${law}`]?.[n] ?? IDLE[id];
+  for (const [bone, r] of Object.entries(q)) if (Array.isArray(r)) root.getObjectByName(bone)?.rotation.set(r[0] * RAD, r[1] * RAD, r[2] * RAD);
+  const h = root.getObjectByName('hips'); if (h) h.position.y = 1 + (q.y ?? 0); return q;
+}
 // Dev-only turntable: /model.html
 const r = new THREE.WebGLRenderer({ antialias: true, stencil: true });
 r.setSize(innerWidth, innerHeight); document.body.append(r.domElement);
@@ -19,7 +27,7 @@ const ids = (q.get('ids') ?? 'newton,einstein').split(',') as FighterId[], turns
 for (const id of ids) for (const a of turns) {
   const { SkeletonUtils } = { SkeletonUtils: await import('three/examples/jsm/utils/SkeletonUtils.js') };
   const m = await loadFighter(id);
-  const c = SkeletonUtils.clone(m.root); c.position.x = (i++ - (n - 1) / 2) * (face ? 0.52 : 0.95); c.rotation.y = a; s.add(c);
+  const c = SkeletonUtils.clone(m.root), as = q.get('pose'); if (as) { const o = stand(c, id, as); c.rotation.order = 'YXZ'; c.rotation.x = -(o.tilt ?? 0) * RAD; } c.position.x = (i++ - (n - 1) / 2) * (face ? 0.52 : as ? 1.4 : 0.95); c.rotation.y = a; s.add(c);
 }
 r.render(s, cam); (window as any).ready = true;
 
@@ -27,7 +35,7 @@ r.render(s, cam); (window as any).ready = true;
 async function portrait(id: FighterId): Promise<void> {
   const S = 384, R = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true }); R.setSize(S * 2, S * 2, false); R.setClearColor(0, 0);
   const sc = new THREE.Scene(), l = new THREE.DirectionalLight(0xfff0d0, 2.6); l.position.set(3, 4, 5); sc.add(l, new THREE.HemisphereLight(0xfff4e0, 0x8a86b8, 1.7));
-  const m = await loadFighter(id), c = new THREE.PerspectiveCamera(19, 1, 0.1, 20); m.shadow.visible = false; m.root.rotation.y = 0.42; sc.add(m.root); c.position.set(0, 1.76, 2.5); c.lookAt(0, 1.71, 0); R.render(sc, c);
+  const m = await loadFighter(id), c = new THREE.PerspectiveCamera(19, 1, 0.1, 20); m.shadow.visible = false; m.root.rotation.y = 0.42; sc.add(m.root); const y = id === 'hawking' ? stand(m.root, id, 'idle').y! + 0.02 : 0; c.position.set(0, 1.76 + y, 2.5); c.lookAt(0, 1.71 + y, 0); R.render(sc, c);
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(R.domElement, 0, 0, S, S); const a = document.createElement('a'); a.id = 'shot'; a.href = cv.toDataURL('image/webp', 0.86); a.download = `${id}.webp`; a.textContent = `Save ${id}.webp`; a.style.cssText = 'position:fixed;left:16px;top:16px;font:700 20px sans-serif'; a.append(cv); document.body.append(a);
 }
 

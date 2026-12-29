@@ -4,6 +4,7 @@ import type { Fight } from '../sim/fight';
 import { SCENE_TIME } from '../sim/tuning';
 import type { FighterId } from '../sim/types';
 import { SPECTRUM, type Emit, type Glsl } from './attacks';
+import { CHALK, HOLE } from './attacksCosmos';
 import { DEVA, LEAF, LOTUS, SAFFRON, STAR } from './attacksIndia';
 import { ball, bar, box, canvasTex, cyl, paint, ring, type Geo } from './kit';
 import { MAT as M } from './textures';
@@ -179,6 +180,49 @@ const BUILD: Record<FighterId, Build> = {
     } };
   },
   /* the bowed instrument that legend says he invented, large enough for twenty hands */
+  /* time runs back to one point, and everything there is comes out of it */
+  hawking: (glsl, o) => {
+    const AT = [0, 3.1, -4] as const, BANG = 2.35;
+    const sky = glsl(`uniform float run,hot; void main(){ vec2 p=(u*2.-1.)*vec2(1.7,1.); float r=length(p); vec3 c=vec3(0.); for(int i=0;i<3;i++){ float f=float(i); vec2 q=p/max(run*(1.+f*.45),.002)*(3.+f*2.); vec2 id=floor(q), g=fract(q)-.5; float h1=hh(id+f*7.), h2=hh(id*1.7+f*3.+.5); vec2 d=g-(vec2(h1,h2)-.5)*.5; float an=h1*6.28+t*.4, l=length(d*mat2(cos(an),-sin(an),sin(an),cos(an))*vec2(1.,2.2)); float arm=.6+.4*sin(atan(d.y,d.x)*2.+l*38.-t); float gal=smoothstep(.2,.0,l)*arm*step(.4,h2)+smoothstep(.045,0.,l)*1.4; vec3 k3=mix(vec3(.55,.65,1.),vec3(1.,.7,.45),h1); c+=k3*gal*(1.-f*.25)*step(length(id),9.); } float edge=smoothstep(run*2.1+.05,run*1.3,r); c*=edge*smoothstep(0.,.12,run);
+      float pl=ns(p*5./max(run,.05)+t*.6)*.6+ns(p*13./max(run,.05)-t)*.4; vec3 fire=mix(vec3(1.,.35,.12),vec3(1.,.97,.9),clamp(pl*1.2+hot*.7-r*.5/max(run,.1),0.,1.)); c=mix(c,fire*(.8+pl*.8),hot*edge); gl_FragColor=vec4(c*k,1.); }`, { run: { value: 1 }, hot: { value: 0 } }), sq = quad(30, 17.6, sky); sq.position.set(AT[0], AT[1], -7); o.add(sq);
+    const spark = glsl(`void main(){ ${RAD} float q=smoothstep(.16,0.,r)*2.+smoothstep(.05,0.,abs(p.y))*smoothstep(1.,0.,abs(p.x))+smoothstep(.05,0.,abs(p.x))*smoothstep(1.,0.,abs(p.y))*.7+smoothstep(1.,0.,r)*.35; gl_FragColor=vec4(mix(vec3(.8,.6,1.),vec3(1.),q*.6)*q*k,1.); }`, {}), pq = quad(1, 1, spark); pq.position.set(...AT); o.add(pq);
+    const shell = glsl(`void main(){ ${RAD} float w=smoothstep(.12,0.,abs(r-.86))*1.6, m=smoothstep(.9,.3,r)*.22; float n=ns(vec2(a*5.,r*8.-t*3.)); vec3 c=mix(vec3(1.,.45,.2),vec3(1.,.95,.85),n); gl_FragColor=vec4(c*(w*(.6+n*.7)+m)*k,1.); }`, {}), wq = quad(1, 1, shell); wq.position.set(AT[0], 2.4, -0.7); o.add(wq);
+    // the shape he and Hartle gave to the start of time: round like the bottom of a bowl, with no edge anywhere
+    const bowl = glsl('void main(){ vec2 g=abs(fract(vec2(u.x*24.,u.y*12.))-.5); float w=smoothstep(.43,.5,max(g.x,g.y)); float b=smoothstep(1.,.82,u.y); gl_FragColor=vec4(mix(vec3(1.,.75,.45),vec3(.6,.4,1.),u.y)*(w*.95+.05)*b*k,1.); }', {}), bp: THREE.Vector2[] = []; for (let i = 0; i <= 30; i++) { const v = i / 30; bp.push(new THREE.Vector2(v < 0.25 ? Math.sin((v / 0.25) * 1.5) * 0.8 : 0.8 + ((v - 0.25) / 0.75) ** 2 * 1.6, v < 0.25 ? 0.8 - Math.cos((v / 0.25) * 1.5) * 0.8 : 0.75 + (v - 0.25) * 4.2)); } const bm = new THREE.Mesh(new THREE.LatheGeometry(bp, 48), bowl); bm.position.set(0, 1.3, -3.6); o.add(bm);
+    const l1 = label('13 800 000 000 years ago', '#d8c0ff', 6.6), l2 = label('t = 0', '#ffe0b0', 2.6); l1.position.set(0, 6.3, -3.4); l2.position.set(0, 4.5, -3.3); o.add(l1, l2);
+    return { look: { top: 0x020108, low: 0x0c0620, glow: 0x7a4dff, floor: 0x1c1636, stars: 0.35, rays: 0 }, view: (u) => { const k = seg(u, 0.3, 0.6); return [mix(-1.8, 0.6, u), mix(2.2, 3, u), mix(10.4, 9.2, k), 0, 2.95, -3, mix(52, 46, k)]; }, tick: (t, c, emit) => {
+      const back = seg(t, 0.9, 2.05), after = Math.max(0, t - BANG), run = t < BANG ? Math.max(0.002, (1 - back) ** 1.6) : Math.min(1.5, 0.05 + after * 1.5), hit = seg(t, STRIKE, STRIKE + 0.5);
+      sky.uniforms.run.value = run; sky.uniforms.hot.value = t < BANG ? back * back : Math.max(0, 1 - after / 1.5); tk(sky, c, t < BANG ? 1 - seg(t, 1.95, 2.1) : 1);
+      const pt = seg(t, 1.5, 2) * (t < BANG ? 1 : Math.max(0, 1 - after * 3)); pq.visible = pt > 0.01; pq.scale.setScalar((t < BANG ? 1 + 0.3 * Math.sin(c * 30) : 3 + after * 26)); tk(spark, c, pt * 1.3);
+      wq.visible = after > 0 && hit < 1; wq.scale.setScalar(0.5 + after * (9 + hit * 14)); tk(shell, c, Math.max(0, 1.2 - after * 0.55)); show(l1, seg(t, 1.35, 1.6) * (1 - seg(t, 2.0, 2.2))); show(l2, seg(t, 2.05, 2.2) * (1 - seg(t, BANG + 0.1, BANG + 0.35)));
+      const b = seg(t, BANG + 0.15, BANG + 0.7) * (1 - hit); bm.visible = b > 0.01; bm.scale.setScalar(Math.max(0.01, b)); bm.rotation.y = c * 0.6; tk(bowl, c, b);
+      if (t > 1.3 && t < 2.05) for (let i = 0; i < 5; i++) { const a = rand(0, 6.28), d = rand(3, 7); emit({ x: AT[0] + Math.cos(a) * d, y: AT[1] + Math.sin(a) * d * 0.6, z: AT[2], vx: -Math.cos(a) * d * 2.4, vy: -Math.sin(a) * d * 1.45, life: 0.38, s0: 0.14, s1: 0.03, str: 3 }, pick(HOLE)); }
+      if (after > 0 && after < 0.5) for (let i = 0; i < 12; i++) { const a = rand(0, 6.28), v = rand(6, 20); emit({ x: AT[0], y: AT[1], z: rand(-4, 0), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rand(0, 6), life: 0.7, s0: 0.3, s1: 0.03, str: 4 }, pick([0xffffff, 0xffc88a, 0xff7a4a, 0xc58bff])); }
+      if (hit > 0.1 && t < 4.1) for (let i = 0; i < 6; i++) emit({ x: VX + rand(-0.6, 0.4), y: rand(0.3, 2.3), z: 0.4, vx: rand(3, 13), vy: rand(-3, 6), life: 0.4, s0: 0.28, s1: 0.03, str: 5 }, pick(HOLE));
+    } };
+  },
+  /* the loop without an end: the rival's own blow runs round it and comes home, half as large every time */
+  ramanujan: (glsl, o) => {
+    const A = 3.1, Y = 2.5, P = (s: number): [number, number] => { const q = 1 + Math.sin(s) ** 2; return [(A * Math.cos(s)) / q, Y + (A * 1.15 * Math.sin(s) * Math.cos(s)) / q]; };
+    /** the figure of eight, as a flat band with its length along u.x */
+    const band = (w: number, scale: number, z: number, m: THREE.Material) => { const N = 180, g = new THREE.BufferGeometry(), pos: number[] = [], uv: number[] = [], ix: number[] = []; for (let i = 0; i <= N; i++) { const s = (i / N) * Math.PI * 2, [x, y] = P(s), [x1, y1] = P(s + 0.01), d = Math.hypot(x1 - x, y1 - y), nx = -(y1 - y) / d, ny = (x1 - x) / d, lift = Math.sin(s) * 0.22; for (const e of [-1, 1]) { pos.push((x + nx * e * w) * scale, (y - Y + ny * e * w) * scale, lift); uv.push(i / N, (e + 1) / 2); } if (i < N) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); const q = new THREE.Mesh(g, m); q.position.set(0, Y, z); o.add(q); return q; };
+    const mat = () => glsl('uniform float grow,off; void main(){ float e=abs(u.y*2.-1.); float q=smoothstep(1.,.75,e)*smoothstep(.45,.8,e)*1.3+smoothstep(1.,0.,e)*.28; float run=fract(u.x*6.-t*1.4+off); q+=smoothstep(.75,1.,run)*smoothstep(.6,.1,e)*1.1; float on=step(u.x,grow); float tip=smoothstep(.03,0.,abs(u.x-grow))*step(grow,.995); gl_FragColor=vec4(mix(vec3(1.,.36,.52),vec3(1.,.86,.55),.5+.5*sin(u.x*12.566+t))*(q*on+tip*2.)*k,1.); }', { grow: { value: 0 }, off: { value: 0 } });
+    // smaller loops inside the loop, as in his roots within roots
+    const loops = [1, 0.62, 0.38, 0.235].map((s, i) => { const m = mat(); m.uniforms.off.value = i * 0.3; return { m, q: band(0.3, s, -1.9 + i * 0.12, m) }; });
+    const f1 = label('√(1 + 2√(1 + 3√(1 + …))) = 3', '#ffd0a0', 7.4), inf = label('∞', '#ff8aa6', 2.4); f1.position.set(0, 5.9, -2.6); inf.position.set(0, Y, -1); o.add(f1, inf);
+    const orb = glsl(`void main(){ ${RAD} float q=smoothstep(.42,.1,r)*1.5+smoothstep(1.,.2,r)*.5+smoothstep(.06,0.,abs(r-.6))*.8; gl_FragColor=vec4(mix(vec3(1.,.4,.55),vec3(1.,.97,.85),smoothstep(.6,.1,r))*q*k,1.); }`, {}), oq = quad(1.7, 1.7, orb); o.add(oq);
+    const HIT = [3.18, 3.6, 3.86, 4.03, 4.15], parts = ['1/2', '1/4', '1/8', '1/16', '…'].map((s, i) => { const l = label(s, i % 2 ? '#ffc45a' : '#ff8aa6', 1.9 - i * 0.22); o.add(l); return l; });
+    return { look: { top: 0x12040e, low: 0x5a1c3a, glow: 0xff6a8c, floor: 0x4a2238, stars: 0.45, rays: 0.12 }, view: (u) => [mix(-1.6, 1, u), mix(1.6, 2.7, u), mix(9.6, 8.6, u), 0, 2.75, -1.6, 50], tick: (t, c, emit) => {
+      const draw = seg(t, 1.2, 2.15), hit = t > STRIKE;
+      loops.forEach(({ m, q }, i) => { const g = i ? seg(t, 2.05 + i * 0.14, 2.55 + i * 0.14) : draw; m.uniforms.grow.value = g; q.visible = g > 0.001; tk(m, c, hit && i ? 1 - seg(t, STRIKE, STRIKE + 0.3) : 1.1); });
+      if (draw > 0 && draw < 1) { const [x, y] = P(draw * Math.PI * 2); for (let i = 0; i < 4; i++) emit({ x, y, z: -1.7, vx: rand(-2, 2), vy: rand(-2, 3), g: 5, life: 0.45, s0: 0.2, s1: 0.03, str: 3 }, pick(CHALK)); }
+      show(f1, seg(t, 1.9, 2.3) * (1 - seg(t, STRIKE, STRIKE + 0.2))); show(inf, seg(t, 0.3, 0.6) * (1 - seg(t, 1.1, 1.3))); inf.position.set(CX + 0.9, 2.3, 0.3);
+      // the blow leaves the rival, runs round the loop, and is there again: sooner and smaller each time
+      let n = 0; while (n < HIT.length && t >= HIT[n]) n++; const from = n ? HIT[n - 1] : 2.35, to = HIT[Math.min(n, HIT.length - 1)], go = n < HIT.length && t > 2.35, u = go ? (t - from) / (to - from) : 0, [x, y] = P(u * Math.PI * 2), size = 0.75 ** n; oq.visible = go; oq.position.set(mix(x, VX, seg(u, 0.9, 1)), mix(y, 1.4, seg(u, 0.9, 1)), -0.4 + seg(u, 0.85, 1) * 0.7); oq.scale.setScalar(size); tk(orb, c, 1.1);
+      if (go) emit({ x: oq.position.x, y: oq.position.y, z: oq.position.z - 0.1, life: 0.35, s0: 0.6 * size, s1: 0.05 }, pick(CHALK));
+      parts.forEach((l, i) => { const v = t - HIT[i]; show(l, v > 0 ? Math.max(0, 1 - v * 2.2) : 0); l.position.set(VX + (i % 2 ? 0.75 : -0.65), 2 + i * 0.16 + v * 1.4, 0.7); if (v > 0 && v < 0.06) for (let k = 0; k < 14 - i * 2; k++) emit({ x: VX, y: 1.4, z: 0.4, vx: rand(-4, 9), vy: rand(-3, 7), g: 6, life: 0.4, s0: 0.3 * 0.8 ** i, s1: 0.03, str: 4 }, pick(CHALK)); });
+    } };
+  },
   ravan: (glsl, o) => {
     const inst = new THREE.Group(), gold = 0xe8a83a, wood = 0x8a4a24, L = 9; inst.position.set(0.2, 3.1, -2.8); inst.rotation.z = 0.2; o.add(inst);
     const G: Geo[] = [bar([-L / 2 - 0.8, -0.42, 0], [L / 2 + 0.9, -0.42, 0], 0.2, 0xd8a050, M.wood, 12), paint(new THREE.SphereGeometry(1.15, 22, 16).scale(1, 1, 0.8).translate(-L / 2 - 0.5, -0.75, -0.35), wood, M.wood), paint(new THREE.CylinderGeometry(1, 1, 0.1, 24).rotateX(Math.PI / 2).translate(-L / 2 - 0.5, -0.62, 0.42), 0xf4e2c0, M.leather), box(0.16, 0.75, 0.2, -L / 2 + 0.05, -0.1, 0.4, gold, M.metal), box(0.16, 0.62, 0.3, L / 2, -0.12, 0.2, gold, M.metal), ball(0.34, L / 2 + 1.15, -0.42, 0, gold, M.metal, 14)];
@@ -232,13 +276,13 @@ export class Cutscene {
   /** Returns false when no film is playing. Otherwise it also places the camera. */
   update(f: Fight, clock: number, dt: number, cam: THREE.PerspectiveCamera, reduced: boolean): boolean {
     const sc = f.scene; if (!sc) { if (this.now) { this.now.o.visible = false; this.now = null; this.group.visible = false; } return false; }
-    const me = f.fighters[sc.side], foe = f.other(me), s = this.get(me.id), t = sc.t, L = s.look;
+    const me = f.fighters[sc.side], foe = f.other(me), s = this.get(sc.who), t = sc.t, L = s.look;
     if (this.now !== s) { if (this.now) this.now.o.visible = false; this.now = s; s.o.visible = this.group.visible = true; const u = this.back.uniforms; u.a.value.set(L.top); u.b.value.set(L.low); u.g.value.set(L.glow); u.stars.value = L.stars; u.rays.value = L.rays; this.paintFloor(L); this.pad.uniforms.c.value.set(L.glow); }
     this.dir = me.x <= foe.x ? 1 : -1; this.mid = (me.x + foe.x) / 2; this.group.position.x = this.mid; s.o.scale.x = this.dir; this.back.uniforms.t.value = clock; tk(this.pad, clock, 0.5 + 0.3 * seg(t, STRIKE, END));
     if (dt > 0 || t < 0.05) s.tick(t, clock, dt > 0 ? this.relay : () => {});
     const far = cam.aspect < 1 ? 1.75 : cam.aspect < 1.4 ? 1.2 : 1; let v: View;
     if (reduced) v = s.view?.(0.5) ?? [0, 1.9, 9.4, 0, 2.5, -2, 48];
-    else if (t < SHOW) { const u = ease(t / SHOW), H = me.id === 'patanjali' ? -0.3 : 0; v = [CX + mix(1.25, 1.9, u), mix(1.72, 0.75, u) + H, mix(1.35, 4.1, u), CX + mix(0, 0.3, u), mix(1.66, 1.55, u) + H, 0, mix(26, 44, u)]; }
+    else if (t < SHOW) { const u = ease(t / SHOW), H = sc.who === 'patanjali' ? -0.3 : sc.who === 'hawking' ? -0.38 : 0; v = [CX + mix(1.25, 1.9, u), mix(1.72, 0.75, u) + H, mix(1.35, 4.1, u), CX + mix(0, 0.3, u), mix(1.66, 1.55, u) + H, 0, mix(26, 44, u)]; }
     else if (t < STRIKE) { const u = ease((t - SHOW) / (STRIKE - SHOW)); v = s.view?.(u) ?? [-1.4 + u * 1.8, 1.5 + u * 0.4, 9.2 - u * 0.5, 0, 2.7, -2, 48]; }
     else { const u = (t - STRIKE) / (END - STRIKE), q = u * u * 0.09; v = [mix(0.5, 0.9, u) + Math.sin(clock * 61) * q, mix(1.0, 0.75, u) + Math.sin(clock * 53) * q, mix(6.4, 4.9, u), VX - 0.35, 1.65, -0.3, mix(50, 44, u)]; }
     const [px, py, pz, lx, ly, lz, fov] = v; cam.position.set(this.mid + (lx + (px - lx) * far) * this.dir, ly + (py - ly) * far, lz + (pz - lz) * far); cam.position.y = Math.max(0.3, cam.position.y); cam.lookAt(this.mid + lx * this.dir, ly, lz); cam.fov = fov; cam.updateProjectionMatrix(); return true;

@@ -46,7 +46,7 @@ export class UI {
   private life: HTMLElement[]; private ghost: HTMLElement[]; private pl: HTMLElement[]; private pips: HTMLElement[][]; private timeEl: HTMLElement; private warn: HTMLElement;
   private cap: HTMLElement; private call: HTMLElement; private clashEl: HTMLElement; private clashBar: HTMLElement; private coachEl: HTMLElement;
   private energy: HTMLElement; private lawBtn = {} as Record<Law, HTMLElement>; private ultBtn: HTMLElement; private ultFill: HTMLElement;
-  private verseEl: HTMLElement; private filmEl: HTMLElement; private spBtn: HTMLElement; private spOn = -1;
+  private verseEl: HTMLElement; private filmEl: HTMLElement; private spBtn: HTMLElement; private spOn = -1; private asBtn: HTMLElement; private asOn = -1;
   private seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] };
   private me: FighterId = 'newton'; private you: Side = 0;
 
@@ -55,10 +55,10 @@ export class UI {
     $('#ui').innerHTML = `<i class="lb t"></i><i class="lb b"></i><div class="hud"><div class="top">${side(0)}<div class="time">60</div>${side(1)}</div><button class="pausebtn" aria-label="Pause"></button>
       <div class="cutin"><i></i></div><div class="warn"></div><div class="cap"></div><div class="verse"><b lang="sa"></b><small></small></div><div class="film" role="status"></div><div class="call"><b></b><small></small></div>
       <div class="clash" hidden><b></b><div><i></i></div></div><div class="coach" role="status" hidden></div></div>`;
-    $('#pad').innerHTML = `<div class="bar"><div class="en"><i></i></div><div class="laws">${ORDER.map((l, i) => `<button class="lw" data-k="${l}" style="--c:var(--${l})">${glyph(l)}<span><b></b><em>${LAW_LABEL[l]}</em></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="lw ult" data-k="ult"><i></i><span><b></b><em>Eureka</em></span><kbd>4</kbd></button><button class="lw sp" data-k="special"><span><b>Special</b><em>Once a match</em></span><kbd>5</kbd></button></div></div>
+    $('#pad').innerHTML = `<div class="bar"><div class="en"><i></i></div><div class="laws">${ORDER.map((l, i) => `<button class="lw" data-k="${l}" style="--c:var(--${l})">${glyph(l)}<span><b></b><em>${LAW_LABEL[l]}</em></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="lw ult" data-k="ult"><i></i><span><b></b><em>Eureka</em></span><kbd>4</kbd></button><button class="lw sp" data-k="special"><span><b>Special</b><em>Once a match</em></span><kbd>5</kbd></button><button class="lw as" data-k="assist" hidden><i></i><span><b></b><em>Teammate</em></span><kbd>6</kbd></button></div></div>
       <div class="keys"><div class="stick" role="group" aria-label="Move: slide sideways to walk, up to jump"></div><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
     this.pl = [...document.querySelectorAll<HTMLElement>('.pl')]; this.life = this.pl.map((p) => $('.life', p)); this.ghost = this.pl.map((p) => $('.ghost', p)); this.pips = this.pl.map((p) => [...p.querySelectorAll<HTMLElement>('.pip')]);
-    this.timeEl = $('.time'); this.verseEl = $('.verse'); this.filmEl = $('.film'); this.spBtn = $('.lw.sp'); this.warn = $('.warn'); this.cap = $('.cap'); this.call = $('.call'); this.clashEl = $('.clash'); this.clashBar = $('.clash i'); this.coachEl = $('.coach'); this.energy = $('.en i'); this.ultBtn = $('.lw.ult'); this.ultFill = $('.lw.ult i');
+    this.timeEl = $('.time'); this.verseEl = $('.verse'); this.filmEl = $('.film'); this.spBtn = $('.lw.sp'); this.asBtn = $('.lw.as'); this.warn = $('.warn'); this.cap = $('.cap'); this.call = $('.call'); this.clashEl = $('.clash'); this.clashBar = $('.clash i'); this.coachEl = $('.coach'); this.energy = $('.en i'); this.ultBtn = $('.lw.ult'); this.ultFill = $('.lw.ult i');
     for (const l of ORDER) this.lawBtn[l] = $(`.lw[data-k=${l}]`);
     $('.pausebtn').onclick = onPause;
     for (const b of document.querySelectorAll<HTMLElement>('#pad [data-k]')) {
@@ -87,11 +87,11 @@ export class UI {
   }
 
   /** Shown while a match loads. Duels wait for the player; other matches start by themselves. */
-  versus(me: FighterId, foe: FighterId, o: { duel: boolean; trial: boolean; place: string; year: string; tries: number }): { ready(): void; go: Promise<void> } {
-    this.layer.querySelector('.vs')?.remove(); const b = BIO[foe], L = LAWS[b.watch], v = document.createElement('div'); v.className = `vs${o.duel ? ' duel' : ''}`;
-    v.innerHTML = `<div class="half a" style="--c:var(--${me})"><i ${portrait(me)}></i><span><b>${BIO[me].full}</b><small>${BIO[me].years}</small></span></div>
-      <div class="half b" style="--c:var(--${foe})"><i ${portrait(foe)}></i><span><b>${b.full}</b><small>${b.years}</small></span></div>
-      <strong>VS</strong><div class="note"><em>${o.place}, ${o.year}</em>${o.duel ? `<p class="say">“${b.line}”</p><p><u>${L.formula}</u> ${b.tip}</p>${o.tries ? '<p>You have been here before, so this time the CPU is a little kinder.</p>' : ''}<button class="btn" disabled>Loading</button>` : `<p class="say">${o.trial ? 'Free trial: one match, no strings. ' : ''}${matchup(me, foe)}</p>`}</div>`;
+  versus(me: FighterId, foe: FighterId, o: { duel: boolean; trial: boolean; place: string; year: string; tries: number; mates?: [FighterId | null, FighterId | null] }): { ready(): void; go: Promise<void> } {
+    this.layer.querySelector('.vs')?.remove(); const b = BIO[foe], L = LAWS[b.watch], v = document.createElement('div'); v.className = `vs${o.duel ? ' duel' : ''}`; const along = (i: 0 | 1) => (o.mates?.[i] ? `<em class="along"><i ${portrait(o.mates[i]!)}></i>with ${NAME[o.mates[i]!]}</em>` : '');
+    v.innerHTML = `<div class="half a" style="--c:var(--${me})"><i ${portrait(me)}></i><span><b>${BIO[me].full}</b><small>${BIO[me].years}</small>${along(0)}</span></div>
+      <div class="half b" style="--c:var(--${foe})"><i ${portrait(foe)}></i><span><b>${b.full}</b><small>${b.years}</small>${along(1)}</span></div>
+      <strong>VS</strong><div class="note"><em>${o.place}, ${o.year}</em>${o.duel ? `<p class="say">${b.told ? b.line : `“${b.line}”`}</p><p><u>${L.formula}</u> ${b.tip}</p>${o.tries ? '<p>You have been here before, so this time the CPU is a little kinder.</p>' : ''}<button class="btn" disabled>Loading</button>` : `<p class="say">${o.trial ? 'Free trial: one match, no strings. ' : ''}${matchup(me, foe)}</p>`}</div>`;
     this.layer.append(v); let ready = () => {};
     const go = new Promise<void>((done) => { const t0 = performance.now(), btn = v.querySelector<HTMLButtonElement>('.btn'); ready = () => { if (btn) { btn.disabled = false; btn.textContent = `Win ${NAME[foe]} over`; btn.onclick = () => done(); btn.focus(); } else setTimeout(done, Math.max(0, 1500 - (performance.now() - t0))); }; });
     return { ready, go };
@@ -104,7 +104,8 @@ export class UI {
     f.fighters.forEach((p, i) => { this.pl[i].style.setProperty('--c', `var(--${p.id})`); this.pl[i].classList.toggle('you', two && i === you); paintFace($('.face', this.pl[i]), p.id); $('.nm span', this.pl[i]).textContent = i === 0 ? `${NAME[p.id]}${level ? ` Lv ${level}` : ''}` : f.fighters[0].id === p.id ? `${NAME[p.id]} II` : NAME[p.id]; });
     for (const l of ORDER) $('b', this.lawBtn[l]).textContent = LAWS[`${this.me}.${l}`].short;
     $('b', this.ultBtn).textContent = LAWS[`${this.me}.ult`].short;
-    this.seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] }; this.threat(null); this.coach(null); this.clashEl.hidden = true; this.film(null); this.spOn = -1;
+    this.seen = { hp: [-1, -1], t: -1, en: -1, ult: -1, bal: 9, wins: [-1, -1] }; this.threat(null); this.coach(null); this.clashEl.hidden = true; this.film(null); this.spOn = this.asOn = -1;
+    const mate = f.fighters[you].mate; this.asBtn.hidden = !mate; this.app.classList.toggle('mated', !!mate); if (mate) { paintFace($('i', this.asBtn), mate); $('b', this.asBtn).textContent = tag(mate); this.asBtn.setAttribute('aria-label', `Call ${NAME[mate]}`); }
   }
 
   /** called every frame: touches the DOM only when a visible value changed */
@@ -118,6 +119,7 @@ export class UI {
     const t = Math.ceil(f.time); if (t !== s.t) { s.t = t; this.timeEl.textContent = String(t); this.timeEl.classList.toggle('hot', t <= 10); }
     const me = f.fighters[this.you], en = Math.round(me.energy); if (en !== s.en) { s.en = en; this.energy.style.transform = `scaleX(${en / 100})`; for (const l of ORDER) this.lawBtn[l].classList.toggle('dim', en < MOVES[me.id][l].cost); }
     const sp = me.special ? 2 : f.canSpecial(me) ? 1 : 0; if (sp !== this.spOn) { this.spOn = sp; this.spBtn.classList.toggle('full', sp === 1); this.spBtn.classList.toggle('gone', sp === 2); $('em', this.spBtn).textContent = sp === 2 ? 'Used' : sp ? 'Ready' : 'At half health'; }
+    const as = f.canCall(me) ? 1 : 0; if (me.mate && as !== this.asOn) { this.asOn = as; this.asBtn.classList.toggle('full', !!as); this.asBtn.classList.toggle('gone', !as); $('em', this.asBtn).textContent = as ? 'Teammate' : 'Called'; }
     const u = Math.floor(me.ult); if (u !== s.ult) { s.ult = u; this.ultFill.style.transform = `scaleX(${u / 100})`; this.ultBtn.classList.toggle('full', u >= 100); }
     if (f.clash) { const b = Math.round(f.clash.bal * 50) / 50; if (b !== s.bal) { s.bal = b; this.clashBar.style.transform = `scaleX(${0.5 + b / 2})`; } }
   }
@@ -221,7 +223,7 @@ export class UI {
     const t = touch.matches, k = (...a: Action[]) => a.map((id) => `<kbd>${keyName(keys[id][0])}</kbd>`).join(' ');
     this.sheet('How to play', `<h2>How to play</h2><div class="how"><p>Every law belongs to one of three families, and each family beats one other. When your rival announces a law, answer with the one that beats it before it lands. A correct answer costs nothing and hits harder.</p>
       ${ORDER.map((l) => `<div class="beat">${glyph(l)} ${LAW_LABEL[l]} beats ${glyph(BEATS[l])} ${LAW_LABEL[BEATS[l]]}<span>${WHY[l]}.</span></div>`).join('')}
-      <dl><dt>${t ? 'Arrows' : k('left', 'right', 'jump')}</dt><dd>Move and jump${t ? '' : '. Every key can be changed under Controls.'}</dd><dt>${t ? 'Strike' : k('strike')}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : k('guard')}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : k('force', 'field', 'frame')}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : k('ult')}</dt><dd>Your ultimate, once the gold bar is full.</dd><dt>${t ? 'Pink button' : k('special')}</dt><dd>Your special move, once a match, at half health or less. If the dash connects, the invention itself takes over. Guard it, or jump over it.</dd></dl>
+      <dl><dt>${t ? 'Arrows' : k('left', 'right', 'jump')}</dt><dd>Move and jump${t ? '' : '. Every key can be changed under Controls.'}</dd><dt>${t ? 'Strike' : k('strike')}</dt><dd>Strike. Three in a row makes a combo.</dd><dt>${t ? 'Guard' : k('guard')}</dt><dd>Hold to block. Tap at the last instant to send the hit back.</dd><dt>${t ? 'Law buttons' : k('force', 'field', 'frame')}</dt><dd>Force, Field, Frame. Same family at the same time starts a clash.</dd><dt>${t ? 'Gold button' : k('ult')}</dt><dd>Your ultimate, once the gold bar is full.</dd><dt>${t ? 'Pink button' : k('special')}</dt><dd>Your special move, once a match, at half health or less. If the dash connects, the invention itself takes over. Guard it, or jump over it.</dd><dt>${t ? 'Face button' : k('assist')}</dt><dd>Call your teammate, once a match. They run in and land their own special move. You choose who comes along before each match.</dd></dl>
       <p class="stats">The game counts visits and matches under a random number, with your country, type of device and the site that sent you. Never your name or address. <button data-a="stats"></button></p></div>`, done);
     const b = $<HTMLButtonElement>('[data-a=stats]', this.layer), say = () => { b.textContent = statsOn() ? 'Stop counting me' : statsLocked ? 'Off, as your browser asks' : 'Count me again'; b.disabled = statsLocked; }; say(); b.onclick = () => { setStats(!statsOn()); say(); };
   }

@@ -4,7 +4,7 @@ export interface Bio {
   /** short name for the HUD, full name for cards */
   name: string; full: string; years: string; style: string;
   /** said when they challenge you, and the law worth knowing before the duel */
-  line: string; watch: LawKey; tip: string;
+  line: string; /** somebody of our own time or whose own words we would have to invent: the line is told about them, not said by them */ told?: true; watch: LawKey; tip: string;
 }
 export const BIO: Record<FighterId, Bio> = {
   gupta: { name: 'Gupta Ji', full: 'Gupta Ji', years: 'The Dev', style: 'One hand in the pocket, always', line: 'I’ll keep one hand in my pocket. It’s only fair.', watch: 'gupta.force', tip: 'His chips double with every wave. The third one is the one to jump.' },
@@ -20,6 +20,8 @@ export const BIO: Record<FighterId, Bio> = {
   bhaskara: { name: 'Bhaskara', full: 'Bhaskaracharya', years: '1114–1185', style: 'Fast start, and you always come back', line: 'A small problem, dear friend. You have until I finish counting.', watch: 'bhaskara.force', tip: 'His wheel slows down as it rolls. Give it room and it barely hurts.' },
   sushruta: { name: 'Sushruta', full: 'Sushruta', years: 'dates uncertain, by tradition c. 600 BC', style: 'Pulls you in, then takes your guard', line: 'Hold still. This will only hurt a little.', watch: 'sushruta.field', tip: 'He heals in his own smoke. Push him out of it.' },
   patanjali: { name: 'Patanjali', full: 'Patanjali', years: 'dates debated, c. 2nd century BC to 5th century', style: 'Stillness first, then thunder', line: 'Breathe in. Now let us see what is left of your anger.', watch: 'patanjali.force', tip: 'The longer he stands still, the harder his breath hits. Never let him rest.' },
+  hawking: { name: 'Hawking', full: 'Stephen Hawking', years: '1942–2018', style: 'Bends space without leaving his seat', line: 'He never lifts a hand. The space around him does as he thinks.', told: true, watch: 'hawking.force', tip: 'His particles come in pairs, one from each side. Keep your guard up for the second.' },
+  ramanujan: { name: 'Ramanujan', full: 'Srinivasa Ramanujan', years: '1887–1920', style: 'Endless sums and patterns nobody else sees', line: 'He already knows the answer. The proof can come later.', told: true, watch: 'ramanujan.field', tip: '1729 can be reached in two ways: first the middle strikes, then the ring. Be in the other one.' },
   ravan: { name: 'Ravan', full: 'Ravan, the AI', years: 'the final boss', style: 'Ten minds, twenty arms, no humility', line: 'I have read every mantra ever written, in one night. What did you do with yours?', watch: 'ravan.frame', tip: 'Three seals keep him alive. Break one with a counter-proof, a parry, or a blow while he shows off after a big hit: his boon softens every other blow. Break all three and he cannot rise again.' },
 };
 export const NAME = Object.fromEntries(Object.entries(BIO).map(([k, v]) => [k, v.name])) as Record<FighterId, string>;
@@ -32,6 +34,17 @@ const PAIR: Partial<Record<`${FighterId}/${FighterId}`, string>> = {
   'gupta/aryabhata': 'One helped give the world its numbers. The other only needs two of them.',
   'gupta/ravan': 'One of them uses AI. The other is what happens when it is the other way round.',
   'ravan/patanjali': 'All the knowledge in the world, against one quiet mind.',
+  'hawking/newton': 'Both held the same chair at Cambridge, three centuries apart. One of them brought his own.',
+  'hawking/einstein': 'Einstein doubted that black holes could be real. Hawking made them shine.',
+  'hawking/galileo': 'Hawking was born 300 years to the day after Galileo died.',
+  'hawking/ravan': 'He warned the world about machines like this one.',
+  'hawking/ramanujan': 'Two Fellows of the Royal Society at about thirty. Both saw further than their bodies allowed.',
+  'hawking/gupta': 'One spoke through a computer. The other mostly speaks to one.',
+  'ramanujan/newton': 'Trinity College had them both. Two and a half centuries lay between.',
+  'ramanujan/bhaskara': 'Two masters of numbers from India, seven and a half centuries apart.',
+  'ramanujan/aryabhata': 'One gave a value for pi. The other gave a whole page of ways to reach it.',
+  'ramanujan/archimedes': 'Archimedes closed in on pi with polygons. Ramanujan jumped.',
+  'ramanujan/raman': 'Born ten months and a short train ride apart. Do not mix them up.',
   'newton/einstein': 'Two theories of gravity. One of them bends.',
   'newton/galileo': 'Newton’s first law began as Galileo’s idea.',
   'einstein/noether': 'Einstein called her a creative mathematical genius. He meant it.',

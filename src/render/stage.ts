@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { spiritBurst, spiritFlames } from '../spirit/fx';
 import { comboBurst, comboFormulas } from '../combos/fx';
-import type { Fight } from '../sim/fight';
+import { Fight } from '../sim/fight';
 import type { EntityKind, Fighter, FighterId, GameEvent, Law, Side } from '../sim/types';
 import { LAWS, LAW_COLOR } from '../meta/laws';
 import { Arena, type Sky } from './arena';
@@ -24,14 +24,16 @@ import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 const LAW_HUE: Record<Law, number[]> = { force: FIRE, field: VIOLET, frame: CYAN };
 
 /** colour of the ground ring each landing leaves behind */
-const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a, peak: 0xffb050, heads: 0xff5a2a, maya: 0xffa050 };
+const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a, peak: 0xffb050, heads: 0xff5a2a, maya: 0xffa050, radiation: 0xffa050, horizon: 0xc58bff, drag: 0xc58bff, evaporate: 0xc58bff, series: 0xff6a8c, taxicab: 0xffc45a, fraction: 0xff8aa0, pages: 0xff8aa0 };
 
 /** Owns the renderer, camera and everything visible. Reads the sim, never writes to it. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, [FighterModel, FighterModel | null]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Set<FighterId>();
   private views: FighterView[] = [];
+  /** the teammates, out of sight until they are called; `out` is the time left to get away after a blocked blow */
+  private mates: ({ v: FighterView; p: Fighter; out: number } | null)[] = [null, null];
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
   private lines = 0; private flash = 0; private flashColor = new THREE.Color(1, 1, 1); private inv = 0; private dim = 0;
@@ -76,20 +78,22 @@ export class Stage {
     root.traverse((o) => { if ((o as THREE.Bone).isBone) bones[o.name as keyof typeof bones] = o as THREE.Bone; const k = o as THREE.SkinnedMesh; if (k.isSkinnedMesh) { if (k.material === m.cel) k.material = cel; if (k.material === m.shadow.material) shadow = k; } });
     return { root, bones, cel, shadow };
   }
-  private all(): FighterModel[] { return [...this.models.values()].flatMap(([a, b]) => (b ? [a, b] : [a])); }
+  private all(): FighterModel[] { return [...this.models.values()].flat(); }
 
-  /** Download two scientists. Nothing on screen changes until `attach`. */
-  async fetch(a: FighterId, b: FighterId): Promise<void> {
-    const got = await Promise.all([loadFighter(a), loadFighter(b)]);
-    [a, b].forEach((id, i) => { if (!this.models.has(id)) { const m = got[i]; m.root.visible = false; this.scene.add(m.root); this.models.set(id, [m, null]); } });
-    if (a === b && !this.models.get(a)![1]) { const t = this.twin(got[0]); t.root.visible = false; this.scene.add(t.root); this.models.get(a)![1] = t; }
+  /** Download everybody in a match, teammates too. Whoever is in it twice gets a second body. Nothing on screen changes until `attach`. */
+  async fetch(...who: (FighterId | null)[]): Promise<void> {
+    const all = who.filter((id) => id !== null), ids = [...new Set(all)], got = await Promise.all(ids.map(loadFighter));
+    ids.forEach((id, i) => {
+      let c = this.models.get(id); const n = all.filter((q) => q === id).length, add = (m: FighterModel) => { m.root.visible = false; this.scene.add(m.root); c!.push(m); };
+      if (!c) { this.models.set(id, (c = [])); add(got[i]); } while (c.length < n) add(this.twin(got[i]));
+    });
     this.configure();
   }
   /** Is this match ready to start without a loading pause? */
-  ready(a: FighterId, b: FighterId): boolean { return this.warm.has(a) && this.warm.has(b); }
+  ready(...who: (FighterId | null)[]): boolean { return who.every((id) => id === null || this.warm.has(id)); }
   /** Draw everything the match can show once, behind the versus card, so nothing is first used mid-fight. */
-  warmUp(a: FighterId, b: FighterId): void {
-    const ids = [...new Set([a, b])].filter((id) => !this.warm.has(id)); if (!ids.length) return;
+  warmUp(...who: (FighterId | null)[]): void {
+    const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && !this.warm.has(id)); if (!ids.length) return;
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
     const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
@@ -110,7 +114,11 @@ export class Stage {
   attach(f: Fight, gold = false, aura = 0): void {
     this.kit.strip(); this.arms.clear(); this.glow = aura;
     for (const m of this.all()) m.root.visible = false;
-    this.views = f.fighters.map((p) => { const [first, twin] = this.models.get(p.id)!, m = p.side && twin && f.fighters[0].id === p.id ? twin : first; m.root.visible = true; m.cel.userData.gold.value = gold && p.side === 0 ? 1 : 0; m.cel.userData.aura.value = p.side || p.id === 'ravan' ? 0 : p.id === 'gupta' ? aura : aura ? 20 + aura : 0; const v = new FighterView(m); v.gravity = this.gravity; v.reset(p); return v; });
+    const used = new Map<FighterId, number>(), next = (id: FighterId): FighterModel => { const c = this.models.get(id)!, n = used.get(id) ?? 0; used.set(id, n + 1); return c[Math.min(n, c.length - 1)]; };
+    this.views = f.fighters.map((p) => { const m = next(p.id); m.root.visible = true; m.cel.userData.gold.value = gold && p.side === 0 ? 1 : 0; m.cel.userData.aura.value = p.side || p.id === 'ravan' ? 0 : p.id === 'gupta' ? aura : aura ? 20 + aura : 0; const v = new FighterView(m); v.gravity = this.gravity; v.reset(p); return v; });
+    this.mates = f.fighters.map((p) => {
+      if (!p.mate) return null; const m = next(p.mate), v = new FighterView(m), q = new Fight(p.mate, p.mate).fighters[p.side]; m.cel.userData.gold.value = m.cel.userData.aura.value = 0; v.reset(q); return { v, p: q, out: 0 };
+    });
     this.bodies.reset();
     this.vfx.clear(); this.director.reset(); this.lines = this.flash = 0;
   }
@@ -144,6 +152,7 @@ export class Stage {
         if (p.id === 'newton' || p.id === 'archimedes') { v.crack(p.x, 1.9); v.debrisBurst(p.x, 5, 4); }
         break;
       }
+      case 'assist': { const p = f.fighters[e.side], a = f.aids[e.side], x = a?.x ?? p.x; v.ring(x, 0, 2.2, HUES[e.who][1], { life: 0.5 }); v.dust(x, 12, 5); v.sparks(x, 1.1, 14, 7, HUES[e.who], p.face); this.lines = 0.7; break; }
       case 'release': { const p = f.fighters[e.side]; v.sparks(p.x + p.face * 0.8, 1.3, 10, 6, LAW_HUE[e.law], p.face); if (e.law === 'force') { this.lines = 1; v.dust(p.x, 12, 6); v.ring(p.x, 1.2, 2.2, 0xffffff, { face: true, life: 0.3 }); } break; }
       case 'ultcast': { const p = f.fighters[e.side]; this.lines = 1.2; v.formula(LAWS[`${p.id}.ult`].formula, LAW_COLOR.ult, p.x + p.face * 0.6, 2.75, 3.4); this.punch(0xffffff, 0.8); break; }
       case 'specialcast': { const p = f.fighters[e.side]; this.lines = 1.2; v.formula(LAWS[`${p.id}.special`].formula, LAW_COLOR.special, p.x + p.face * 0.6, 2.75, 3.4); this.punch(0xffd8e8, 0.5); break; }
@@ -201,7 +210,8 @@ export class Stage {
       this.views[i].update(p, x, y, dt, c, held);
       if (dt > 0) this.ambient(p, this.views[i]);
     });
-    detail.uClock.value = c; if (f.fighters[0].id === 'gupta' || f.fighters[1].id === 'gupta') this.kit.update(f, this.views, c, dt, this.blow);
+    this.company(f, dt, c, held);
+    detail.uClock.value = c; if (f.fighters.some((p) => p.id === 'gupta' || p.mate === 'gupta')) this.kit.update(f, this.views, f.scene ? (f.scene.mate ? this.mates[f.scene.side]?.v : this.views[f.scene.side]) : undefined, c, dt, this.blow);
     if (this.playing) this.arms.clear(); else this.arms.update(f, this.views, dt);
     if (f.clash && dt > 0) this.beams(f);
     if (dt > 0) spiritFlames(v, f);
@@ -230,6 +240,20 @@ export class Stage {
     this.overlay.visible = l > 0.02 || this.flash > 0.01; u.l.value = l; u.t.value = c; u.f.value.set(this.flashColor.r, this.flashColor.g, this.flashColor.b, Math.min(1, this.flash));
     this.invert.visible = this.inv > 0 && !this.reduced;
     this.arena.focus((f.fighters[0].x + f.fighters[1].x) / 2); this.draw();
+  }
+  /** Teammates: they run in when called, take the caller's place in the film, and leave in one jump when their blow is blocked. */
+  private company(f: Fight, dt: number, clock: number, held: boolean): void {
+    f.fighters.forEach((p, i) => {
+      const m = this.mates[i]; if (!m) return;
+      const a = f.aids[i], sc = f.scene, on = !!sc && sc.mate && sc.side === i, q = m.p, R = m.v.model.root; this.views[i].model.root.visible = !on;
+      if (on) { q.state = 'scene'; q.t = sc.t; q.x = p.x; q.y = 0; q.vx = 0; q.face = p.face; m.out = 0; }
+      else if (a) { q.state = 'spdash'; q.t = a.t; q.x = a.x; q.y = 0; q.face = a.face; q.vx = a.face * 15; m.out = 0.5; }
+      else if (m.out > 0 && f.phase === 'fight') { if (m.out === 0.5) this.vfx.dust(q.x, 10, 5); m.out -= dt; q.state = 'air'; q.x -= q.face * 8 * dt; q.vx = -q.face * 8; q.vy = 6 - (0.5 - m.out) * 14; q.y = Math.max(0, q.y + q.vy * dt); }
+      else { if (R.visible && !sc) this.vfx.ring(q.x, 1.1, 1.6, HUES[q.id][1], { face: true, life: 0.3 }); R.visible = false; m.out = 0; return; }
+      if (!R.visible) { R.visible = true; m.v.reset(q); }
+      m.v.update(q, q.x, q.y, dt, clock, held);
+      if (a && dt > 0) { this.vfx.aura(q.x - q.face * 0.4, 0.7, HUES[q.id]); if (Math.random() < 0.5) this.vfx.dust(q.x - q.face * 0.4, 1, 3); }
+    });
   }
   private draw(): void {
     this.renderer.shadowMap.needsUpdate = true;

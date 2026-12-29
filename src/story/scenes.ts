@@ -25,6 +25,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     look mountain | still! lotus | bow! lotus
     up bolt | point! mast | hold! bulb
     think medals | explain! symmetry | offer! symmetry
+    write! book | think laptop | hold! book
+    look clock | point! door | cheer! chair
     look mind | still laptop | offer :?`,
   newton: `
     read suitcase | think moon | bow book
@@ -39,6 +41,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     point! apple | up moon | offer apple
     hold needle | refuse! needle | bow knife
     think candle | still! lotus | bow lotus
+    write board:π = 3.14159… | offer! paper | think paper
+    point chair | think apple | look! chair
     look! mind | still sand | think :?`,
   einstein: `
     write paper | think clocks | write board:E = mc²
@@ -53,6 +57,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     think moon | up! eclipse | read news
     explain bulb | hold! knife | look rays
     think candle | still! lotus | explain clock
+    write board:G = 8πT | write! book | look book
+    think stars | explain! clock | up waves
     look! mind | think books | write paper`,
   galileo: `
     read crown | write scales | hold book
@@ -67,6 +73,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     kneel book | think ship | write paper
     refuse book | point! gourd | hold pendulum
     sad telescope | still! lotus | think pendulum
+    write board:1 4 9 16 … | think! mind | look circle
+    up jupiter | explain! stars | look eclipse
     look! mind | up telescope | point jupiter`,
   raman: `
     look door | write strings | hold drum
@@ -81,6 +89,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     look suitcase | bow! medals | hold medal
     look! knife | explain rays | hold! knife
     think strings | still! :Om | explain strings
+    look! book | hold spectroscope | bow! medal
+    explain rays | look! stars | think sun
     look! mind | think steamer | hold prism`,
   archimedes: `
     think crown | hold crown | explain drop
@@ -95,6 +105,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     look ship | refuse mirrors | sad circle
     explain screw | hold! forceps | look bone
     think circle | still! lotus | think circle
+    write circle | offer! paper | look circle
+    hold sand | explain! stars | think sand
     write sand | look! mind | write :10⁶³`,
   curie: `
     refuse door | read books | hold book
@@ -109,6 +121,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     stir xray | point car | look car
     explain! bee | think ore | hold radium
     read chairs | still! lotus | read chairs
+    look suitcase | look! ship | hold book
+    look radium | explain! sun | think hourglass
     look! mind | point atom | hold atom`,
   tesla: `
     think motor | write motor | hold coin
@@ -123,6 +137,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     point mast | sad mast | look mast
     explain bolt | hold! needle | look! heart
     offer suitcase | explain! lotus | think board:E = mc²
+    think motor | write! book | read books
+    look bolt | explain! stars | up mountain
     point boat | look! mind | think gears`,
   noether: `
     think door | write paper | refuse paper
@@ -137,6 +153,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     sad door | hold suitcase | bow! news
     explain! class | explain tree | hold! book
     still! lotus | write symmetry | offer bread
+    look door | look! grave | cheer medal
+    explain symmetry | refuse! symmetry | offer! book
     look! mind | think symmetry | explain symmetry`,
   aryabhata: `
     write leaf | write circle | hold :3.1416
@@ -151,6 +169,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     refuse eclipse | explain eclipse | up eclipse
     up stars | hold! heart | read leaf
     still! leaf | write :4,320,000 | bow! books
+    write leaf | write! paper | look! letter
+    up stars | explain! earth | up satellite
     look! mind | point earth | look ship`,
   bhaskara: `
     write book | look bowl | read bee
@@ -165,6 +185,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     up jupiter | write :1 ÷ 0 | hold apple
     hold! jar | write board:2⁶ − 1 | explain :63
     still! lotus | explain clock | up stars
+    read! news | write circle | offer :1766319049
+    look wheel | explain! stars | think wheel
     look! mind | read lotus | offer book`,
   sushruta: `
     explain gourd | refuse books | point gourd
@@ -179,6 +201,8 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     hold forceps | offer needle | look forceps
     explain leaf | up! sun | think tree
     hold bone | write! bone | explain :206
+    look! suitcase | explain book | read paper
+    look knife | think knife | point! screens
     look! mind | hold needle | refuse books`,
   patanjali: `
     still lotus | explain leaf | offer leaf
@@ -193,7 +217,41 @@ const S: Record<Exclude<FighterId, 'ravan'>, string> = {
     still candle | think! clocks | offer books
     offer heart | sad! door | bow! heart
     explain! board:+ − × ÷ | explain steps | offer steps
+    bow! lotus | still lotus | look! book
+    look! stars | still mountain | point! mind
     look! mind | still lotus | still candle`,
+  hawking: `
+    think clock | look paper | cheer medal
+    look laptop | think! laptop | offer screens
+    up jupiter | point! telescope | look! door
+    explain stars | refuse sun | hold paper
+    look! radium | up stars | think medal
+    point! sphere | explain board:T = ħc³/8πGMk | look grave
+    look steamer | point! motor | offer book
+    think book | explain! symmetry | offer book
+    look! spectroscope | look sun | up stars
+    look apple | point ship | cheer stars
+    explain! wheel | explain earth | point earth
+    read! leaf | refuse board:x² + y² | offer board:E = mc²
+    think! medal | look stars | look! book
+    look sphere | still! lotus | think mind
+    explain screens | look! mind | up stars`,
+  ramanujan: `
+    read book | write book | refuse medal
+    write! earth | write :12  24  60 | point satellite
+    think! circle | write board:1 + 2 + 3 + … | think letter
+    write letter | refuse! letter | cheer letter
+    look! ship | look steamer | hold book
+    look! circle | write circle | point circle
+    look ship | point! symmetry | write board:p(200)
+    look chair | look! radium | cheer candle
+    write book | think! motor | read books
+    look car | think! laptop | write board:1³ + 12³ = 1729
+    write! leaf | write board:1 + 1/(1 + …) | hold letter
+    look bowl | point! bowl | bow! book
+    bow candle | still! lotus | bow lotus
+    write letter | explain! stars | hold book
+    look! mind | write book | think :?`,
 };
 const parse = (rows: string): Beat[][] => rows.trim().split('\n').map((r) => r.split('|').map((b) => { const [, act, foe, prop] = /^\s*(\w+)(!?)\s+(.+?)\s*$/.exec(b)!; return { act: act as Act, foe: !!foe, prop }; }));
 const done = new Map<FighterId, Beat[][]>();

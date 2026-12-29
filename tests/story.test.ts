@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadSave, store, today, type Run } from '../src/meta/save';
+import { loadSave, store, today, usualMate, type Run } from '../src/meta/save';
 import { chapterOpen, HEROES, nextChapter, STORIES, storyDone } from '../src/meta/stories';
 import { score, THEMES } from '../src/audio/music';
 import { STRIKES } from '../src/sim/tuning';
@@ -13,7 +13,7 @@ beforeEach(() => box.clear());
 describe('stories', () => {
   it('gives everybody a story of the same length, against each of the others once and the final boss last', () => {
     for (const id of HEROES) {
-      const all = STORIES[id].chapters; expect(all, id).toHaveLength(13); expect(all[12].foe).toBe('ravan'); expect(all.map((c) => c.foe).sort(), id).toEqual(ROSTER.filter((q) => q !== id).sort());
+      const all = STORIES[id].chapters; expect(all, id).toHaveLength(15); expect(all[14].foe).toBe('ravan'); expect(all.map((c) => c.foe).sort(), id).toEqual(ROSTER.filter((q) => q !== id).sort());
       const s = loadSave(); s.hero = id; for (let n = 0; n < all.length; n++) { expect(nextChapter(s, id)).toBe(n); expect(chapterOpen(s, id, n)).toBe(true); if (n + 1 < all.length) expect(chapterOpen(s, id, n + 1)).toBe(false); s.chapters[id] = n + 1; }
       expect(storyDone(s, id)).toBe(true);
     }
@@ -26,8 +26,17 @@ describe('stories', () => {
   it('has no dashes that stand in for a sentence', () => { expect(JSON.stringify(STORIES)).not.toMatch(/—|–| - /); });
 });
 
-const run = (o: Partial<Run> = {}): Run => { const f = new Fight('gupta', 'einstein'); return { me: 'gupta', foe: 'einstein', place: 'newton', sky: 'day', level: 0, duel: true, trial: false, daily: '', chapter: 0, tally: { counters: 1, parries: 0, perfect: false }, landed: { 'gupta.force': 2 }, hurt: { force: 3, field: 0, frame: 0 }, at: f.checkpoint(), ...o }; };
+const run = (o: Partial<Run> = {}): Run => { const f = new Fight('gupta', 'einstein'); return { me: 'gupta', foe: 'einstein', place: 'newton', sky: 'day', level: 0, duel: true, trial: false, daily: '', chapter: 0, mate: null, tally: { counters: 1, parries: 0, perfect: false }, landed: { 'gupta.force': 2 }, hurt: { force: 3, field: 0, frame: 0 }, at: f.checkpoint(), ...o }; };
 describe('checkpoints', () => {
+  it('remember the teammate, and take along only somebody who is on the team', () => {
+    const s = loadSave(); s.hero = 'gupta'; s.unlocked = ['newton', 'curie']; expect(usualMate(s, 'gupta', 'einstein')).toBe('curie'); expect(usualMate(s, 'gupta', 'curie')).toBe('newton'); expect(usualMate(s, 'newton', 'curie')).toBe('gupta');
+    s.mate = 'newton'; expect(usualMate(s, 'gupta', 'einstein')).toBe('newton'); s.mate = 'none'; expect(usualMate(s, 'gupta', 'einstein')).toBeNull(); s.unlocked = []; s.mate = ''; expect(usualMate(s, 'gupta', 'einstein')).toBeNull();
+    s.unlocked = ['newton']; s.run = run({ mate: 'newton' }); store(s); expect(loadSave().run?.mate).toBe('newton'); s.run = run({ mate: 'tesla' }); store(s); expect(loadSave().run?.mate).toBeNull();
+  });
+  it('open the two new chapters for somebody who had finished a story of thirteen', () => {
+    box.set(KEY, JSON.stringify({ hero: 'gupta', matches: 20, exp: {}, unlocked: ROSTER.filter((q) => !['gupta', 'hawking', 'ramanujan'].includes(q)), chapters: { gupta: 13, newton: 4 } })); const s = loadSave();
+    expect(s.chapters).toEqual({ gupta: 12, newton: 4 }); expect(s.unlocked).toContain('ravan'); s.chapters.gupta = 15; store(s); expect(loadSave().chapters.gupta).toBe(15);
+  });
   it('come back from the browser exactly as they were', () => { const s = loadSave(); s.hero = 'gupta'; s.run = run(); s.chapters.newton = 2; s.unlocked.push('newton'); store(s); const t = loadSave(); expect(t.run).toEqual(s.run); expect(t.chapters).toEqual({ newton: 2 }); });
   it('are dropped when they are damaged, outdated or not earned', () => {
     const at = run().at, bad: unknown[] = ['x', 5, [], {}, run({ me: 'nobody' as never }), run({ foe: 'gupta' }), run({ level: 99 }), run({ sky: 'pink' as never }), run({ daily: '2020-1-1' }), run({ me: 'tesla' }), run({ trial: true, me: 'tesla' }),

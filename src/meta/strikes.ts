@@ -15,5 +15,7 @@ export const STRIKE_TEXT: Record<FighterId, { tool: string; moves: string; real:
   bhaskara: { tool: 'The phalaka, a board instrument', moves: 'Edge, face and a wide turn that pushes far.', real: 'He designed the phalaka yantra, a board with a pin and an arm that reads the time from the height of the Sun.' },
   sushruta: { tool: 'The svastika yantra, cross-shaped forceps', moves: 'Three precise touches of equal weight. Fast, short and with little push.', real: 'The Sushruta Samhita describes 24 of these forceps, with jaws named after animals and birds.' },
   patanjali: { tool: 'Open palms', moves: 'Little damage and a strong push: he moves a rival away more than he hurts them.', real: 'Ahimsa, doing no harm, is the first of the yamas in his Yoga Sutras.' },
+  hawking: { tool: 'His wheelchair', moves: 'It drives in, swings its whole weight round, and rises on its back wheels to come down. It pushes far.', real: 'He drove it himself, fast, and friends tell of toes that were in the way. From 1985 he spoke through its computer.' },
+  ramanujan: { tool: 'A school slate', moves: 'Edge, face and a stroke from above. Quick, with a lighter finish.', real: 'Paper was expensive, so he worked on a slate, wiped it with his elbow and wrote down only the results.' },
   ravan: { tool: 'Bare hands, twenty of them', moves: 'Jab, backhand and a heavy finish, all with ordinary reach.', real: 'The Ramayana gives him ten heads and twenty arms.' },
 };

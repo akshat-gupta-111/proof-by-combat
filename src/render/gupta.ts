@@ -70,10 +70,11 @@ export class GuptaKit {
     this.lit.color.setScalar(1 + 0.25 * Math.sin(t * 30)); return all / this.pieces.length;
   }
 
-  update(f: Fight, views: FighterView[], clock: number, dt: number, onBlow: (x: number, dir: number, big: boolean) => void): void {
+  /** `caster` is whoever stands in the film: the fighter, or the teammate who was called */
+  update(f: Fight, views: FighterView[], caster: FighterView | undefined, clock: number, dt: number, onBlow: (x: number, dir: number, big: boolean) => void): void {
     const sc = f.scene, me = sc && f.fighters[sc.side];
-    if (sc && me && me.id === 'gupta') {
-      const v = views[sc.side], o = views[sc.side ? 0 : 1], k = this.dress(v.model, sc.t), R = v.model.root, s = me.face; const run = seg(sc.t, 1.72, 1.98), wind = seg(sc.t, 3.02, 3.2) * (1 - seg(sc.t, 3.3, 3.38)), out = seg(sc.t, 3.36, 4.2);
+    if (sc && me && caster && sc.who === 'gupta') {
+      const v = caster, o = views[sc.side ? 0 : 1], k = this.dress(v.model, sc.t), R = v.model.root, s = me.face; const run = seg(sc.t, 1.72, 1.98), wind = seg(sc.t, 3.02, 3.2) * (1 - seg(sc.t, 3.3, 3.38)), out = seg(sc.t, 3.36, 4.2);
       R.scale.multiplyScalar(1 + 0.24 * k); R.position.x += s * (run * 3.25 - wind * 0.4); o.model.root.position.x += s * out * 2.6; o.model.root.position.y += Math.sin(Math.min(1, out) * Math.PI) * 0.9;
       const b = sc.t < 1.98 ? -1 : sc.t < 3.02 ? Math.floor((sc.t - 1.98) / 0.13) : sc.t < 3.36 ? 8 : 9; if (b !== this.beat && dt > 0) { if (b >= 0 && b !== 8) onBlow(o.model.root.position.x, s, b === 9); this.beat = b; }
     } else this.strip();

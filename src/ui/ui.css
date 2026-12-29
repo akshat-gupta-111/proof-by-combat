@@ -1,6 +1,6 @@
 :root {
   --ink: #1a1226; --ink2: #2b1f3d; --paper: #f8edd3; --paper2: #ecdcb6; --line: #1a1226; --muted: #6d5a68; --gold: #ffc531;
-  --force: #ff5a36; --field: #a66bff; --frame: #16cdb8; --gupta: #3aa8ff; --newton: #ffa23a; --einstein: #5cb8ff; --galileo: #ff6f61; --raman: #ff7ac8; --archimedes: #3ad6c4; --curie: #8df06a; --tesla: #9d8bff; --noether: #ffe08a; --aryabhata: #7a96ff; --bhaskara: #ff9a3a; --sushruta: #6fdc94; --patanjali: #ffc44a; --ravan: #ff4a3a; --special: #ff5c9a;
+  --force: #ff5a36; --field: #a66bff; --frame: #16cdb8; --gupta: #3aa8ff; --newton: #ffa23a; --einstein: #5cb8ff; --galileo: #ff6f61; --raman: #ff7ac8; --archimedes: #3ad6c4; --curie: #8df06a; --tesla: #9d8bff; --noether: #ffe08a; --aryabhata: #7a96ff; --bhaskara: #ff9a3a; --sushruta: #6fdc94; --patanjali: #ffc44a; --hawking: #c58bff; --ramanujan: #ff6a8c; --ravan: #ff4a3a; --special: #ff5c9a;
   --shout: 'Dela Gothic One', 'Arial Black', sans-serif; --body: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif; --math: 'STIX Two Text', Georgia, serif;
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
@@ -307,3 +307,13 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 @media (max-height: 480px) { .screen.modes h2 { font-size: 26px; } .screen.modes .icons .ico { min-height: 36px; padding: 0 10px; font-size: 15px; } }
 /* four buttons on the first menu: How to play, Cheat sheet, Watch story, Sound */
 @media (max-width: 560px) { .screen.modes .icons { gap: 4px; } .screen.modes .icons .ico { padding: 0 4px; font-size: clamp(11.5px, 3.45vw, 14px); } }
+
+/* ---------- the teammate ---------- */
+#app.mated .laws { grid-template-columns: repeat(3, 1fr) 1.1fr 1fr 1.25fr; } @media (pointer: fine) and (min-width: 701px) and (max-width: 1000px) { #app.mated .lw { min-width: 0; padding: 0 7px; gap: 6px; font-size: 14px; } #app.mated .lw kbd { display: none; } }
+.lw.as { --c: #7fe3c4; padding-left: 60px; } .lw.as i { position: absolute; left: 0; top: 0; bottom: 0; width: 54px; background-size: cover; background-position: center 20%; } @media (pointer: fine) and (min-width: 701px) { .lw.as b { font-size: 14.5px; } .lw.as kbd { position: absolute; right: 6px; bottom: 5px; } } .lw.as.full { border-color: var(--c); } .lw.as.gone > * { opacity: .4; } .lw.as.gone { border-color: #54406f; }
+@media (max-width: 700px) and (orientation: portrait) { .lw.as { padding: 40px 2px 2px; gap: 0; } .lw.as i { width: 100%; bottom: 24px; } .lw.as b { font-size: 12px; } .lw.sp b { font-size: 12.5px; } #app.mated .laws { gap: 5px; } #app.mated .lw { padding-inline: 2px; } #app.mated .lw.as { padding-top: 42px; } }
+@media (pointer: coarse) and (orientation: landscape), (pointer: coarse) and (min-width: 701px) { .lw.as { padding: 0; } .lw.as i { width: 100%; background-size: contain; background-repeat: no-repeat; background-position: center bottom; } .lw.as b { display: none; } #app.mated .laws { gap: 5px; width: min(500px, calc(100vw - 320px)); } #app.mated .lw:not(.as) { font-size: 13px; padding: 0 4px; gap: 4px; } #app.mated .lw .g { font-size: 15px; } }
+@media (max-width: 700px) { .mates .go .plot { grid-column: 1 / -1; } .mates .go > span:empty { display: none; } }
+.tile.alone { background: var(--ink2); } .tile.alone > b { position: absolute; inset: 0 0 26px; display: grid; place-items: center; font: 400 44px var(--shout); color: #a898bf; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .tabs .ico[aria-pressed='true'] { background: var(--gold); color: var(--ink); }
+.vs .along { display: flex; width: max-content; align-items: center; gap: 8px; margin-top: 8px; padding: 2px 12px 2px 3px; background: var(--ink); color: #fffaf0; font: 600 16px var(--body); font-style: normal; } .vs .half.b .along { margin-left: auto; } .vs .half .along i { position: static; width: 34px; height: 34px; background-size: cover; background-position: center 20%; transform: none; filter: none; }

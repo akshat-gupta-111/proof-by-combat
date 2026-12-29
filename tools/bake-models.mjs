@@ -143,6 +143,8 @@ const MATS = {
   sushruta: { body: 1, limb: 1, dhoti: 7, hem: 4, shawl: 4, border: 4, belt: 5, pouch: 5, tools: 6, thread: 7, sandals: 9 },
   patanjali: { body: 1, limb: 1, dhoti: 7, hem: 7, shawl: 7, belt: 7, beads: 9, sandals: 9, pot: 6 },
   ravan: { body: 1, limb: 1, dhoti: 7, hem: 6, sash: 4, border: 6, belt: 6, jewel: 6, crown: 6, plate: 6, sandals: 9, steel: 10, gem: 10, leaf: 9 },
+  hawking: { jacket: 3, lapel: 3, sleeve: 3, trousers: 4, shirt: 7, shirtcollar: 7, cuff: 7, tie: 7, glasses: 10, shoes: 5, soles: 5 },
+  ramanujan: { jacket: 4, lapel: 4, sleeve: 4, trousers: 4, waistcoat: 4, wbuttons: 6, shirt: 7, shirtcollar: 7, cuff: 7, tie: 7, shoes: 5, soles: 5 },
   einstein: { sweater: 3, sleeve: 3, ribbing: 3, cuff: 3, shirt: 7, shirtcollar: 7, tie: 7, trousers: 4, shoes: 5, soles: 5 },
 };
 const hex = (h) => [16, 8, 0].map((s) => { const c = ((h >> s) & 255) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
@@ -908,6 +910,36 @@ async function patanjali() {
   await b.write();
 }
 
+/* ---------- STEPHEN HAWKING (the wheelchair is built in src/render/chair.ts) ---------- */
+async function hawking() {
+  const b = new Builder('hawking'); seed = 181;
+  const skin = 0xf2cdb2, tweed = 0x4a5270, dark = 0x363c56, brown = 0x6a4630;
+  face(b, { skin, iris: 0x4a7aa8, browColor: 0x54382a, eye: 1.42, o: { jaw: 0.057, chin: 0.021, cheek: 0.029, nose: 0.0105, noseTip: 0.0135, fold: 0.0036 }, brow: browArc(0.001, 1.04, 0.0052, 0.0095), wrinkles: mouth(0.03) });
+  // straight brown hair, parted on one side, with the fringe falling across the forehead
+  const P = [];
+  for (let i = 0; i < 22; i++) { const u = i / 21, z0 = mix(0.088, -0.11, u), y0 = 1.866 - 4.4 * (z0 + 0.018) ** 2, far = u < 0.45; P.push(curve([[0.034, y0, z0], [-0.03, y0 + 0.006, z0 + 0.008], [-0.088, 1.812 - 0.01 * u, z0 * 0.86 + (far ? 0.012 : 0)], [-0.113, 1.742 - u * 0.03, z0 * 0.6 - 0.006], [-0.108, 1.69 - u * 0.03, z0 * 0.4 - 0.03]], [0.012, 0.018, 0.0175, 0.014, 0.004])); }
+  for (let i = 0; i < 14; i++) { const u = i / 13, z0 = mix(0.074, -0.11, u), y0 = 1.866 - 4.4 * (z0 + 0.018) ** 2; P.push(curve([[0.034, y0, z0], [0.082, 1.826, z0 * 0.88], [0.113, 1.752, z0 * 0.6 - 0.01], [0.108, 1.688 - u * 0.03, z0 * 0.4 - 0.032]], [0.012, 0.017, 0.0145, 0.004])); }
+  for (let i = 0; i < 9; i++) { const u = i / 8, x0 = mix(0.026, -0.082, u); P.push(curve([[0.03 - u * 0.06, 1.862, 0.052], [x0 + 0.012, 1.838, 0.096], [x0 - 0.012, 1.796 - 0.012 * sin(u * 3), 0.111 - u * u * 0.03], [x0 - 0.026, 1.768 - 0.01 * sin(u * 5), 0.103 - u * u * 0.034]], [0.012, 0.0145, 0.011, 0.003])); }
+  combed(b, brown, P, { base: skullCap(0.006, 1.74), shade: (x, y) => mix(0.72, 1.3, sstep(1.7, 1.88, y)) });
+  glasses(b, 0xb08a4a);
+  const T = torsoOf({ c: 0.156, cz: 0.112, w: 0.132, wz: 0.106, sh: 0.18 });
+  shirtAndTie(b, T, { shirt: 0xe4ecfa, tie: 0x7a3a9c }); jacket(b, tweed, dark, T, { open: 1.22, len: 0.92 });
+  sleeves(b, 'sleeve', tweed, { r: 0.06, wrist: 0.045 }); cuffs(b, 'cuff', 0xe4ecfa, { r: 0.042, y: 0.972, h: 0.016 }); hands(b, skin); trousers(b, 0x2c2c3e, 0.9); shoes(b, 0x1c1620, { k: 0.95 }); await b.write();
+}
+/* ---------- SRINIVASA RAMANUJAN ---------- */
+async function ramanujan() {
+  const b = new Builder('ramanujan'); seed = 193;
+  const skin = 0x9a6440, suit = 0x7a6470, dark = 0x5a4854, black = 0x17121a;
+  face(b, { skin, iris: 0x2c1a14, browColor: black, eye: 1.66, o: { jaw: 0.066, chin: 0.022, cheek: 0.035, nose: 0.0085, noseTip: 0.0152, fold: 0.003, round: 0.55 }, brow: browArc(0.0022, 1.06, 0.0062, 0.0075), wrinkles: mouth(0.03) });
+  // thick black hair, combed up and back from a side parting
+  const P = [];
+  for (let i = 0; i < 20; i++) { const u = i / 19, z0 = mix(0.094, -0.1, u), y0 = 1.868 - 4 * (z0 + 0.018) ** 2; P.push(curve([[0.046, y0 - 0.008, z0], [0.0, y0 + 0.02 - u * 0.006, z0 - 0.004], [-0.068, 1.85 - u * 0.012, z0 * 0.86 - 0.014], [-0.108, 1.78, z0 * 0.66 - 0.03], [-0.105, 1.716 - u * 0.018, z0 * 0.42 - 0.046]], [0.012, 0.0205, 0.0195, 0.015, 0.005])); }
+  for (let i = 0; i < 13; i++) { const u = i / 12, z0 = mix(0.082, -0.1, u), y0 = 1.866 - 4 * (z0 + 0.018) ** 2; P.push(curve([[0.046, y0 - 0.006, z0], [0.086, 1.832, z0 * 0.86 - 0.01], [0.112, 1.766, z0 * 0.6 - 0.03], [0.106, 1.712 - u * 0.016, z0 * 0.4 - 0.046]], [0.012, 0.018, 0.0145, 0.005])); }
+  combed(b, black, P, { base: skullCap(0.008, 1.755), shade: (x, y) => mix(0.9, 1.9, sstep(1.74, 1.88, y)) });
+  const T = torsoOf({ c: 0.172, cz: 0.126, w: 0.152, wz: 0.122 });
+  shirtAndTie(b, T, { tie: 0xc8324a, waist: 0x8e7682 }); jacket(b, suit, dark, T, { open: 1.2, len: 0.88 });
+  sleeves(b, 'sleeve', suit, { r: 0.064, wrist: 0.048 }); cuffs(b, 'cuff', 0xf8f2e6, { r: 0.044, y: 0.972, h: 0.017 }); hands(b, skin); trousers(b, suit, 0.98); shoes(b, 0x2a1b1c); await b.write();
+}
 /* ---------- GUPTA JI, the Dev ---------- */
 async function gupta() {
   const b = new Builder('gupta'); seed = 197;
@@ -1034,7 +1066,7 @@ async function ravan() {
   await b.write();
 }
 
-const sculptors = { ravan, gupta, newton, einstein, galileo, raman, archimedes, curie, tesla, noether, aryabhata, bhaskara, sushruta, patanjali };
+const sculptors = { hawking, ramanujan, ravan, gupta, newton, einstein, galileo, raman, archimedes, curie, tesla, noether, aryabhata, bhaskara, sushruta, patanjali };
 const only = process.argv.slice(2);
 if (only.length === 1) await sculptors[only[0]]();
 else {
