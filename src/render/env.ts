@@ -19,6 +19,6 @@ export class Surroundings {
   take(r: THREE.WebGLRenderer, scene: THREE.Scene, sun: (k: number) => void): void {
     if (!this.stale) return; this.stale = false;
     const auto = r.shadowMap.needsUpdate, keep = detail.uEnv.value; detail.uEnv.value = 0; r.shadowMap.needsUpdate = false; sun(9);
-    this.eye.update(r, scene); sun(1); detail.uEnv.value = keep; detail.tEnv.value = this.rt.texture; r.shadowMap.needsUpdate = auto;
+    this.eye.update(r, scene); sun(1); detail.uEnv.value = Math.max(1, keep); detail.tEnv.value = this.rt.texture; r.shadowMap.needsUpdate = auto;
   }
 }

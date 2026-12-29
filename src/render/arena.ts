@@ -7,6 +7,7 @@ import { rng } from './textures';
 import { floorMaterial, reflect, REFLECT, waterMaterial, type FloorLight, type Mirror } from './mirror';
 import { AROUND, Surroundings } from './env';
 import { Grade, Haze } from './haze';
+import { Living } from './life';
 import { LOOK, type Look } from './look';
 import { Motes } from './motes';
 import { VENUES, type Sky, type Venue } from './venues';
@@ -37,7 +38,7 @@ function cumulus(): THREE.CanvasTexture {
   t.wrapS = THREE.RepeatWrapping; return t;
 }
 
-interface Built { v: Venue; group: THREE.Group; floor: THREE.Mesh; light: FloorLight }
+interface Built { v: Venue; group: THREE.Group; floor: THREE.Mesh; light: FloorLight; life: Living }
 
 /** Lights, sky and the current venue. Each venue collapses into a handful of draw calls and is built once, on demand. */
 export class Arena {
@@ -107,12 +108,13 @@ export class Arena {
     const depth = 26 - v.far, floor = new THREE.Mesh(new THREE.PlaneGeometry(46, depth).rotateX(-Math.PI / 2).translate(0, 0, 26 - depth / 2), floorMaterial(map, this.mirror, light)); floor.receiveShadow = true; floor.layers.enable(AROUND); group.add(floor);
     map.repeat.y = depth / (46 / v.repeat[0]) * 1; // square texels whatever the depth
     const solid = (g: Geo[], m: THREE.Material, cast: boolean) => { if (!g.length) return; const o = new THREE.Mesh(mergeGeometries(g), m); o.castShadow = cast; o.receiveShadow = m === this.mat; o.matrixAutoUpdate = false; group.add(o); reflect(o); };
+    const life = new Living(id, v.E); life.density(this.quality.grass); group.add(life.group);
     solid(v.S, this.mat, false); solid(v.C, this.mat, true); solid(v.E, this.lit, false); v.S = v.C = v.E = [];
     for (const o of v.extras) { group.add(o); const m = o as THREE.Mesh; const t = m.material as THREE.Material; if (!t?.transparent) { o.traverse((q) => { reflect(q); }); continue; }
       // blended in the opaque pass, so the cast dimmer darkens it with the rest of the scene
       t.transparent = false; if (t.blending === THREE.NormalBlending) t.blending = THREE.CustomBlending; o.userData.glass = true; }
     group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.renderOrder = o.userData.glass ? -3 : -5; });
-    return { v, group, floor, light };
+    return { v, group, floor, light, life };
   }
 
   /** Move the fight to a scientist's home ground. Keeps the last three venues in memory. */
@@ -121,7 +123,7 @@ export class Arena {
     if (this.now) this.now.group.visible = false;
     let b = this.built.get(id); if (!b) { b = this.build(id); this.group.add(b.group); }
     this.built.delete(id); this.built.set(id, b); this.now = b; this.id = id; b.group.visible = true;
-    if (this.built.size > 3) { const [old, o] = this.built.entries().next().value!; this.built.delete(old); this.group.remove(o.group); o.light.tGlow.value?.dispose(); o.group.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const t = m.material as THREE.MeshBasicMaterial; if (t !== (this.mat as unknown) && t !== this.lit) { t.map?.dispose(); t.dispose(); } }); }
+    if (this.built.size > 3) { const [old, o] = this.built.entries().next().value!; this.built.delete(old); this.group.remove(o.group); o.life.dispose(); o.light.tGlow.value?.dispose(); o.group.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); const t = m.material as THREE.MeshBasicMaterial; if (t !== (this.mat as unknown) && t !== this.lit) { t.map?.dispose(); t.dispose(); } }); }
     this.look = LOOK[id]; this.grade.place(this.look); this.motes.place(this.look.motes);
     const B = b.v.beyond; this.sea.material.userData.water.value = B && B.color === null || b.v.sky === 'azure' && B && B.y < -1 ? 1 : 0; this.sea.visible = !!B; if (B) this.sea.position.set(0, B.y, B.z); this.hills.visible = b.v.hills; this.clouds.visible = b.v.clouds; this.far.rotation.z = 0;
   }
@@ -143,20 +145,21 @@ export class Arena {
     this.clouds.material.color.set(p.cloud); this.hills.material.color.set(p.hill);
     const m = this.sea.material; m.color.set(B?.color ?? p.sea); if (B?.color && !this.now.v.sky && k !== 'day') m.color.lerp(new THREE.Color(p.sea), 0.62);
     this.sun.color.set(p.sun); this.sun.intensity = p.sunK; this.amb.color.set(p.amb); this.amb.groundColor.set(p.ground); this.amb.intensity = p.ambK;
-    (this.scene.fog as THREE.Fog).color.set(this.palette.fog); this.around.mark(); this.haze.place(this.look, this.now.v.far, this.sun.color);
+    (this.scene.fog as THREE.Fog).color.set(this.palette.fog); this.around.mark(); this.haze.place(this.look, this.now.v.far, this.sun.color); this.now.life.show(this.tint.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.2).add(this.shade.copy(this.amb.color).multiplyScalar(this.amb.intensity * 0.3)));
   }
 
-  private quality = { fog: 0, motes: 0 };
+  private quality = { fog: 0, motes: 0, grass: 1 }; private tint = new THREE.Color(); private shade = new THREE.Color();
   /** how much of the air a quality level can afford */
-  setAir(fog: number, motes: number, w: number, h: number): void { this.quality = { fog, motes }; this.haze.configure(fog, w, h); this.motes.density(this.away ? 0 : motes); }
+  setAir(fog: number, motes: number, grass: number, w: number, h: number): void { this.quality = { fog, motes, grass }; for (const b of this.built.values()) b.life.density(grass); this.haze.configure(fog, w, h); this.motes.density(this.away ? 0 : motes); }
   /** everything that has to be drawn before the picture itself */
   before(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, clock: number, dt: number, asp: number, height: number, x: number): void {
     if (!this.away) this.around.take(r, this.scene, (k) => { this.skyMat.uniforms.disc.value = k; });
     this.toSun.subVectors(this.sun.position, this.sun.target.position).normalize(); this.haze.render(r, cam, this.toSun, clock, dt, !this.away); this.grade.update(asp, !this.away); this.motes.update(clock, dt, height, cam, x);
+    if (!this.away) this.now.life.update(clock, dt, height / (2 * Math.tan((cam.fov * Math.PI) / 360)));
     const L = this.now.light; if (L.tGlow.value) L.uGlow.value = 0.62 + 0.3 * Math.sin(clock * (this.look.pulse ?? 1));
   }
   /** a heavy blow moves the air */
-  gust(x: number, k: number): void { this.haze.stir(x, k); this.motes.blow(x, k); }
+  gust(x: number, k: number): void { this.haze.stir(x, k); this.motes.blow(x, k); Living.gust(x, k); }
 
   /** Keep the shadow frustum on the fight, snapped to texels so edges never crawl. */
   focus(x: number): void {

@@ -128,7 +128,7 @@ export class Stage {
     this.renderer.setPixelRatio(this.gov.dpr); this.renderer.setSize(this.w, this.h, false);
     this.post.on = this.gov.now.post; this.post.resize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.mirror.configure(this.gov.now.mirror, this.w * this.gov.dpr, this.h * this.gov.dpr);
-    this.arena.setAir(this.gov.now.fog, this.gov.now.motes, this.w * this.gov.dpr, this.h * this.gov.dpr); this.aspect = this.w / this.h; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); this.overlay.material.uniforms.asp.value = this.aspect;
+    this.arena.setAir(this.gov.now.fog, this.gov.now.motes, this.gov.now.grass, this.w * this.gov.dpr, this.h * this.gov.dpr); this.aspect = this.w / this.h; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); this.overlay.material.uniforms.asp.value = this.aspect;
   }
 
   /** Apply the current quality tier. */
@@ -207,7 +207,7 @@ export class Stage {
     if (this.gov.sample(realMs)) { this.configure(); this.resize(); }
     f.fighters.forEach((p, i) => {
       const x = Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha, y = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha;
-      this.views[i].update(p, x, y, dt, c, held);
+      const foe = f.fighters[1 - i]; this.views[i].watch(foe.y - p.y, Math.abs(foe.x - p.x)); this.views[i].update(p, x, y, dt, c, held);
       if (dt > 0) this.ambient(p, this.views[i]);
     });
     this.company(f, dt, c, held);

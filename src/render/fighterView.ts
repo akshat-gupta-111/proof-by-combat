@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Fighter } from '../sim/types';
 import type { BoneName, FighterModel } from './model';
 import { ChairView } from './chair';
+import { Garment } from './cloth';
 import { Ragdoll } from './ragdoll';
 import { targetPose, type Pose, type Target } from './poses';
 
@@ -18,22 +19,24 @@ export class FighterView {
   /** joint angles and their speeds: every joint is a spring that overshoots a little and settles */
   private cur = new Float32Array(NAMES.length * 3); private vel = new Float32Array(NAMES.length * 3);
   private y = 0; private pitch = 0; private fwd = 0; private yaw = 0; private tilt = 0; private turn = 0; private chair: ChairView | null;
-  private coat = [0, 0, 0, 0]; private hair = [0, 0];
+  private garment: Garment | null = null; private coat = [0, 0, 0, 0]; private hair = [0, 0];
   private px = 0; private last = ''; private flash = 0; private shake = 0; private squash = 0;
-  private flinch = [0, 0, 0, 0]; private kick: [number, number] | null = null;
+  private lean = [0, 0]; private speed = 0; private gaze = 0; /** height of what this one looks at, and how far away it is */ private eye = [0, 9]; private flinch = [0, 0, 0, 0]; private kick: [number, number] | null = null;
   readonly hand = new THREE.Vector3(); readonly doll: Ragdoll; gravity = 1;
   /** in a story scene: how this one stands, instead of the pose of the fight */
   act: (() => Target) | null = null;
 
   constructor(readonly model: FighterModel) { this.doll = new Ragdoll(model); this.chair = ChairView.of(model.root); if (this.chair) model.root.rotation.order = 'YXZ'; }
 
-  reset(f: Fighter): void { this.px = f.x; this.yaw = f.face * YAW; this.flash = 0; this.flinch.fill(0); this.kick = null; this.doll.cancel(); this.pose(f, 0, 1); }
+  reset(f: Fighter): void { this.garment = Garment.of(this.model, f.id); this.garment?.sheet.reset(); this.px = f.x; this.yaw = f.face * YAW; this.flash = 0; this.flinch.fill(0); this.kick = null; this.doll.cancel(); this.pose(f, 0, 1); }
   /** dir: world direction of the blow; dmg sets the size of the impulse through the spine */
   impact(heavy: boolean, dmg: number, dir: number, face: number): void {
-    this.flash = 1; this.shake = heavy ? 0.12 : 0.05;
+    this.garment?.blow(dir * (heavy ? 1.6 : 0.7)); this.flash = 1; this.shake = heavy ? 0.12 : 0.05;
     this.flinch[2] += dir * face * Math.min(16, 4 + dmg * 0.6); this.flinch[3] += (Math.random() - 0.5) * dmg * 1.2;
     if (heavy) this.kick = [dir * dmg * 0.09, 0];
   }
+  /** follow the opponent with the head: how much higher they are, and the distance */
+  watch(dy: number, dx: number): void { this.eye[0] = dy; this.eye[1] = Math.max(0.8, dx); }
   land(v: number): void { this.squash = Math.min(0.16, v * 0.012); }
 
   update(f: Fighter, x: number, y: number, dt: number, clock: number, held: boolean): void {
@@ -56,7 +59,7 @@ export class FighterView {
     if (limp) {
       if (!d.active) { r.updateMatrixWorld(true); d.start(f.vx + (this.kick?.[0] ?? 0), Math.max(f.vy, 2)); this.kick = null; }
       r.position.y = 0; r.scale.setScalar(1); if (!held) d.step(dt * slow, f.x, this.gravity); d.apply();
-    } else { this.react(pdt); d.settle(pdt); }
+    } else { this.weight(f, x, pdt, clock); this.react(pdt); d.settle(pdt); }
     if (!limp) r.scale.set(1 + this.squash * 0.6 - vy * 0.5, 1 - this.squash + vy, 1 + this.squash * 0.6 - vy * 0.5);
 
     // tint: hit flash, inertia lock, dilated clock
@@ -71,8 +74,19 @@ export class FighterView {
     else if (f.loopT > 0) u.set(1, 0.45, 0.35, 0.24);
     else u.w = 0;
 
-    this.cloth(f, x, dt * slow);
+    this.cloth(f, x, dt * slow); if (r.visible) this.garment?.update(held ? 0 : dt * slow, clock, r.position.x);
     this.model.bones[f.face > 0 ? 'handR' : 'handL'].getWorldPosition(this.hand);
+  }
+
+  /** the body has mass: it lags behind when it starts and swings on when it stops, looks at the opponent, and breathes harder when hurt */
+  private weight(f: Fighter, x: number, dt: number, clock: number): void {
+    const b = this.model.bones, h = Math.min(dt, 1 / 30), v = dt > 0 ? Math.max(-14, Math.min(14, ((x - this.px) / Math.max(dt, 1 / 240)) * f.face)) : this.speed, q = this.lean;
+    const push = dt > 0 ? Math.max(-90, Math.min(90, (v - this.speed) / Math.max(h, 1 / 120))) : 0; this.speed += (v - this.speed) * Math.min(1, h * 14);
+    q[1] += (-q[0] * 150 - q[1] * 14 - push * 0.16) * h; q[0] = Math.max(-0.2, Math.min(0.2, q[0] + q[1] * h));
+    const free = f.state === 'idle' || f.state === 'move' || f.state === 'air' || f.state === 'guard', want = free && !this.act ? Math.max(-0.5, Math.min(0.42, -Math.atan2(this.eye[0], this.eye[1]) * 0.75)) : 0; this.gaze += (want - this.gaze) * Math.min(1, h * 9);
+    const tired = f.state === 'idle' && !this.act ? Math.max(0, 1 - f.hp / 35) : 0, heave = Math.sin(clock * 5.2) * tired;
+    b.spine.rotation.x += q[0] * 0.5 + tired * 0.12 + heave * 0.03; b.chest.rotation.x += q[0] * 0.4 + tired * 0.08 + heave * 0.07; b.head.rotation.x += this.gaze * 0.65 - q[0] * 0.6 - tired * 0.1; b.neck.rotation.x += this.gaze * 0.35;
+    for (const [a, s] of [[b.armL, 1], [b.armR, -1]] as const) { a.rotation.x -= q[0] * 0.8; a.rotation.z += s * heave * 0.03; }
   }
 
   /** damped spring in the spine: every blow visibly travels through the body */

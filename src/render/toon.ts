@@ -5,7 +5,7 @@ const glslFloats = (a: number[]) => `float[](${a.map((x) => x.toFixed(3)).join('
 /** shared by every cel surface; uDetail = 0 turns texturing off on the lowest tier */
 export const detail = { tDetail: { value: detailTexture() }, uDetail: { value: 1 }, uDot: { value: 5 }, uClock: { value: 0 },
   /** the light of the place, see env.ts; uEnv is how much of it there is */
-  tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 1 } };
+  tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 0 } };
 
 /** Three-step cel ramp shared by every lit surface. */
 export const ramp = (() => {
@@ -71,9 +71,9 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
            vec3 V = normalize(vViewPosition), N = normal; float ro = clamp(dRough[mId] - (det - 0.5) * 0.4 * uDetail, 0.12, 1.0), me = dMetal[mId];
            if (uDetail > 0.5 && mId > 0) { // the detail map is a height map too: weave, grain and hide catch the light
              vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, N), r2 = cross(N, px); float hx = dFdx(det), hy = dFdy(det), dt = dot(px, r1);
-             N = normalize(abs(dt) * N - 0.006 * sign(dt) * (hx * r1 + hy * r2));
+             N = normalize(abs(dt) * N - 0.0022 * sign(dt) * (hx * r1 + hy * r2));
            }
-           vec3 alb = diffuseColor.rgb, F0 = mix(vec3(0.04), alb, me); float nv = clamp(dot(N, V), 0.03, 1.0), a2 = ro * ro * ro * ro;
+           vec3 alb = diffuseColor.rgb, F0 = mix(vec3(0.04), alb, me); float nv = clamp(dot(normal, V), 0.05, 1.0), a2 = ro * ro * ro * ro;
            vec3 F = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
            vec3 R = inverseTransformDirection(reflect(-V, N), viewMatrix), W = inverseTransformDirection(N, viewMatrix);
            vec3 sky = textureLod(tEnv, W, 5.0).rgb, img = min(textureLod(tEnv, R, ro * 5.2).rgb, vec3(3.0));

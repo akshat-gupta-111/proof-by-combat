@@ -62,7 +62,7 @@ export function floorMaterial(map: THREE.Texture, m: Mirror, own: FloorLight): T
         float k = mix(uGloss * (0.13 + 0.62 * fres), 0.26 + 0.66 * fres, wet) * mix(1.0, smoothstep(0.02, 0.22, lum + wet), 0.7);
         outgoingLight = mix(outgoingLight * mix(1.0, 0.62, wet), refl, k * (uShine > 0.0 ? 1.0 : 0.8));
         #if NUM_DIR_LIGHTS > 0
-          vec3 H = normalize(directionalLights[0].direction + normalize(vViewPosition)); vec3 Nf = normalize(normal + vec3(grain, 0.0) * 0.12); float a2 = max(0.0016, rough * rough * rough * rough), nh = saturate(dot(Nf, H)), q = nh * nh * (a2 - 1.0) + 1.0;
+          vec3 H = normalize(directionalLights[0].direction + normalize(vViewPosition)); vec3 Nf = normalize(normal + vec3(grain, 0.0) * 0.035); float a2 = max(0.0016, rough * rough * rough * rough), nh = saturate(dot(Nf, H)), q = nh * nh * (a2 - 1.0) + 1.0;
           outgoingLight += directionalLights[0].color * min(a2 / (q * q) * 0.01, 0.5) * (uGloss * 0.7 + wet) * smoothstep(0.25, 0.7, dot(reflectedLight.directDiffuse, vec3(0.6)) / max(0.02, lum));
         #endif
         if (uGlow > 0.0) outgoingLight += texture2D(tGlow, vMapUv).rgb * uGlow;

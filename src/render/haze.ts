@@ -25,7 +25,7 @@ export class Haze {
           for(int i=0;i<STEPS;i++){ vec3 q=eye+dir*(a+(float(i)+jit)*st); float d=fog(q)*k*.085+k*.002;
             // shafts: the sun shines through gaps that never change along its own direction
             float g=textureLod(tN,vec2(dot(q,side),dot(q,up))*vec2(.085,.02)+vec2(t*.0025,.37),0.).r; float s=smoothstep(.5,.64,g)*shaft*smoothstep(9.,3.,q.y);
-            float e=exp(-d*st); L+=T*(1.-e)*(col*.72+sunC*s*.7)+T*sunC*s*.0034*st; T*=e; }
+            float e=exp(-d*st); L+=T*(1.-e)*(col*.72+sunC*s*.7)+T*sunC*s*.0021*st; T*=e; }
           gl_FragColor=vec4(min(L,vec3(1.)),1.-T); }` });
     const q = new THREE.Mesh(FULL, this.walk); q.frustumCulled = false; this.scene.add(q);
     // colours are kept as they will be shown, so the veil adds them without another conversion
