@@ -4,6 +4,7 @@ import { LAW_COLOR, LAW_LABEL, LAWS } from './meta/laws';
 import { keyName, lookup, readLayout, type Action } from './meta/controls';
 import { PLACES, type PlaceId } from './meta/places';
 import { NAME } from './meta/roster';
+import { NATURE } from './meta/nature';
 import { botLevel, dailyRival, experimentFor, loadSave, owned, owns, rankOf, settle, skiesFor, store, storyLevel, teammates, today, trialFor, usualMate, type Run, type Save } from './meta/save';
 import type { Stage } from './render/stage';
 import type { Sky } from './render/arena';
@@ -274,7 +275,7 @@ export class Game {
     if (this.trial) { s.trial = today(); store(s); }
     if (!run) matchStarted(daily ? 'daily' : duel ? 'duel' : this.trial ? 'trial' : 'solo', me, foe);
     const lvl = run?.level ?? (!daily && this.chapter !== null ? storyLevel(s, this.chapter, foe) : botLevel(s)), exp = owns(s, me) ? expOf(s, me) : 0, mods = { ...(daily ? experimentFor().mods : NO_MODS), edge: edgeOf(exp), boss: foe === 'ravan' && !daily };
-    this.fight = new Fight(me, foe, mods, [mate, null]); if (run) this.fight.restore(run.at); this.bot = new Bot(1, lvl, s.habits); this.level = lvl; this.skyNow = sky;
+    this.fight = new Fight(me, foe, mods, [mate, null]); if (run) this.fight.restore(run.at); this.bot = new Bot(1, lvl, s.habits, Math.random, NATURE[foe].bot); this.moods.clear(); this.level = lvl; this.skyNow = sky;
     this.mode = 'fight'; this.home = home; this.stage.menu = false; this.stage.setVenue(home, sky); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden, stageOf(exp));
     this.tally = run ? { ...run.tally } : { counters: 0, parries: 0, perfect: false }; this.landed = { ...run?.landed }; this.hurt = run ? { ...run.hurt } : { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
     this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
@@ -325,7 +326,7 @@ export class Game {
   private async beginTwo(v: Versus, s: Start): Promise<void> {
     const live = () => this.vs === v && v.match === s.m && (v.phase === 'load' || v.phase === 'fight'), home = s.place, sky = (['day', 'sunset', 'night'] as const)[s.sky];
     this.rest(); this.want++; this.posed = ''; this.back = () => this.leave(); this.ui.close();
-    const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[home][0], year: PLACES[home][1], tries: 0, mates: [s.c || null, s.d || null] });
+    const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[home][0], year: PLACES[home][1], tries: 0, mates: [s.c || null, s.d || null], two: true });
     try { await Promise.all([this.stage.fetch(s.a, s.b, s.c || null, s.d || null), facesReady([s.a, s.b, s.c, s.d].filter((q) => q !== '')), new Promise((r) => setTimeout(r, 380))]); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
     if (!live()) return; this.stage.setVenue(home, sky); this.home = home; this.audio.theme(home); this.stage.warmUp(s.a, s.b, s.c || null, s.d || null); card.ready(); await card.go;
     if (!live()) return; await v.whenLoaded(); if (!live()) return;
@@ -415,7 +416,7 @@ export class Game {
     while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
     if (n >= 5) this.acc = 0;
     if (this.mode === 'fight') {
-      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real);
+      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
       this.study = this.combos.tick(this.fight, this.you, real, !this.vs && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
       if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
@@ -491,6 +492,15 @@ export class Game {
       default: break;
     }
     if (f.threat(f.fighters[this.foe]) === null) { this.focus = false; ui.threat(null); }
+  }
+
+  /** The rival's personality shows in a line now and then: at the start, when the match leans to one side, and near the end. Solo only. */
+  private moods = new Set<string>();
+  private mood(): void {
+    const f = this.fight, [me, op] = f.fighters; if (this.vs || f.phase !== 'fight' || f.scene || f.clash || this.coachStep >= 0) return;
+    const say = (k: 'open' | 'ahead' | 'behind' | 'last') => { if (this.moods.has(k)) return; this.moods.add(k); this.ui.mood(op.id, NATURE[op.id][k]); };
+    if (f.round === 1 && f.time < 58.4) say('open'); const gap = op.hp - me.hp;
+    if (op.wins + me.wins === 2 && f.time < 56 || op.wins < me.wins && op.hp < 30) say('last'); else if (gap > 32) say('ahead'); else if (gap < -32) say('behind');
   }
 
   /** First-match coaching: one instruction at a time, cleared by doing it. */

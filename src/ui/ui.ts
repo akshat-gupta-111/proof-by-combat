@@ -13,6 +13,7 @@ import { LAW_COLOR, LAW_KEYS, LAW_LABEL, LAWS, QUESTIONS, WHY, type Question } f
 import { dailyRival, experimentFor, HIDDEN, mastery, owned, owns, RANKS, rankOf, today, trialFor, UNLOCKS, type Save } from '../meta/save';
 import { duelReady, nextUp, pathTo, STORIES } from '../meta/stories';
 import { BIO, matchup, NAME } from '../meta/roster';
+import { NATURE } from '../meta/nature';
 import { storyLabel } from './tales';
 import { STRIKE_TEXT } from '../meta/strikes';
 
@@ -53,7 +54,7 @@ export class UI {
   constructor(onPad: (k: PadKey, down: boolean) => void, onPause: () => void) {
     const side = (i: number) => `<div class="pl ${i ? 'r' : ''}"><div class="face"></div><div><div class="nm"><span></span><i class="pip"></i><i class="pip"></i></div><div class="hp"><i class="ghost"></i><i class="life"></i></div></div></div>`;
     $('#ui').innerHTML = `<i class="lb t"></i><i class="lb b"></i><div class="hud"><div class="top">${side(0)}<div class="time">60</div>${side(1)}</div><button class="pausebtn" aria-label="Pause"></button>
-      <div class="cutin"><i></i></div><div class="warn"></div><div class="cap"></div><div class="verse"><b lang="sa"></b><small></small></div><div class="film" role="status"></div><div class="call"><b></b><small></small></div>
+      <div class="cutin"><i></i></div><div class="mood" role="status"><i></i><span></span></div><div class="warn"></div><div class="cap"></div><div class="verse"><b lang="sa"></b><small></small></div><div class="film" role="status"></div><div class="call"><b></b><small></small></div>
       <div class="clash" hidden><b></b><div><i></i></div></div><div class="coach" role="status" hidden></div></div>`;
     $('#pad').innerHTML = `<div class="bar"><div class="en"><i></i></div><div class="laws">${ORDER.map((l, i) => `<button class="lw" data-k="${l}" style="--c:var(--${l})">${glyph(l)}<span><b></b><em>${LAW_LABEL[l]}</em></span><kbd>${i + 1}</kbd></button>`).join('')}<button class="lw ult" data-k="ult"><i></i><span><b></b><em>Eureka</em></span><kbd>4</kbd></button><button class="lw sp" data-k="special"><span><b>Special</b><em>Once a match</em></span><kbd>5</kbd></button><button class="lw as" data-k="assist" hidden><i></i><span><b></b><em>Teammate</em></span><kbd>6</kbd></button></div></div>
       <div class="keys"><div class="stick" role="group" aria-label="Move: slide sideways to walk, up to jump"></div><button class="key k-guard" data-k="guard">Guard</button><button class="key k-strike" data-k="strike">Strike</button></div>`;
@@ -87,13 +88,13 @@ export class UI {
   }
 
   /** Shown while a match loads. Duels wait for the player; other matches start by themselves. */
-  versus(me: FighterId, foe: FighterId, o: { duel: boolean; trial: boolean; place: string; year: string; tries: number; mates?: [FighterId | null, FighterId | null] }): { ready(): void; go: Promise<void> } {
-    this.layer.querySelector('.vs')?.remove(); const b = BIO[foe], L = LAWS[b.watch], v = document.createElement('div'); v.className = `vs${o.duel ? ' duel' : ''}`; const along = (i: 0 | 1) => (o.mates?.[i] ? `<em class="along"><i ${portrait(o.mates[i]!)}></i>with ${NAME[o.mates[i]!]}</em>` : '');
+  versus(me: FighterId, foe: FighterId, o: { duel: boolean; trial: boolean; place: string; year: string; tries: number; mates: [FighterId | null, FighterId | null]; two?: boolean }): { ready(): void; go: Promise<void> } {
+    this.layer.querySelector('.vs')?.remove(); const b = BIO[foe], L = LAWS[b.watch], v = document.createElement('div'); v.className = `vs${o.duel ? ' duel' : ''}`; const along = (i: 0 | 1) => (o.mates[i] ? `<em class="along"><i ${portrait(o.mates[i]!)}></i>with ${NAME[o.mates[i]!]}</em>` : '');
     v.innerHTML = `<div class="half a" style="--c:var(--${me})"><i ${portrait(me)}></i><span><b>${BIO[me].full}</b><small>${BIO[me].years}</small>${along(0)}</span></div>
       <div class="half b" style="--c:var(--${foe})"><i ${portrait(foe)}></i><span><b>${b.full}</b><small>${b.years}</small>${along(1)}</span></div>
-      <strong>VS</strong><div class="note"><em>${o.place}, ${o.year}</em>${o.duel ? `<p class="say">${b.told ? b.line : `“${b.line}”`}</p><p><u>${L.formula}</u> ${b.tip}</p>${o.tries ? '<p>You have been here before, so this time the CPU is a little kinder.</p>' : ''}<button class="btn" disabled>Loading</button>` : `<p class="say">${o.trial ? 'Free trial: one match, no strings. ' : ''}${matchup(me, foe)}</p>`}</div>`;
+      <strong>VS</strong><div class="note"><em>${o.place}, ${o.year}</em>${o.duel ? `<p class="say">${b.told ? b.line : `“${b.line}”`}</p><p><u>${L.formula}</u> ${b.tip}</p>${o.tries ? '<p>You have been here before, so this time the CPU is a little kinder.</p>' : ''}<button class="btn" disabled>Loading</button>` : `<p class="say">${o.trial ? 'Free trial: one match, no strings. ' : ''}${matchup(me, foe)}</p>`}${!o.two ? `<p class="trait" style="--c:var(--${foe})"><b>${NATURE[foe].trait}</b> ${NATURE[foe].how}</p>` : ''}</div>`;
     this.layer.append(v); let ready = () => {};
-    const go = new Promise<void>((done) => { const t0 = performance.now(), btn = v.querySelector<HTMLButtonElement>('.btn'); ready = () => { if (btn) { btn.disabled = false; btn.textContent = `Win ${NAME[foe]} over`; btn.onclick = () => done(); btn.focus(); } else setTimeout(done, Math.max(0, 1500 - (performance.now() - t0))); }; });
+    const go = new Promise<void>((done) => { const t0 = performance.now(), btn = v.querySelector<HTMLButtonElement>('.btn'); ready = () => { if (btn) { btn.disabled = false; btn.textContent = `Win ${NAME[foe]} over`; btn.onclick = () => done(); btn.focus(); } else setTimeout(done, Math.max(0, (!o.two ? 2400 : 1500) - (performance.now() - t0))); }; });
     return { ready, go };
   }
   toast(msg: string): void { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; this.app.append(t); setTimeout(() => t.remove(), 4200); }
@@ -156,6 +157,11 @@ export class UI {
     const k = Math.min(1, (this.app.clientWidth - 24) / Math.max(1, b.offsetWidth));
     b.animate([{ opacity: 0, transform: `scale(${1.9 * k}) skewX(-8deg)` }, { opacity: 1, transform: `scale(${k}) skewX(-8deg)`, offset: 0.12 }, { opacity: 1, transform: `scale(${1.04 * k}) skewX(-8deg)`, offset: 0.85 }, { opacity: 0, transform: `scale(${1.2 * k}) skewX(-8deg)` }], { duration: ms, easing: 'ease-out' });
     s.animate([{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: ms });
+  }
+  /** a line about the rival, under their health bar */
+  mood(id: FighterId, line: string): void {
+    const e = $('.mood'); e.style.setProperty('--c', `var(--${id})`); paintFace($('i', e), id); $('span', e).textContent = line; for (const a of e.getAnimations()) a.cancel();
+    e.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none', offset: 0.07 }, { opacity: 1, transform: 'none', offset: 0.92 }, { opacity: 0, transform: 'translateX(10px)' }], { duration: 3400, easing: 'ease-out' });
   }
   clash(on: boolean): void { this.clashEl.hidden = !on; if (on) { $('b', this.clashEl).textContent = touch.matches ? 'Mash strike!' : `Mash ${this.strikeKey}!`; this.seen.bal = 9; } }
   coach(html: string | null): void { this.coachEl.hidden = !html; if (html && this.coachEl.dataset.h !== html) { this.coachEl.innerHTML = html; } this.coachEl.dataset.h = html ?? ''; }

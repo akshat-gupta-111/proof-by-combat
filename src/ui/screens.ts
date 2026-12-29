@@ -3,6 +3,7 @@ import { PLACES, type PlaceId } from '../meta/places';
 import { BIO, NAME } from '../meta/roster';
 import { RANKS, rankOf, type Save } from '../meta/save';
 import { LAWS } from '../meta/laws';
+import { NATURE } from '../meta/nature';
 import { ownServer, type Versus } from '../net/versus';
 import { arrows, face, fit, kit, tag } from './grid';
 import { expOf, progress } from '../meta/exp';
@@ -87,7 +88,7 @@ export function mates(ui: UI, o: { me: FighterId; foe: FighterId; pool: FighterI
   const e = put(ui, 'mates', `<header><h2>Who comes with you?</h2><button class="ico" data-a="back">Back</button></header>
     <div class="board"><section class="hero"><div class="tag me" style="--c:var(--${at ?? o.me})"><b>${at ? BIO[at].full : 'Nobody'}</b><small>${at ? `${BIO[at].years}. ${BIO[at].style}` : `${NAME[o.me]} goes alone`}</small></div><div class="kit" role="status">${favour(at)}</div></section>
     <section class="wall"><div class="roster scroll" role="group" aria-label="Your team">${o.pool.map((id) => `<button class="tile own" data-a="t-${id}" style="--c:var(--${id})" aria-pressed="${at === id}" aria-label="${BIO[id].full}">${face(id)}<span>${tag(id)}</span></button>`).join('')}${nobody(!at)}</div></section></div>
-    <div class="go"><div class="plot" style="--c:var(--${o.foe})"><b>${NAME[o.me]} against ${NAME[o.foe]}</b><small>${at ? `Press ${call} in the fight to call ${NAME[at]}. It works once.` : 'Pick somebody from your team, or go alone.'}</small></div><button class="btn" data-a="go">Fight</button><span></span></div>`);
+    <div class="go"><div class="plot" style="--c:var(--${o.foe})"><b>${NAME[o.me]} against ${NAME[o.foe]}</b><small>${NATURE[o.foe].how}</small><small>${at ? `Press ${call} in the fight to call ${NAME[at]}. It works once.` : 'Pick somebody from your team, or go alone.'}</small></div><button class="btn" data-a="go">Fight</button><span></span></div>`);
   e.classList.add('choose'); const grid = $('.roster', e); fit(grid, 0.95, 58, 210); arrows(grid);
   for (const id of o.pool) click(e, `t-${id}`, () => h.pick(id)); click(e, 't-none', () => h.pick(null));
   click(e, 'go', h.go); click(e, 'back', h.back); if (first) $('[data-a=go]', e).focus({ preventScroll: true });
