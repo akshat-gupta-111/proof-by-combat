@@ -30,6 +30,10 @@ export const MAT = { none: 0, skin: 1, hair: 2, knit: 3, twill: 4, leather: 5, m
 export const DETAIL_SCALE = [1, 6, 4.5, 6.5, 8, 6, 3, 9, 0.5, 1.25, 1.1];
 export const DETAIL_AMT = [0, 0.2, 0.75, 0.85, 0.42, 0.7, 0.3, 0.45, 0.6, 0.85, 0.5];
 
+/** physically based surface values by material id: 0 is a mirror, 1 is chalk; and what is metal */
+export const ROUGH = [0.82, 0.56, 0.5, 0.96, 0.84, 0.42, 0.24, 0.9, 0.72, 0.56, 0.4];
+export const METAL = [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0.8];
+
 const wrap = (v: number) => v - Math.floor(v);
 function grid(nx: number, ny: number, seed: number): (u: number, v: number) => number {
   const r = rng(seed), g = Float32Array.from({ length: nx * ny }, () => r());

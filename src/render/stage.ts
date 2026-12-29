@@ -106,7 +106,7 @@ export class Stage {
   get place(): { name: string; place: string } { return this.arena.venue; }
 
   /** move to a scientist's home ground, under one of the player's skies */
-  setVenue(id: FighterId, sky: Sky): void { this.arena.use(id); this.arena.setSky(sky); this.bodies.theme(this.arena.venue.props); }
+  setVenue(id: FighterId, sky: Sky): void { this.arena.use(id); this.arena.setSky(sky); this.bodies.theme(this.arena.venue.props); this.post.punch = this.arena.look.punch; }
   onSmash: () => void = () => {};
   setGravity(g: number): void { this.gravity = g; this.bodies.gravity = g; for (const v of this.views) v.gravity = g; }
 
@@ -128,7 +128,7 @@ export class Stage {
     this.renderer.setPixelRatio(this.gov.dpr); this.renderer.setSize(this.w, this.h, false);
     this.post.on = this.gov.now.post; this.post.resize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.mirror.configure(this.gov.now.mirror, this.w * this.gov.dpr, this.h * this.gov.dpr);
-    this.aspect = this.w / this.h; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); this.overlay.material.uniforms.asp.value = this.aspect;
+    this.arena.setAir(this.gov.now.fog, this.gov.now.motes, this.w * this.gov.dpr, this.h * this.gov.dpr); this.aspect = this.w / this.h; this.cam.aspect = this.aspect; this.cam.updateProjectionMatrix(); this.overlay.material.uniforms.asp.value = this.aspect;
   }
 
   /** Apply the current quality tier. */
@@ -164,7 +164,7 @@ export class Stage {
       case 'hit': {
         this.views[e.side]?.impact(e.heavy, e.dmg, e.dir, f.fighters[e.side].face); const ult = /\.(ult|special)$/.test(e.key);
         v.star(e.x, e.y, ult ? 3.2 : e.heavy ? 2 : 1.1, HUES[f.fighters[e.by].id][1], e.dir);
-        if (e.heavy) this.bodies.blast(e.x, 0.9, 3 + e.dmg * 0.34, ult ? 8 : 5);
+        if (e.heavy) this.arena.gust(e.x, ult ? 1 : 0.6); if (e.heavy) this.bodies.blast(e.x, 0.9, 3 + e.dmg * 0.34, ult ? 8 : 5);
         v.sparks(e.x, e.y, e.heavy ? 24 : 9, e.heavy ? 11 : 6.5, HUES[f.fighters[e.by].id], e.dir); v.ring(e.x, e.y, e.heavy ? 2.1 : 1, 0xffffff, { face: true, life: 0.24 });
         if (e.heavy) { const id = f.fighters[e.by].id, w = ult ? 'BOOM!' : id === 'tesla' && e.key !== 'strike' ? 'ZZAP!' : e.key === 'archimedes.field' ? 'SPLASH!' : ['KRAK!', 'BAM!', 'WHAM!'][Math.floor(e.x * 7 + e.dmg + 99) % 3]; if (!this.reduced) v.word(w, e.key.endsWith('special') ? LAW_COLOR.special : ult ? LAW_COLOR.ult : e.key === 'strike' ? '#ff5a36' : LAW_COLOR[(e.key.split('.')[1] as Law) ?? 'force'] ?? '#ffc531', e.x + e.dir * 0.2, e.y + (ult ? 0.65 : 0.95), ult ? 3 : 2.3); }
         if (e.heavy) { v.crack(e.x, ult ? 5 : 2.8); v.debrisBurst(e.x, ult ? 34 : 11, ult ? 10 : 6, e.dir); v.dust(e.x, ult ? 26 : 12, ult ? 9 : 5); }
@@ -178,7 +178,7 @@ export class Stage {
       case 'wall': v.dust(e.x, 14, 6, 1); v.debrisBurst(e.x, 10, 6, -Math.sign(e.x)); this.bodies.blast(e.x - Math.sign(e.x) * 0.6, 1, 13, 4); break;
       case 'land': if (e.v > 3) { this.views[e.side]?.land(e.v); v.dust(f.fighters[e.side].x, 6, 2.6); } break;
       case 'impact': {
-        const big = BIG.has(e.kind), soft = e.kind === 'glow' || e.kind === 'wave' || e.kind === 'smoke' || e.kind === 'om', hue = GLOW[e.kind] ?? 0xffb050; this.bodies.blast(e.x, 0.3, big ? 22 : soft ? 6 : 13, big ? 10 : 6.5);
+        const big = BIG.has(e.kind), soft = e.kind === 'glow' || e.kind === 'wave' || e.kind === 'smoke' || e.kind === 'om', hue = GLOW[e.kind] ?? 0xffb050; this.arena.gust(e.x, big ? 1 : 0.5); this.bodies.blast(e.x, 0.3, big ? 22 : soft ? 6 : 13, big ? 10 : 6.5);
         if (!soft) { v.crack(e.x, big ? 6 : 4); v.debrisBurst(e.x, big ? 30 : 16, big ? 10 : 7.5); } v.dust(e.x, big ? 26 : soft ? 6 : 16, big ? 9 : 6);
         v.ring(e.x, 0, big ? 7 : 3.4, hue, { life: 0.55 }); if (e.kind === 'annihilate' || e.kind === 'coil' || e.kind === 'mirrors') this.punch(0xffffff, 0.9); if (e.kind === 'singularity') v.sparks(e.x, 1.2, 26, 12, VIOLET);
         if (e.kind === 'nobel' || e.kind === 'symmetry') { this.punch(hue, 0.35); v.ring(e.x, 1.2, 5, hue, { face: true, life: 0.45 }); v.sparks(e.x, 1.4, 22, 12, HUES[f.fighters[e.owner].id]); }
@@ -239,7 +239,7 @@ export class Stage {
     const l = this.reduced ? 0 : Math.min(1, Math.max(this.lines, rush ? 0.75 : 0));
     this.overlay.visible = l > 0.02 || this.flash > 0.01; u.l.value = l; u.t.value = c; u.f.value.set(this.flashColor.r, this.flashColor.g, this.flashColor.b, Math.min(1, this.flash));
     this.invert.visible = this.inv > 0 && !this.reduced;
-    this.arena.focus((f.fighters[0].x + f.fighters[1].x) / 2); this.draw();
+    this.arena.focus((f.fighters[0].x + f.fighters[1].x) / 2); this.arena.before(this.renderer, this.cam, c, dt, this.aspect, this.h * this.gov.dpr, (f.fighters[0].x + f.fighters[1].x) / 2); this.draw();
   }
   /** Teammates: they run in when called, take the caller's place in the film, and leave in one jump when their blow is blocked. */
   private company(f: Fight, dt: number, clock: number, held: boolean): void {

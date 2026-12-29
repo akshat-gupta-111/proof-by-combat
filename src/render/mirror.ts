@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { noiseTexture } from './textures';
+import { detail } from './toon';
 
 /** Objects on this layer appear in the floor. Everything else is skipped by the mirror pass. */
 export const REFLECT = 1;
@@ -31,28 +32,58 @@ export class Mirror {
   }
 }
 
-/** Polished stone: Fresnel reflection, stronger in wet patches, blurrier the further the object is from the floor. */
-export function floorMaterial(map: THREE.Texture, m: Mirror): THREE.MeshLambertMaterial {
+export interface FloorLight { uGloss: { value: number }; uWet: { value: number }; tGlow: { value: THREE.Texture | null }; uGlow: { value: number } }
+/**
+ * The ground as a physical surface: a share of polish everywhere, puddles that are mirrors, reflections that are stronger at a flat angle
+ * and blurrier the rougher the stone is, and an emissive map for what shines by itself. Where the planar mirror is switched off,
+ * the environment picture stands in for it.
+ */
+export function floorMaterial(map: THREE.Texture, m: Mirror, own: FloorLight): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ map });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, m.uniforms);
+    Object.assign(s.uniforms, m.uniforms, own, { tEnv: detail.tEnv, uEnv: detail.uEnv, uClock: detail.uClock });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uMirror; varying vec4 vMir; varying vec3 vWp;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpM = modelMatrix * vec4(transformed, 1.0); vWp = wpM.xyz; vMir = uMirror * wpM;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tMirror; uniform float uShine; varying vec4 vMir; varying vec3 vWp;
+      uniform sampler2D tMirror, tGlow; uniform float uShine, uGloss, uWet, uGlow, uEnv, uClock; uniform samplerCube tEnv; varying vec4 vMir; varying vec3 vWp;
       uniform sampler2D tNoise;`)
       .replace('#include <opaque_fragment>', `
-      if (uShine > 0.0) {
-        float wet = smoothstep(0.535, 0.575, texture2D(tNoise, vWp.xz * 0.043 + 0.31).r);
-        vec3 toEye = normalize(cameraPosition - vWp);
-        float fres = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0);
-        vec2 grain = texture2D(tNoise, vWp.xz * 0.14).gb - 0.5;
-        float lum = dot(diffuseColor.rgb, vec3(0.33));
-        vec2 uvM = vMir.xy / vMir.w + grain * mix(0.010, 0.0025, wet);
-        float b = mix(0.0075, 0.0008, wet);
-        vec3 refl = (texture2D(tMirror, uvM + vec2(b, b * 1.6)).rgb + texture2D(tMirror, uvM - vec2(b, b * 1.6)).rgb) * 0.5;
-        float k = mix(0.17 + 0.32 * fres, 0.46 + 0.42 * fres, wet) * smoothstep(0.05, 0.3, lum + wet);
-        outgoingLight = mix(outgoingLight * mix(1.0, 0.72, wet), refl, k);
+      {
+        float pool = texture2D(tNoise, vWp.xz * 0.043 + 0.31).r, edge = mix(0.66, 0.5, uWet), wet = smoothstep(edge, edge + 0.035, pool);
+        vec3 toEye = normalize(cameraPosition - vWp); float fres = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 4.0);
+        vec2 grain = texture2D(tNoise, vWp.xz * 0.14).gb - 0.5, wave = texture2D(tNoise, vWp.xz * 0.21 + vec2(uClock * 0.021, uClock * -0.017)).gb - 0.5;
+        float lum = dot(diffuseColor.rgb, vec3(0.33)), rough = mix(mix(0.75, 0.12, uGloss) + grain.x * 0.25, 0.03, wet);
+        vec3 refl;
+        if (uShine > 0.0) {
+          vec2 uvM = vMir.xy / vMir.w + grain * mix(0.014 * rough, 0.0, wet) + wave * 0.007 * wet; float b = 0.0006 + rough * 0.011;
+          refl = (texture2D(tMirror, uvM + vec2(b, b * 1.7)).rgb + texture2D(tMirror, uvM - vec2(b, b * 1.7)).rgb + texture2D(tMirror, uvM + vec2(-b * 1.6, b)).rgb + texture2D(tMirror, uvM + vec2(b * 1.6, -b)).rgb) * 0.25;
+        } else { vec3 n = normalize(vec3(grain.x * 0.05 + wave.x * 0.1 * wet, 1.0, grain.y * 0.05 + wave.y * 0.1 * wet)); refl = min(textureLod(tEnv, reflect(-toEye, n), 0.4 + rough * 4.5).rgb, vec3(1.2)) * uEnv; }
+        // water shows 2% of what is above it when you look straight down, and nearly everything at a flat angle; stone a little less
+        float k = mix(uGloss * (0.13 + 0.62 * fres), 0.26 + 0.66 * fres, wet) * mix(1.0, smoothstep(0.02, 0.22, lum + wet), 0.7);
+        outgoingLight = mix(outgoingLight * mix(1.0, 0.62, wet), refl, k * (uShine > 0.0 ? 1.0 : 0.8));
+        #if NUM_DIR_LIGHTS > 0
+          vec3 H = normalize(directionalLights[0].direction + normalize(vViewPosition)); vec3 Nf = normalize(normal + vec3(grain, 0.0) * 0.12); float a2 = max(0.0016, rough * rough * rough * rough), nh = saturate(dot(Nf, H)), q = nh * nh * (a2 - 1.0) + 1.0;
+          outgoingLight += directionalLights[0].color * min(a2 / (q * q) * 0.01, 0.5) * (uGloss * 0.7 + wet) * smoothstep(0.25, 0.7, dot(reflectedLight.directDiffuse, vec3(0.6)) / max(0.02, lum));
+        #endif
+        if (uGlow > 0.0) outgoingLight += texture2D(tGlow, vMapUv).rgb * uGlow;
+      }
+      #include <opaque_fragment>`);
+  };
+  return mat;
+}
+
+/** The sea and other water beyond the floor: the planar mirror again, drawn out into ripples. */
+export function waterMaterial(map: THREE.Texture, m: Mirror): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ map });
+  mat.userData.water = { value: 1 };
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, m.uniforms, { tEnv: detail.tEnv, uEnv: detail.uEnv, uClock: detail.uClock, uWater: mat.userData.water });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uMirror; varying vec4 vMir; varying vec3 vWp;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpM = modelMatrix * vec4(transformed, 1.0); vWp = wpM.xyz; vMir = uMirror * vec4(wpM.x, 0.0, wpM.z, 1.0);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMirror, tNoise; uniform float uShine, uEnv, uClock, uWater; uniform samplerCube tEnv; varying vec4 vMir; varying vec3 vWp;')
+      .replace('#include <opaque_fragment>', `if (uWater > 0.0) {
+        vec3 toEye = normalize(cameraPosition - vWp); vec2 r = texture2D(tNoise, vWp.xz * vec2(0.011, 0.05) + vec2(uClock * 0.004, uClock * 0.013)).gb + texture2D(tNoise, vWp.xz * vec2(0.031, 0.13) - vec2(uClock * 0.006, uClock * 0.017)).gb - 1.0; float fres = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0);
+        vec3 refl = textureLod(tEnv, reflect(-toEye, normalize(vec3(r.x * 0.16, 1.0, r.y * 0.16))), 1.0).rgb * uEnv; if (uShine > 0.0) refl = mix(refl, texture2D(tMirror, vMir.xy / vMir.w + r * vec2(0.006, 0.03)).rgb, 0.6);
+        outgoingLight = mix(outgoingLight, min(refl, vec3(1.3)), (0.12 + 0.42 * fres) * uWater) + smoothstep(0.42, 0.62, r.x + r.y) * 0.5 * uWater;
       }
       #include <opaque_fragment>`);
   };

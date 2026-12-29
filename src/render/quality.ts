@@ -1,10 +1,10 @@
 /** Visual tiers. The governor drops the glow first, then resolution, then features, and climbs back only when there is clear headroom. */
-export interface Tier { shadow: number; mirror: number; textures: boolean; post: boolean }
+export interface Tier { shadow: number; mirror: number; textures: boolean; post: boolean; /** steps of a ray through the fog, share of the motes, and cloth */ fog: number; motes: number; grass: number }
 export const TIERS: Tier[] = [
-  { shadow: 0, mirror: 0, textures: false, post: false },
-  { shadow: 1024, mirror: 0.3, textures: true, post: false },
-  { shadow: 2048, mirror: 0.42, textures: true, post: false },
-  { shadow: 2048, mirror: 0.5, textures: true, post: true },
+  { shadow: 0, mirror: 0, textures: false, post: false, fog: 6, motes: 0.4, grass: 0.35 },
+  { shadow: 1024, mirror: 0.3, textures: true, post: false, fog: 8, motes: 0.7, grass: 0.6 },
+  { shadow: 2048, mirror: 0.42, textures: true, post: false, fog: 12, motes: 1, grass: 1 },
+  { shadow: 2048, mirror: 0.55, textures: true, post: true, fog: 18, motes: 1, grass: 1 },
 ];
 
 export class Governor {

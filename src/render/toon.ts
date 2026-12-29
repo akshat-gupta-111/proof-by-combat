@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { DETAIL_AMT, DETAIL_SCALE, detailTexture } from './textures';
+import { DETAIL_AMT, DETAIL_SCALE, detailTexture, METAL, ROUGH } from './textures';
 
 const glslFloats = (a: number[]) => `float[](${a.map((x) => x.toFixed(3)).join(',')})`;
 /** shared by every cel surface; uDetail = 0 turns texturing off on the lowest tier */
-export const detail = { tDetail: { value: detailTexture() }, uDetail: { value: 1 }, uDot: { value: 5 }, uClock: { value: 0 } };
+export const detail = { tDetail: { value: detailTexture() }, uDetail: { value: 1 }, uDot: { value: 5 }, uClock: { value: 0 },
+  /** the light of the place, see env.ts; uEnv is how much of it there is */
+  tEnv: { value: null as THREE.Texture | null }, uEnv: { value: 1 } };
 
 /** Three-step cel ramp shared by every lit surface. */
 export const ramp = (() => {
@@ -33,7 +35,8 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
         uniform vec3 uRim; uniform vec4 uFlash; uniform mat4 uRest; uniform float uGold, uDot, uAura, uClock; uniform sampler2DArray tDetail; uniform float uDetail; varying float vMat; varying vec3 vRest; varying vec3 vRestN;
-        const float dScale[11] = ${glslFloats(DETAIL_SCALE)}; const float dAmt[11] = ${glslFloats(DETAIL_AMT)};`)
+        const float dScale[11] = ${glslFloats(DETAIL_SCALE)}; const float dAmt[11] = ${glslFloats(DETAIL_AMT)}; const float dRough[11] = ${glslFloats(ROUGH)}; const float dMetal[11] = ${glslFloats(METAL)};
+        uniform samplerCube tEnv; uniform float uEnv;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         int mId = int(vMat + 0.5); float det = 0.5;
         // champion's outfit: every cloth keeps its light and dark, dyed in gold
@@ -56,16 +59,32 @@ export function celMaterial(rim: number, opts: THREE.MeshToonMaterialParameters 
          if (mId == 1) outgoingLight = max(outgoingLight, diffuseColor.rgb * 0.6); // faces stay readable under a wig's shadow
          if (uDetail > 0.5) {
            vec3 vv = normalize(vViewPosition);
-           if (mId == 6) { // polished brass: a hard two-tone sky reflection
-             vec3 rr = reflect(-vv, normal); float band = smoothstep(0.10, 0.16, rr.y + (det - 0.5) * 0.35) - 0.6 * smoothstep(0.52, 0.58, rr.y);
-             outgoingLight = outgoingLight * 0.72 + vec3(1.0, 0.9, 0.62) * band * 0.42;
-           } else if (mId == 2) { // the ring of light across combed hair
+           if (mId == 2) { // the ring of light across combed hair
              float ring = smoothstep(0.30, 0.38, normal.y + (det - 0.5) * 0.5) * (1.0 - smoothstep(0.50, 0.58, normal.y + (det - 0.5) * 0.5));
              // jet-black hair shines less, or it would look grey
              outgoingLight += vec3(0.22, 0.21, 0.24) * ring * mix(0.12, 1.0, smoothstep(0.02, 0.05, dot(diffuseColor.rgb, vec3(0.34))));
-           } else if (mId == 5 || mId == 10) {
-             vec3 rr = reflect(-vv, normal); outgoingLight += vec3(0.20, 0.19, 0.17) * smoothstep(0.62, 0.7, rr.y + (det - 0.5) * 0.4);
            }
+         }
+         // physically based part: every material has its own roughness and metalness. The drawn shading above stays as the
+         // diffuse light; this adds what really tells brass from cloth, reflections of the place and the glint of the sun
+         if (uEnv > 0.0) {
+           vec3 V = normalize(vViewPosition), N = normal; float ro = clamp(dRough[mId] - (det - 0.5) * 0.4 * uDetail, 0.12, 1.0), me = dMetal[mId];
+           if (uDetail > 0.5 && mId > 0) { // the detail map is a height map too: weave, grain and hide catch the light
+             vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, N), r2 = cross(N, px); float hx = dFdx(det), hy = dFdy(det), dt = dot(px, r1);
+             N = normalize(abs(dt) * N - 0.006 * sign(dt) * (hx * r1 + hy * r2));
+           }
+           vec3 alb = diffuseColor.rgb, F0 = mix(vec3(0.04), alb, me); float nv = clamp(dot(N, V), 0.03, 1.0), a2 = ro * ro * ro * ro;
+           vec3 F = F0 + (max(vec3(1.0 - ro), F0) - F0) * pow(1.0 - nv, 5.0);
+           vec3 R = inverseTransformDirection(reflect(-V, N), viewMatrix), W = inverseTransformDirection(N, viewMatrix);
+           vec3 sky = textureLod(tEnv, W, 5.0).rgb, img = min(textureLod(tEnv, R, ro * 5.2).rgb, vec3(3.0));
+           outgoingLight *= 1.0 - me * 0.62; outgoingLight += (alb * sky * (1.0 - me) * 0.16 + img * F * (0.75 + me * 0.55)) * uEnv;
+           #if NUM_DIR_LIGHTS > 0
+             vec3 sunL = directionalLights[0].direction, H = normalize(sunL + V); float nh = saturate(dot(N, H)), q = nh * nh * (a2 - 1.0) + 1.0;
+             vec3 Fs = F0 + (1.0 - F0) * pow(1.0 - saturate(dot(V, H)), 5.0);
+             outgoingLight += min(directionalLights[0].color * Fs * a2 / (3.1416 * q * q) * 0.25 * saturate(dot(N, sunL)) * smoothstep(0.45, 0.8, lit), vec3(1.4)) * uEnv;
+           #endif
+           // light that goes through skin comes out red where day turns into shade
+           if (mId == 1) outgoingLight += alb * vec3(0.20, 0.045, 0.02) * dark * nv;
          }
          if (uAura > 19.0) {
            // everybody but Gupta Ji: experience shows as a rim of light in their own colour
