@@ -2,7 +2,7 @@ import { Boss } from './boss';
 import { done, LINK, open, type Btn, type Combo } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, RAVAN } from './tuning';
+import { ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -17,6 +17,8 @@ export interface Checkpoint { round: number; spirit: [number, number]; who: [Car
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const NEUTRAL: ReadonlySet<State> = new Set(['idle', 'move', 'guard']);
+/** the final boss cannot take hold of someone in these states */
+const UNHELD: ReadonlySet<State> = new Set(['down', 'getup', 'dead', 'ultcast', 'spcast', 'spdash']);
 
 const inChain = (a: Action): boolean => a === 'strike' || a === 'force' || a === 'field' || a === 'frame';
 
@@ -115,6 +117,8 @@ export class Fight {
 
     if (this.clash) { this.stepClash(inputs); return; }
     if (this.scene) { this.stepScene(); return; }
+    if (this.boss.wake) { this.stepWake(); return; }
+    if (this.boss.grip) { this.stepGrip(a); return; }
 
     this.time -= DT; this.spirit.tick(this, DT);
     // whoever moves first in a tick wins the ties, so the two sides take turns
@@ -173,6 +177,9 @@ export class Fight {
     }
     if (this.buf[f.side].action === 'ult' && this.spirit.breakFree(this, f)) this.shockwave(f, o);
     if (this.mods.boss && f.side === 1 && this.boss.wants(this, f)) { this.buf[1].action = null; f.vx = 0; this.set(f, 'flex', BOSS.flex); f.emote = this.boss.shown++; this.events.push({ type: 'flex', side: 1, n: f.emote }); }
+    if (f.id === 'ravan') this.trueForm(f, o);
+    if (this.boss.wake) return;
+    if (this.mods.boss && f.side === 1) this.bossMoves(f, inp);
     if (this.canAct(f)) this.tryAction(f, o, inp);
 
     switch (f.state) {
@@ -248,6 +255,18 @@ export class Fight {
       // he wants to be seen: while the player is on the ground the performance goes on
       case 'flex': if (o.state === 'down' || o.state === 'getup') f.dur += dt; f.vx *= 0.86; if (f.t >= f.dur) this.set(f, 'idle'); break;
       case 'call': f.vx *= 0.8; if (f.t >= f.dur) this.set(f, 'idle'); break;
+      case 'reach': {
+        if (f.t < GRIP.windup) { f.vx *= 0.8; f.face = o.x >= f.x ? 1 : -1; break; }
+        f.vx = f.face * GRIP.speed; const d = (o.x - f.x) * f.face;
+        if (d > -0.5 && d < GRIP.near && o.y < 0.7 && o.invuln <= 0 && !UNHELD.has(o.state)) { this.seize(f, o); return; }
+        if (f.t > GRIP.windup + GRIP.lunge || d < -0.6 || Math.abs(f.x) >= WALL - 0.02) { f.vx *= 0.2; this.set(f, 'recover', 1); }
+        break;
+      }
+      case 'giant':
+        f.vx *= 0.8;
+        if (f.combo < GIANT.stomps.length && f.t >= GIANT.stomps[f.combo]) { f.combo++; this.add('quake', { owner: f.side, x: f.x, life: GIANT.reach / GIANT.speed, amp: 0 }); this.events.push({ type: 'impact', kind: 'quake', x: f.x, owner: f.side }); }
+        if (f.t >= GIANT.end) { f.combo = 0; this.set(f, 'recover', GIANT.open); }
+        break;
       case 'recover': f.vx *= 0.86; if (f.t >= f.dur) this.set(f, 'idle'); break;
       case 'hit': case 'stagger': f.vx *= 0.9; if (f.t >= f.dur && f.y <= 0) this.set(f, 'idle'); break;
       case 'frozen': // N1: no net force, no change in velocity – so no friction here
@@ -261,6 +280,60 @@ export class Fight {
       default: break;
     }
     this.physics(f, dt);
+  }
+
+  /* ------------------------------------------------------------ Ravan */
+
+  /** at half health the man becomes Dashanan. For the boss it is a scene; between players it only looks different. */
+  private trueForm(f: Fighter, o: Fighter): void {
+    if (f.form > 0) { f.form += DT; return; }
+    if (f.hp > FORM.at || f.hp <= 0) return;
+    if (!this.mods.boss || f.side !== 1) { f.form = DT; this.events.push({ type: 'form', side: f.side }); return; }
+    // the boss gives what the player has started a moment to end, and clears the rest of the floor
+    this.boss.late += DT; if (!NEUTRAL.has(f.state) || f.y > 0 || o.state === 'ultcast' || o.state === 'spcast' || o.state === 'spdash') return;
+    if (this.boss.late < FORM.wait && (this.entities.some((e) => e.owner === o.side) || !(NEUTRAL.has(o.state) || o.state === 'recover' || o.state === 'down' || o.state === 'getup'))) return;
+    this.entities = this.entities.filter((e) => e.kind === 'verbox'); if (o.state === 'cast' || o.state === 'strike' || o.state === 'link') { o.law = null; this.set(o, 'recover', 0.2); }
+    const again = this.boss.woke++ > 0; this.boss.wake = { t: 0, dur: again ? FORM.again : FORM.scene }; f.vx = 0; f.law = null; f.form = DT; this.set(f, 'wake'); this.buf[0].action = this.buf[1].action = null;
+    this.events.push({ type: 'wake', side: 1, again });
+  }
+  private stepWake(): void {
+    const w = this.boss.wake!, f = this.fighters[1], o = this.fighters[0]; w.t += DT; f.t += DT; o.t += DT; o.vx *= 0.8; if (o.y > 0) this.physics(o, DT);
+    // the limbs come out in the same order however long the scene is
+    f.form = Math.max(DT, (w.t / w.dur) * FORM.scene); this.buf[0].action = this.buf[1].action = null;
+    if (w.t < w.dur) return;
+    this.boss.wake = null; this.set(f, 'idle'); f.invuln = 0.5; f.energy = 100; this.events.push({ type: 'wakeEnd', side: 1 });
+    if (Math.abs(o.x - f.x) < 4 && o.state !== 'down' && o.state !== 'getup') { o.vx = (Math.sign(o.x - f.x) || f.face) * FORM.push; o.law = null; this.set(o, 'hit', 0.4); }
+  }
+
+  /** the two moves only the boss has */
+  private bossMoves(f: Fighter, inp: Input): void {
+    const b = this.boss; b.grabT -= DT; if (f.form > 0) b.giantT -= DT;
+    if ((!inp.grab && !inp.giant) || !NEUTRAL.has(f.state) || f.y > 0) return;
+    if (inp.grab && b.grabT <= 0) { b.grabT = GRIP.every; this.set(f, 'reach'); f.castId++; this.events.push({ type: 'reach', side: f.side }); }
+    else if (inp.giant && b.giantT <= 0 && f.form > 0) { b.giantT = GIANT.every; this.set(f, 'giant'); f.combo = 0; f.castId++; this.events.push({ type: 'giant', side: f.side }); }
+  }
+  private seize(f: Fighter, o: Fighter): void {
+    const k = f.form > 0 ? 1 : 0; this.boss.grip = { t: 0, keys: this.boss.pattern(this, GRIP.keys[k]), n: 0, limit: GRIP.time[k] };
+    this.entities = []; f.vx = o.vx = o.vy = 0; o.law = null; o.chain = []; o.link = 0; o.dilate = o.tip = o.driftT = o.loopT = 0; o.face = f.face === 1 ? -1 : 1;
+    this.set(f, 'grab'); this.set(o, 'held'); this.buf[0].action = this.buf[1].action = null; this.events.push({ type: 'grab', side: f.side });
+  }
+  /** held by the neck: only the right buttons in the right order open his hand */
+  private stepGrip(inp: Input): void {
+    const g = this.boss.grip!, f = this.fighters[1], o = this.fighters[0]; g.t += DT; f.t += DT; o.t += DT; this.buf[0].action = this.buf[1].action = null;
+    const up = Math.min(1, g.t / 0.35), to = clamp(f.x + f.face * 0.72, -WALL, WALL); o.x += (to - o.x) * 0.25; o.y = GRIP.lift * up * up * (3 - 2 * up);
+    const keys: Btn[] = []; if (inp.law) keys.push(inp.law); if (inp.strike) keys.push('strike'); if (keys.length > 1 && keys[1] === g.keys[g.n]) keys.reverse();
+    for (const k of keys) {
+      if (g.n >= g.keys.length) break;
+      const ok = k === g.keys[g.n]; if (ok) g.n++; else { g.n = Math.max(0, g.n - 1); g.t += GRIP.slip; }
+      this.events.push({ type: 'gripkey', side: 0, ok });
+    }
+    const free = g.n >= g.keys.length; if (!free && g.t < g.limit) return;
+    this.boss.grip = null; this.events.push({ type: 'gripend', side: 0, free });
+    if (free) {
+      this.set(o, 'air'); o.vx = -f.face * 3; o.vy = 3; o.invuln = 0.5; o.ult = Math.min(100, o.ult + 12); this.set(f, 'stagger', GRIP.open); this.hitstop = 0.16; this.boss.break(this, f, 'grip');
+    } else {
+      this.set(f, 'recover', 0.9); o.invuln = 0; this.hit(o, f, GRIP.dmg, { kb: GRIP.kb, key: 'strike', heavy: true, launch: 4.5, unblockable: true, flat: true, from: f.x - f.face * 9 });
+    }
   }
 
   /** a blow of a combo landed, or the combo is over */
@@ -357,8 +430,8 @@ export class Fight {
       f.law = act; f.power = 1; f.castId++;
       if (counter) {
         // knowing the answer is free, faster and stronger
-        for (const e of this.entities) if (e.owner === o.side) e.spent = true;
-        this.entities = this.entities.filter((e) => e.owner !== o.side);
+        for (const e of this.entities) if (e.owner === o.side && e.kind !== 'verbox') e.spent = true;
+        this.entities = this.entities.filter((e) => e.owner !== o.side || e.kind === 'verbox'); // only another ultimate gets through Verbox
         o.law = null; this.set(o, 'stagger', 0.95); o.vx = -o.face * 2.5;
         this.set(f, 'cast', COUNTER_WINDUP); f.countered = true; f.power = COUNTER_POWER; f.invuln = 0.35;
         f.energy = Math.min(100, f.energy + 10); f.ult = Math.min(100, f.ult + 22); f.dilate = 0;
@@ -380,7 +453,7 @@ export class Fight {
     this.events.push({ type: 'release', side: f.side, law });
     if (!f.used.includes(law)) f.used.push(law);
     if (f.id === 'newton' && law === 'force') { this.set(f, 'rush'); f.countered = cd; f.startX = f.x; f.vx = 0; return; }
-    const base = { owner: f.side, power: f.power, law: cd ? null : law }, s = f.face, at = (m: number) => clamp(o.x, -WALL + m, WALL - m);
+    const base = { owner: f.side, power: f.power, law: cd ? null : law }, s = f.face, at = (m: number) => clamp(o.x, -WALL + m, WALL - m), many = this.mods.boss && f.side === 1 && f.form > 0;
     const shot = (kind: EntityKind, v: number, life = 1.1) => this.add(kind, { ...base, x: f.x + s * 0.7, y: 1.1, vx: s * v, life });
     switch (`${f.id}.${law}` as const) {
       // Moore's law: every wave has twice as many as the one before
@@ -447,8 +520,9 @@ export class Fight {
       case 'ramanujan.field': this.add('taxicab', { ...base, x: at(0.4), y: 1, life: TAXICAB.second + 0.35 }); break;
       case 'ramanujan.frame': shot('fraction', 14.5); break;
 
-      case 'ravan.force': shot('crescent', 16); break;
-      case 'ravan.field': this.add('peak', { ...base, x: at(0.45), life: RAVAN.rise + 0.65 }); break;
+      // with twenty hands the boss sends two blades and a whole range of mountains
+      case 'ravan.force': if (many) for (let i = 0; i < 2; i++) this.add('crescent', { ...base, x: f.x + s * 0.7, y: 1.1, vx: s * 16, life: 1.1, delay: i * FORM.blades, power: f.power * FORM.blade }); else shot('crescent', 16); break;
+      case 'ravan.field': if (many) [-1, 0, 1].forEach((n, i) => this.add('peak', { ...base, x: clamp(o.x + s * n * FORM.step, -WALL, WALL), life: RAVAN.rise + 0.65, delay: i * FORM.peaks, power: f.power * FORM.peak })); else this.add('peak', { ...base, x: at(0.45), life: RAVAN.rise + 0.65 }); break;
       case 'ravan.frame': shot('maya', 14.5); break;
       default: break;
     }
@@ -554,7 +628,7 @@ export class Fight {
       return 'block';
     }
     // attacking into a law you lose to is a real mistake
-    const greedy = d.state === 'cast' ? 1.2 : d.state === 'flex' ? BOSS.pride : 1, boon = this.mods.boss && d.side === 1 && d.state !== 'flex' ? BOSS.boon : 1;
+    const greedy = d.state === 'cast' ? 1.2 : d.state === 'flex' ? BOSS.pride : 1, boon = this.mods.boss && d.side === 1 && d.state !== 'flex' ? BOSS.boon * (d.state === 'giant' ? GIANT.skin : 1) : 1;
     if (d.state === 'flex') this.boss.break(this, d, 'pride');
     const shatter = d.state === 'frozen' ? 1.25 : 1;
     const scale = o.flat ? 1 : Math.max(0.4, 1 - d.juggled * 0.12);
@@ -563,6 +637,7 @@ export class Fight {
     const ko = this.damage(d, a, raw * greedy * boon * shatter * scale, o.key, o.heavy, dir, px, py);
     this.hitstop = o.heavy ? 0.12 : 0.055;
     if (ko) return 'hit';
+    if (d.state === 'giant') return 'hit'; // nothing moves a mountain
     d.vx = dir * o.kb;
     d.walled = d.walled && d.state === 'down';
     if (o.launch || d.y > 0) { d.vy = o.launch ?? 2.5; d.y = Math.max(d.y, 0.02); this.set(d, 'down', 0.75); }
@@ -573,7 +648,9 @@ export class Fight {
 
   private damage(d: Fighter, a: Fighter, raw: number, key: LawKey | 'strike', heavy: boolean, dir: number = Math.sign(d.x - a.x), x = d.x, y = d.y + 1.2): boolean {
     const dmg = raw * this.mods.damage * (a.side === 0 ? this.mods.edge : 1) * this.spirit.power(a, key) * (a.less > 0 && !key.endsWith('.ult') && !key.endsWith('.special') ? FRACTION.ratio : 1);
-    d.hp = Math.max(0, d.hp - dmg); d.recent = Math.min(30, d.recent + dmg);
+    // the final boss does not fall before he has shown who he is
+    const least = this.mods.boss && d.side === 1 && d.id === 'ravan' && d.form === 0 && d.hp >= FORM.floor ? FORM.floor : 0;
+    d.hp = Math.max(least, d.hp - dmg); d.recent = Math.min(30, d.recent + dmg);
     a.energy = Math.min(100, a.energy + (key === 'strike' ? 6 : 2));
     a.ult = Math.min(100, a.ult + dmg * 0.95); d.ult = Math.min(100, d.ult + dmg * 0.8);
     // the final boss: when one head falls, the next one takes over, once a round
@@ -625,7 +702,8 @@ export class Fight {
           // it circles its owner and dives at the rival at the time in `amp`: never at somebody who is down or reeling, who first gets back on their feet
           const more = e.hits < VERBOX.dives, helpless = d.state === 'down' || d.state === 'getup' || d.state === 'hit' || d.state === 'stagger' || d.state === 'frozen';
           if (more && helpless) e.amp = Math.max(e.amp, e.t + VERBOX.grace);
-          const k = more ? clamp(1 - (e.amp - e.t) / 0.25, 0, 1) : 0; e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
+          // `vx` is how far out it is, 0 to 1. It always flies back the same way, also when the rival falls or the round ends in the middle of a dive
+          e.vx = clamp(e.vx + (more && !inert && e.amp - e.t <= VERBOX.out ? DT / VERBOX.out : -DT / VERBOX.back), 0, 1); const k = e.vx; e.ox = a.x; e.y = a.y + 1.6; e.x = a.x + (d.x - a.x) * k;
           if (!inert && more && e.t >= e.amp) {
             e.hits++; e.amp = e.t + VERBOX.gap; const last = e.hits === VERBOX.dives;
             if (Math.abs(d.x - a.x) < VERBOX.reach && d.y < VERBOX.jump) {
@@ -1024,6 +1102,11 @@ export class Fight {
         case 'maya':
           if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.45)) d.mute = RAVAN.mute * (e.power > 1 ? 1.25 : 1);
           break;
+        case 'quake': { // the wave runs through the floor both ways: be in the air when it passes
+          const r = Math.abs(d.x - e.x), was = e.amp; e.amp = e.t * GIANT.speed;
+          if (!inert && !e.spent && r <= e.amp && r >= was - 0.35 && d.y < GIANT.high && this.hit(d, a, GIANT.dmg, { kb: 5, key: 'strike', heavy: true, launch: 6, from: e.x }) !== 'miss') e.spent = true;
+          break;
+        }
         case 'heads': // ten voices, ten equal blows
           if (!inert && e.hits < RAVAN.heads && e.t > 0.45 + e.hits * 0.085) { e.hits++; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, 1 / RAVAN.heads, e.hits === RAVAN.heads ? 12 : 1.2); }
           break;
@@ -1094,7 +1177,7 @@ export class Fight {
 
   private stepAids(): void {
     for (const f of this.fighters) {
-      const a = this.aids[f.side]; if (!a || this.scene) continue;
+      const a = this.aids[f.side]; if (!a || this.scene || this.boss.grip || this.boss.wake) continue; // they wait while the final boss has the floor
       const o = this.other(f); a.t += DT;
       // they set off while the call is still ringing out
       if (a.t < ASSIST.call * 0.6) continue;
@@ -1153,7 +1236,7 @@ export class Fight {
   private endRound(loser: Side, time: boolean): void {
     if (this.phase !== 'fight') return;
     const l = this.fighters[loser], w = this.other(l);
-    this.phase = 'ko'; this.phaseT = 0; this.clash = null; this.scene = null; this.aids = [null, null];
+    this.phase = 'ko'; this.phaseT = 0; this.clash = null; this.scene = null; this.aids = [null, null]; this.boss.grip = this.boss.wake = null;
     w.wins++;
     this.set(l, 'dead'); this.set(w, 'win');
     w.law = null; l.law = null; w.dilate = l.dilate = 0;
@@ -1176,6 +1259,6 @@ function spawn(id: FighterId, side: Side): Fighter {
     id, side, x: side ? 2.2 : -2.2, y: 0, vx: 0, vy: 0, face: side ? -1 : 1, hp: 100, energy: 45, ult: 0, state: 'idle', t: 0, dur: 0,
     law: null, power: 1, countered: false, combo: 0, struck: false, guardT: 9, dilate: 0, invuln: 0, juggled: 0, castId: 0, wins: 0, walled: false, startX: 0,
     tip: 0, drift: 0, driftT: 0, stored: 0, recent: 0, used: [],
-    special: false, still: 0, flip: 0, numb: 0, root: 0, loopT: 0, loopX: 0, shield: 0, mute: 0, less: 0, mate: null, called: false, emote: 0, chain: [], landed: false, link: 0,
+    special: false, still: 0, flip: 0, numb: 0, root: 0, loopT: 0, loopX: 0, shield: 0, mute: 0, less: 0, mate: null, called: false, emote: 0, form: 0, chain: [], landed: false, link: 0,
   };
 }

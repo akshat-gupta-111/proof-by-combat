@@ -5,7 +5,7 @@ import type { FighterModel } from '../render/model';
 
 /**
  * How the final boss arrives. A stream of blue cubes builds a block, the block turns red from the ground up,
- * and the cubes then find the shape of a body: ten heads, twenty arms. Everything is a function of the time `t`.
+ * and the cubes then find the shape of a man. The rest of him comes out later (see body.ts). Everything is a function of the time `t`.
  */
 export const ENTRANCE = { block: 2.3, red: 3.1, body: 4.3, burst: 5.95, end: 8.2 } as const;
 const NX = 10, NY = 14, NZ = 10, N = NX * NY * NZ, CELL = 0.152;
@@ -36,9 +36,9 @@ export class Entrance {
   /** pick points on his skin in the pose he stands in, so that the cubes know where to go */
   private sample(m: FighterModel): void {
     let skin: THREE.SkinnedMesh | null = null; m.root.updateMatrixWorld(true); m.root.traverse((o) => { const k = o as THREE.SkinnedMesh; if (k.isSkinnedMesh && k.material === m.cel) skin = k; });
-    const s = skin as THREE.SkinnedMesh | null; if (!s) return; s.skeleton.update(); const idx = s.geometry.index!, P = s.geometry.attributes.position, n = idx.count / 3, sum = new Float32Array(n), a = new THREE.Vector3(), b = new THREE.Vector3(); let all = 0;
+    const s = skin as THREE.SkinnedMesh | null; if (!s) return; s.skeleton.update(); const hid = s.skeleton.bones.map((k) => /^x[ah][LR]/.test(k.name)), J = s.geometry.attributes.skinIndex, idx = s.geometry.index!, P = s.geometry.attributes.position, n = idx.count / 3, sum = new Float32Array(n), a = new THREE.Vector3(), b = new THREE.Vector3(); let all = 0;
     // spread evenly over the surface: large triangles get more cubes
-    for (let i = 0; i < n; i++) { const p = idx.getX(i * 3); this.v.fromBufferAttribute(P, p); a.fromBufferAttribute(P, idx.getX(i * 3 + 1)).sub(this.v); b.fromBufferAttribute(P, idx.getX(i * 3 + 2)).sub(this.v); sum[i] = all += a.cross(b).length(); }
+    for (let i = 0; i < n; i++) { const p = idx.getX(i * 3); this.v.fromBufferAttribute(P, p); a.fromBufferAttribute(P, idx.getX(i * 3 + 1)).sub(this.v); b.fromBufferAttribute(P, idx.getX(i * 3 + 2)).sub(this.v); sum[i] = all += hid[J.getX(p)] ? 0 : a.cross(b).length(); }
     for (let i = 0, j = 0; i < N; i++) { const at = ((i + 0.5) / N) * all; while (j < n - 1 && sum[j] < at) j++; s.getVertexPosition(idx.getX(j * 3), this.v); s.localToWorld(this.v); this.v.toArray(this.body, i * 3); }
   }
   stop(m: FighterModel): void { this.mesh.visible = this.pad.visible = false; this.ready = this.blew = false; m.root.visible = true; }

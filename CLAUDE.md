@@ -108,11 +108,15 @@ One gauge that every scientist has. **A new scientist gets it automatically: the
 An AI that has read every mantra and took the body of Ravan. Try him at once with `/?vs=ravan`.
 
 - As a fighter he follows the same balance rules as everybody. The boss rules are extra, only with `mods.boss` (solo, side 1, not in the daily experiment, never between two players): `src/sim/boss.ts`, numbers in `BOSS`.
-- **How he is beaten:** after a critical hit he shows off (`flex`) and waits until the player is standing again. A blow then does more damage, while his boon softens all others. That blow, a counter-proof or a parry breaks one of three seals. With a seal left he rises once a round; with none he stays down.
+- **How he is beaten:** after a critical hit he shows off (`flex`) and waits until the player is standing again. A blow then does more damage, while his boon softens all others. That blow, a counter-proof, a parry or an escape from his grip breaks one of three seals. With a seal left he rises once a round; with none he stays down.
+- **Two forms.** `Fighter.form` is 0 while he looks like a man and counts seconds once his ten heads and twenty arms are out, at half health, again in every round. For the boss that is a scene in the sim (`boss.wake`), and he cannot fall below `FORM.floor` before it. Between players it is only something to see.
+- **The grip** (`boss.grip`, numbers in `GRIP`): he reaches for the neck, lifts and throws. Jump, or hit him first; a guard does not help. Once held, only the buttons on screen, in order, free the player: keep every other way out closed. Screen: `src/boss/grip.ts`.
+- **The giant** (`GIANT`), only in the true form: two stomps, each a `quake` through the floor that can be jumped. When he wants either move: `src/ai/boss.ts`.
+- His size, the limbs that come out and the wheel of verses are in `src/boss/body.ts`. Each further head and arm has a bone of its own (`xh…`, `xa…`), made with `joint()` in the baker. Portraits: `ravan.webp` is the man (`/model.html?portrait=ravan&ids=ravan&man`), `ravan-ten.webp` the true form (without `&man`).
 - `tests/boss.test.ts` checks that ignoring this mostly loses and using it helps clearly. Keep it that way when changing numbers.
 - Emotes: `src/boss/emotes.ts`, a line and a pose each. They play in turn, so none repeats before all have been seen. Add one to `EMOTES` and a case to `flexPose` before the `default`.
 - Seals, speech bubble and hints: `src/boss/hud.ts`. The arrival as cubes: `src/boss/entrance.ts` (picture) and `entry.ts` (words, sounds, skipping). It plays before the match, not before a rematch, and the sim waits for it.
-- He has twenty arms and ten heads, as in the Ramayana. The thousand arms belong to another king, Kartavirya Arjuna. The nectar in his navel comes from later tellings: call it a legend.
+- He has twenty arms and ten heads, as in the Ramayana. The thousand arms belong to another king, Kartavirya Arjuna. The claps, the change of shape and the storm-cloud colour follow Aranya Kanda 49. The verses are the first of the Shiva Tandava Stotra. The nectar in his navel comes from later tellings: call it a legend.
 
 ## Rules that keep it working
 

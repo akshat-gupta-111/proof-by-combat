@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Fight } from '../sim/fight';
 import type { EntityKind, Fighter, GameEvent, Side } from '../sim/types';
-import { WALL } from '../sim/tuning';
+import { FORM, WALL } from '../sim/tuning';
 
 /** One framing. Every field is absolute; the director blends it over the gameplay camera by `w`. */
 interface Frame { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number; roll: number; w: number }
@@ -23,7 +23,7 @@ class Spring { x = 0; v = 0; constructor(private k: number, private c: number) {
  * Full cuts are reserved for moments when the player has nothing to answer.
  */
 export class Director {
-  menu = true; letterbox = false;
+  menu = true; letterbox = false; /** size of the largest fighter: a giant needs a step back */ tall = 1;
   /** on the menu stage: both fighters, or the player's own beside the character panel */
   solo = false;
   /** live head positions, so close-ups follow the pose instead of a fixed height */
@@ -61,6 +61,8 @@ export class Director {
       }
       case 'ko': if (e.time) this.play(this.victor(F[e.loser ? 0 : 1], P)); break;
       case 'parry': this.punch(-F[e.side].face, 0.6); break;
+      case 'wake': this.play(this.change(F[1], P, e.again ? FORM.again : FORM.scene)); break;
+      case 'wakeEnd': this.queue.length = 0; break;
       case 'wall': this.punch(Math.sign(e.x), 0.9); break;
       case 'impact': this.shake(BIG.has(e.kind) ? 1 : 0.55); if (e.kind === 'lever' || e.kind === 'ball') this.kr.v += 0.25; if (e.kind === 'apple' || e.kind === 'ball' || e.kind === 'lever') { this.ky.v -= 5; this.kf.v -= 30; } break;
       case 'swap': this.kx.v += Math.sign(e.to - e.from) * 3.5; this.kf.v -= 45; break;
@@ -99,6 +101,11 @@ export class Director {
     return { life: 0.78, letterbox: false, frame: (u) => { const a = s * (-0.95 + u * 1.5), r = (4.6 + half * 1.5) * P, m = (p.x + o.x) / 2; return { px: m + Math.sin(a) * r, py: 1.0 + u * 0.9, pz: Math.cos(a) * r, lx: m + s * 0.3, ly: 1.2, lz: 0, fov: 38, roll: s * 0.09 * (1 - u), w: bump(u, 0.16, 0.66) }; } };
   }
 
+  /** close on the clap, round him while the arms come out, then down on the floor before a giant */
+  private change(p: Fighter, P: number, life: number): Shot {
+    const s = p.face; return { life, letterbox: true, frame: (u) => { const a = ease(u / 0.42), b = ease((u - 0.44) / 0.14), R = (3.1 + a * 1.1 + b * 3.4) * P, th = s * (0.85 - a * 0.5 - b * 0.2); return { px: p.x + Math.sin(th) * R, py: 1.62 - a * 0.1 - b * 0.75, pz: Math.cos(th) * R, lx: p.x, ly: 1.5 + a * 0.05 + b * 1.15, lz: 0, fov: 40 + b * 14, roll: s * 0.05 * (1 - u), w: 1 - ease((u - 0.9) / 0.1) }; } };
+  }
+
   /* ---------------- per frame ---------------- */
   update(f: Fight, clock: number, real: number): void {
     const { cam } = this, [A, B] = f.fighters, dt = Math.min(0.05, real), tan = Math.tan((BASE_FOV * Math.PI) / 360), asp = cam.aspect, tall = asp < 1;
@@ -110,8 +117,8 @@ export class Director {
       const d = tall ? 9.6 : 5.3, half = tan * d; this.a.set(tall ? A.x : A.x + half * asp * 0.66, 1.35, d); this.b.set(this.a.x + Math.sin(clock * 0.22) * 0.05, tall ? 1 - half * 0.48 : 0.72, 0); this.a.x += Math.sin(clock * 0.22) * 0.35;
     } else if (this.menu) { const d = Math.max(7.2, 3.5 / (tan * asp)); this.a.set(Math.sin(clock * 0.22) * 1.3, 1.65 + Math.sin(clock * 0.3) * 0.12, d); this.b.set(0, tall ? 1.05 : 1.12, 0); }
     else {
-      const mid = (A.x + B.x) / 2, top = Math.max(A.y, B.y), half = Math.abs(A.x - B.x) / 2 + (tall ? 0.95 : 1.65), d = Math.max(tall ? 7 : 5.9, half / (tan * asp) + 0.6, ((2.75 + top) / (tan * 2)) * 0.9);
-      this.a.set(mid * 0.94, 1.75 + d * 0.035, d); this.b.set(mid, 1.28 + top * 0.32 + d * 0.012, 0);
+      const mid = (A.x + B.x) / 2, top = Math.max(A.y, B.y) + (this.tall - 1) * 2.5, half = Math.abs(A.x - B.x) / 2 + (tall ? 0.95 : 1.65) + (this.tall - 1) * 0.6, d = Math.max(tall ? 7 : 5.9, half / (tan * asp) + 0.6, ((2.75 + top) / (tan * 2)) * 0.9);
+      this.a.set(mid * 0.94, 1.75 + d * 0.035, d); this.b.set(mid, 1.28 + top * 0.36 + d * 0.012 - (f.boss.grip ? 0.6 : 0), 0); // held: leave room below for the buttons
     }
     const k = 1 - Math.exp(-dt * (this.menu ? 2.4 : 7.5)); this.pos.lerp(this.a, k); this.look.lerp(this.b, k);
     let { x: px, y: py, z: pz } = this.pos, { x: lx, y: ly, z: lz } = this.look, fov = BASE_FOV, roll = 0;

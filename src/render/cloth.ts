@@ -16,7 +16,7 @@ const STEP = 1 / 60, INK = new THREE.MeshBasicMaterial({ color: 0x1c1024, side: 
 export class Sheet {
   readonly group = new THREE.Group(); readonly pos: Float32Array; readonly pins: Float32Array; private old: Float32Array; private ink: Float32Array; private links: number[] = []; private rest: number[] = [];
   /** where along the held edge each point sits, 0…1 */
-  readonly part: number[]; private geo = new THREE.BufferGeometry(); private line = new THREE.BufferGeometry(); private left = 0; private fresh = true;
+  readonly part: number[]; private geo = new THREE.BufferGeometry(); private line = new THREE.BufferGeometry(); private left = 0; private fresh = true; /** grows with its wearer: the final boss can become a giant */ size = 1;
   /** `hem`: colour of the border; rows run along the length */
   constructor(readonly cols: number, readonly rows: number, readonly w: number, readonly len: number, color: number, hem: number, rim: number, flare = 1) {
     const n = cols * rows, idx: number[] = [], c = new THREE.Color(), col = new Float32Array(n * 3), at = (i: number, j: number) => j * cols + i;
@@ -41,24 +41,24 @@ export class Sheet {
   pin(i: number, x: number, y: number, z: number): void { const p = this.pins; if (!this.fresh && i === 0 && Math.abs(p[0] - x) + Math.abs(p[1] - y) > 1.2) this.fresh = true; p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z; }
   update(dt: number, wx: number, wy: number, wz: number, bodies: readonly Body[], ground = 0.02, side = 0, wall: readonly number[] | null = null): void {
     const { pos, old, pins, cols, rows } = this, n = cols * rows;
-    if (this.fresh) { this.fresh = false; this.left = 0; const dy = this.len / (rows - 1); for (let k = 0; k < n; k++) { const i = k % cols, j = (k / cols) | 0; pos[k * 3] = old[k * 3] = pins[i * 3] + side * dy * j; pos[k * 3 + 1] = old[k * 3 + 1] = pins[i * 3 + 1] - (side ? 0 : dy * j); pos[k * 3 + 2] = old[k * 3 + 2] = pins[i * 3 + 2]; } }
+    if (this.fresh) { this.fresh = false; this.left = 0; const dy = (this.len / (rows - 1)) * this.size; for (let k = 0; k < n; k++) { const i = k % cols, j = (k / cols) | 0; pos[k * 3] = old[k * 3] = pins[i * 3] + side * dy * j; pos[k * 3 + 1] = old[k * 3 + 1] = pins[i * 3 + 1] - (side ? 0 : dy * j); pos[k * 3 + 2] = old[k * 3 + 2] = pins[i * 3 + 2]; } }
     this.left = Math.min(this.left + dt, STEP * 3); if (dt > 0 && this.left < STEP) return;
     for (; this.left >= STEP; this.left -= STEP) this.step(wx, wy, wz, bodies, ground, wall);
     pos.set(pins); this.shape();
   }
   private step(wx: number, wy: number, wz: number, bodies: readonly Body[], ground: number, wall: readonly number[] | null): void {
-    const { pos: p, old: o, pins, cols, rows, links, rest } = this, n = cols * rows, h2 = STEP * STEP, drag = 0.972;
+    const { pos: p, old: o, pins, cols, rows, links, rest, size } = this, n = cols * rows, h2 = STEP * STEP, drag = 0.972;
     p.set(pins); o.set(pins);
     for (let k = cols; k < n; k++) { const a = k * 3, f = 0.75 + 0.25 * ((k * 7) % 5) * 0.4; for (let c = 0; c < 3; c++) { const v = Math.max(-0.35, Math.min(0.35, (p[a + c] - o[a + c]) * drag)); o[a + c] = p[a + c]; p[a + c] += v + (c === 0 ? wx * f : c === 1 ? wy * f - 9.8 : wz * f) * h2; } }
     for (let it = 0; it < 4; it++) {
       for (let l = 0; l < rest.length; l++) {
         const i = links[l * 2], j = links[l * 2 + 1], a = i * 3, b = j * 3, x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], d = Math.sqrt(x * x + y * y + z * z) || 1e-6, fa = i < cols ? 0 : 1, fb = j < cols ? 0 : 1; if (!(fa + fb)) continue;
-        const e = (d - rest[l]) / d / (fa + fb); p[a] += x * e * fa; p[a + 1] += y * e * fa; p[a + 2] += z * e * fa; p[b] -= x * e * fb; p[b + 1] -= y * e * fb; p[b + 2] -= z * e * fb;
+        const e = (d - rest[l] * size) / d / (fa + fb); p[a] += x * e * fa; p[a + 1] += y * e * fa; p[a + 2] += z * e * fa; p[b] -= x * e * fb; p[b + 1] -= y * e * fb; p[b + 2] -= z * e * fb;
       }
       if (it % 2) for (let k = cols; k < n; k++) {
         const a = k * 3; if (p[a + 1] < ground) { p[a + 1] = ground; o[a] += (p[a] - o[a]) * 0.4; }
-        if (wall) { const d = (p[a] - wall[0]) * wall[2] + (p[a + 2] - wall[1]) * wall[3] + 0.09; if (d > 0) { p[a] -= wall[2] * d; p[a + 2] -= wall[3] * d; } }
-        for (const c of bodies) { const ux = c[3] - c[0], uy = c[4] - c[1], uz = c[5] - c[2], q = Math.max(0, Math.min(1, ((p[a] - c[0]) * ux + (p[a + 1] - c[1]) * uy + (p[a + 2] - c[2]) * uz) / (ux * ux + uy * uy + uz * uz + 1e-6))), x = p[a] - c[0] - ux * q, y = p[a + 1] - c[1] - uy * q, z = p[a + 2] - c[2] - uz * q, d2 = x * x + y * y + z * z; if (d2 < c[6] * c[6]) { const d = Math.sqrt(d2) || 1e-4, e = (c[6] - d) / d; p[a] += x * e; p[a + 1] += y * e; p[a + 2] += z * e; } }
+        if (wall) { const d = (p[a] - wall[0]) * wall[2] + (p[a + 2] - wall[1]) * wall[3] + 0.09 * size; if (d > 0) { p[a] -= wall[2] * d; p[a + 2] -= wall[3] * d; } }
+        for (const c of bodies) { const ux = c[3] - c[0], uy = c[4] - c[1], uz = c[5] - c[2], q = Math.max(0, Math.min(1, ((p[a] - c[0]) * ux + (p[a + 1] - c[1]) * uy + (p[a + 2] - c[2]) * uz) / (ux * ux + uy * uy + uz * uz + 1e-6))), x = p[a] - c[0] - ux * q, y = p[a + 1] - c[1] - uy * q, z = p[a + 2] - c[2] - uz * q, d2 = x * x + y * y + z * z, R = c[6] * size; if (d2 < R * R) { const d = Math.sqrt(d2) || 1e-4, e = (R - d) / d; p[a] += x * e; p[a + 1] += y * e; p[a + 2] += z * e; } }
       }
     }
   }
@@ -95,7 +95,7 @@ export class Garment {
   /** a blow throws the cloth away from it */
   blow(k: number): void { this.gust = k; }
   update(dt: number, clock: number, x: number): void {
-    const b = this.model.bones, w = this.wear, v = this.v, u = this.u, n = w.cols, on = b[w.on]; this.model.root.updateWorldMatrix(false, false); on.updateWorldMatrix(true, false);
+    const b = this.model.bones, w = this.wear, v = this.v, u = this.u, n = w.cols, on = b[w.on]; this.sheet.size = this.model.root.scale.x; this.model.root.updateWorldMatrix(false, false); on.updateWorldMatrix(true, false);
     for (let i = 0; i < n; i++) { const t = this.sheet.part[i], sag = Math.sin(t * Math.PI) * 0.025; v.set(w.from[0] + (w.to[0] - w.from[0]) * t, w.from[1] + (w.to[1] - w.from[1]) * t + sag * 0.6, w.from[2] + (w.to[2] - w.from[2]) * t - sag).applyMatrix4(on.matrixWorld); this.sheet.pin(i, v.x, v.y, v.z); }
     // nothing worn on the back ever passes through to the front
     b.chest.getWorldPosition(v); u.setFromMatrixColumn(b.chest.matrixWorld, 2); const flat = Math.hypot(u.x, u.z), W = this.wall; W[0] = v.x; W[1] = v.z; W[2] = u.x / (flat || 1); W[3] = u.z / (flat || 1);

@@ -48,18 +48,21 @@ export const LAWS: Record<LawKey, LawInfo> = {
   },
   'ravan.force': {
     key: 'ravan.force', law: 'force', shout: 'Chandrahāsa!', move: 'Moon blade', formula: 'P = F / A', name: 'Pressure', year: 'legend', short: 'P = F / A',
+    chant: { deva: 'चकार चण्डताण्डवं तनोतु नः शिवः शिवम्', say: 'cakāra caṇḍatāṇḍavaṃ tanotu naḥ śivaḥ śivam', from: 'Shiva Tandava Stotra, verse 1, line 4, by tradition Ravan’s own hymn: he danced the fierce dance, may Shiva bless us' },
     plain: 'Squeeze the same push onto a smaller area and the pressure goes up. That is why a sharp knife cuts.',
     inGame: 'The blade gets thinner as it flies, so it hits almost twice as hard from far away as from close up. Step in, or jump it.',
     real: 'In legend Shiva himself gave Ravan the sword Chandrahasa, the laughing moon. A drawing pin works by the same law, with less ceremony.',
   },
   'ravan.field': {
     key: 'ravan.field', law: 'field', shout: 'I lift mountains!', move: 'The shaking of Kailash', formula: 'W = m g', name: 'Weight', year: 'legend', short: 'Kailash',
+    chant: { deva: 'जटाटवीगलज्जलप्रवाहपावितस्थले', say: 'jaṭāṭavīgalajjalapravāhapāvitasthale', from: 'Shiva Tandava Stotra, verse 1, line 1, by tradition Ravan’s own hymn: the river that falls from the forest of Shiva’s hair' },
     plain: 'Weight is the pull of the Earth on a mass. Lifting something means pushing harder than that.',
     inGame: 'A circle marks where the mountain will rise. Stand inside it and you go up too. Two steps are enough.',
     real: 'In legend Ravan tried to lift Mount Kailash with Shiva on it, and Shiva pressed it down with one toe. The scene is carved at Ellora.',
   },
   'ravan.frame': {
     key: 'ravan.frame', law: 'frame', shout: 'Māyā!', move: 'Mirage', formula: 'n₁ sin θ₁ = n₂ sin θ₂', name: 'Snell’s law', year: '1621', short: 'Maya',
+    chant: { deva: 'गलेऽवलम्ब्य लम्बितां भुजङ्गतुङ्गमालिकाम्', say: 'gale’valambya lambitāṃ bhujaṅgatuṅgamālikām', from: 'Shiva Tandava Stotra, verse 1, line 2, by tradition Ravan’s own hymn: the garland of serpents he wears' },
     plain: 'Light bends when it passes from one material into another, or from cool air into hot.',
     inGame: 'Whoever is caught loses hold of what is real: no laws for almost two seconds. Strikes and guard still work.',
     real: 'A mirage is real light, bent by hot air near the ground. The “water” on a summer road is a piece of the sky.',

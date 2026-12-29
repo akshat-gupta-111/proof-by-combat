@@ -5,7 +5,7 @@ import { ENTRANCE as E } from './entrance';
 /** The words and sounds over the final boss's arrival. A tap or any key skips it. */
 const LINES: [from: number, to: number, text: string, big?: boolean][] = [
   [0.35, 2.5, 'It was trained on everything ever written.'], [2.85, 4.4, 'It learned every mantra. It never learned humility.'],
-  [4.65, 5.8, 'So it chose a body with room for ten minds.'], [E.burst + 0.12, E.end - 0.1, 'RAVAN', true],
+  [4.65, 5.8, 'So it became a king who hides his other nine faces.'], [E.burst + 0.12, E.end - 0.1, 'RAVAN', true],
 ];
 const CUES: [number, Parameters<Audio['play']>[0]][] = [[0.1, 'photon'], [0.6, 'field'], [1.2, 'photon'], [E.block, 'clang'], [E.block + 0.4, 'clang'], [E.red, 'ult'], [E.body, 'frame'], [E.body + 0.7, 'whoosh'], [E.burst, 'boom'], [E.burst + 0.05, 'scene'], [E.burst + 0.9, 'laugh']];
 

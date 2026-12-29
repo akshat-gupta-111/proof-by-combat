@@ -5,6 +5,7 @@ import { ChairView } from './chair';
 import { Garment } from './cloth';
 import { Ragdoll } from './ragdoll';
 import { targetPose, type Pose, type Target } from './poses';
+import { Limbs, sizeOf } from '../boss/body';
 
 const D = Math.PI / 180;
 const NAMES: BoneName[] = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -22,13 +23,13 @@ export class FighterView {
   private garment: Garment | null = null; private coat = [0, 0, 0, 0]; private hair = [0, 0];
   private px = 0; private last = ''; private flash = 0; private shake = 0; private squash = 0;
   private lean = [0, 0]; private speed = 0; private gaze = 0; /** height of what this one looks at, and how far away it is */ private eye = [0, 9]; private flinch = [0, 0, 0, 0]; private kick: [number, number] | null = null;
-  readonly hand = new THREE.Vector3(); readonly doll: Ragdoll; gravity = 1;
+  readonly hand = new THREE.Vector3(); readonly doll: Ragdoll; gravity = 1; /** how large the body looks: only Ravan ever changes it */ size = 1; private limbs: Limbs;
   /** in a story scene: how this one stands, instead of the pose of the fight */
   act: (() => Target) | null = null;
 
-  constructor(readonly model: FighterModel) { this.doll = new Ragdoll(model); this.chair = ChairView.of(model.root); if (this.chair) model.root.rotation.order = 'YXZ'; }
+  constructor(readonly model: FighterModel) { this.doll = new Ragdoll(model); this.limbs = new Limbs(model); this.chair = ChairView.of(model.root); if (this.chair) model.root.rotation.order = 'YXZ'; }
 
-  reset(f: Fighter): void { this.garment = Garment.of(this.model, f.id); this.garment?.sheet.reset(); this.px = f.x; this.yaw = f.face * YAW; this.flash = 0; this.flinch.fill(0); this.kick = null; this.doll.cancel(); this.pose(f, 0, 1); }
+  reset(f: Fighter): void { this.garment = Garment.of(this.model, f.id); this.garment?.sheet.reset(); this.px = f.x; this.yaw = f.face * YAW; this.flash = 0; this.flinch.fill(0); this.kick = null; this.doll.cancel(); this.pose(f, 0, 1); this.size = 1; this.limbs.update(f, 0, 1); }
   /** dir: world direction of the blow; dmg sets the size of the impulse through the spine */
   impact(heavy: boolean, dmg: number, dir: number, face: number): void {
     this.garment?.blow(dir * (heavy ? 1.6 : 0.7)); this.flash = 1; this.shake = heavy ? 0.12 : 0.05;
@@ -43,13 +44,17 @@ export class FighterView {
     if ((f.state === 'cast' || f.state === 'rush') && f.law) this.last = `${f.id}.${f.law}`;
     else if (f.state === 'ultcast') this.last = `${f.id}.ult`;
     else if (f.state === 'spcast') this.last = `${f.id}.special`;
+    else if (f.state === 'grab' || f.state === 'reach') this.last = 'ravan.throw';
+    else if (f.state === 'giant') this.last = 'ravan.giant';
     const slow = f.dilate > 0 ? 0.38 : 1;
     // nobody is ever thrown out of a wheelchair here
     const limp = !this.chair && (f.state === 'down' || f.state === 'dead'), d = this.doll, pdt = held && f.state !== 'ultcast' && f.state !== 'spcast' ? 0 : dt * slow;
     if (d.active && !limp) d.release();
     if (!d.active) this.pose(f, clock, limp ? 0 : pdt);
 
-    this.yaw += (f.face * YAW - this.yaw) * Math.min(1, dt * 16);
+    this.size += (sizeOf(f) - this.size) * (1 - Math.exp(-dt * 13)); this.limbs.update(f, clock, dt);
+    const turn = f.state === 'wake' ? 0.3 : f.state === 'giant' ? 0.55 : f.state === 'grab' && f.form > 0 ? 0.72 : 1; // the fan of arms is seen best from the front
+    this.yaw += (f.face * YAW * turn - this.yaw) * Math.min(1, dt * 16);
     this.flash = Math.max(0, this.flash - dt * 7); this.shake *= Math.exp(-dt * 14); this.squash *= Math.exp(-dt * 11);
     const r = this.model.root, jitter = this.shake * Math.sin(clock * 90);
     r.rotation.set(0, this.yaw, f.tip > 0 && !limp ? Math.sin(clock * 6.5) * 0.13 * Math.min(1, f.tip * 2) : 0);
@@ -60,7 +65,7 @@ export class FighterView {
       if (!d.active) { r.updateMatrixWorld(true); d.start(f.vx + (this.kick?.[0] ?? 0), Math.max(f.vy, 2)); this.kick = null; }
       r.position.y = 0; r.scale.setScalar(1); if (!held) d.step(dt * slow, f.x, this.gravity); d.apply();
     } else { this.weight(f, x, pdt, clock); this.react(pdt); d.settle(pdt); }
-    if (!limp) r.scale.set(1 + this.squash * 0.6 - vy * 0.5, 1 - this.squash + vy, 1 + this.squash * 0.6 - vy * 0.5);
+    if (limp) this.size = 1; else { const z = this.size; r.scale.set(z * (1 + this.squash * 0.6 - vy * 0.5), z * (1 - this.squash + vy), z * (1 + this.squash * 0.6 - vy * 0.5)); }
 
     // tint: hit flash, inertia lock, dilated clock
     const u = this.model.cel.userData.flash.value;

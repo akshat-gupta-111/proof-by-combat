@@ -91,6 +91,19 @@ describe('Verbox', () => {
   it('waits until a rival who was knocked down is up and ready', () => {
     const f = start(), d = f.fighters[1]; d.state = 'down'; d.t = 0; d.dur = 0.75; let up = -1; for (let i = 0; i < 240; i++) { f.step(N, N); if (up < 0 && f.canAct(d)) up = i; if (f.drain().some((e) => e.type === 'hit')) { expect(up).toBeGreaterThan(0); expect((i - up) / 60).toBeGreaterThan(0.5); return; } } throw new Error('it never dived');
   });
+  it('never jumps through the air or stays on the rival, whatever happens in the middle of a dive', () => {
+    for (const what of ['hit', 'ko', 'none'] as const) {
+      const f = start(), [p, d] = f.fighters; let last = 0, v = f.entities.find((e) => e.kind === 'verbox')!, done = false, stay = 0;
+      while (v && f.entities.includes(v)) {
+        f.step(N, N); const k = (v.x - p.x) / (d.x - p.x); if (Math.abs(d.x - p.x) > 1) expect(Math.abs(k - last)).toBeLessThan(0.12); last = k; stay = k > 0.95 ? stay + (f.hitstop > 0 ? 0 : 1) : 0; expect(stay).toBeLessThan(8);
+        if (!done && k > 0.6 && what !== 'none') { done = true; if (what === 'hit') { d.state = 'hit'; d.t = 0; d.dur = 0.4; } else f.phase = 'ko'; }
+      }
+    }
+  });
+  it('the shield and the butterfly end together, also after a counter', () => {
+    const c = start(), [g, r] = c.fighters; while (!c.canAct(g)) c.step(N, N); g.energy = r.energy = 100; c.step({ ...N, law: 'force' }, N); run(c, 6); c.step(N, { ...N, law: 'frame' }); run(c, 3); expect(r.countered).toBe(true); expect(g.shield).toBeGreaterThan(1); expect(c.entities.some((e) => e.kind === 'verbox')).toBe(true);
+    const f = start(), [p, d] = f.fighters; d.ult = 100; d.state = 'idle'; f.step(N, { ...N, ult: true }); for (let i = 0; i < 400 && f.phase === 'fight'; i++) { f.step(N, N); if (p.shield > 0.1) expect(f.entities.some((e) => e.kind === 'verbox')).toBe(true); }
+  });
   it('can be guarded, and jumped over', () => {
     const g = start(), a = run(g, 230, N, { ...N, guard: true }); expect(a.some((e) => e.type === 'hit')).toBe(false); expect(a.filter((e) => e.type === 'block')).toHaveLength(4); expect(g.fighters[1].hp).toBeGreaterThan(96);
     const j = start(); j.fighters[1].y = 2; j.fighters[1].vy = 1; j.fighters[1].state = 'air'; j.entities.find((e) => e.kind === 'verbox')!.amp = 0.05; expect(run(j, 8).some((e) => e.type === 'hit')).toBe(false);

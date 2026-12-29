@@ -2,7 +2,7 @@ import type { FighterId } from '../sim/types';
 import { SR } from './music';
 import { STRIKE_VOICE, type Material } from './voices';
 
-export type Sound = 'laugh' | 'clap' | 'whoosh' | 'hit' | 'heavy' | 'block' | 'parry' | 'counter' | 'force' | 'field' | 'frame' | 'ult' | 'boom' | 'jump' | 'ui' | 'nope' | 'ko' | 'win' | 'lose' | 'clash' | 'round' | 'right' | 'wrong' | 'train' | 'freeze' | 'photon' | 'tick' | 'smash' | 'zap' | 'splash' | 'chime' | 'clang' | 'geiger' | 'bees' | 'bell' | 'scene' | 'prism' | 'pendulum' | 'coil' | 'rotor' | 'ray' | 'veil' | 'arrow' | 'lute' | 'needle' | 'turning';
+export type Sound = 'roar' | 'stomp' | 'laugh' | 'clap' | 'whoosh' | 'hit' | 'heavy' | 'block' | 'parry' | 'counter' | 'force' | 'field' | 'frame' | 'ult' | 'boom' | 'jump' | 'ui' | 'nope' | 'ko' | 'win' | 'lose' | 'clash' | 'round' | 'right' | 'wrong' | 'train' | 'freeze' | 'photon' | 'tick' | 'smash' | 'zap' | 'splash' | 'chime' | 'clang' | 'geiger' | 'bees' | 'bell' | 'scene' | 'prism' | 'pendulum' | 'coil' | 'rotor' | 'ray' | 'veil' | 'arrow' | 'lute' | 'needle' | 'turning';
 
 /** All sound is synthesised: no downloads. Each place has its own music (music.ts), each character their own blows and breath (voices.ts). */
 type Wave = OscillatorType;
@@ -81,6 +81,8 @@ export class Audio {
   private make(n: Sound): void {
     const T = this.tone.bind(this), H = this.hiss.bind(this);
     switch (n) {
+      case 'roar': for (const [m, v] of [[1, 0.5], [1.51, 0.26], [0.5, 0.5], [2.03, 0.12]] as const) { T(58 * m, 104 * m, 0.5, v, 'sawtooth'); T(104 * m, 38 * m, 1.3, v, 'sawtooth', 0.42); } H(420, 1400, 0.6, 0.3, 1.1); H(1400, 160, 1.3, 0.34, 0.9, 'bandpass', 0.42); break;
+      case 'stomp': T(74, 18, 0.9, 1); T(40, 24, 1.2, 0.8, 'triangle', 0.03); H(1400, 60, 0.8, 0.9, 0.5, 'lowpass'); H(240, 90, 1.1, 0.4, 0.8, 'lowpass', 0.12); break;
       case 'laugh': for (let i = 0; i < 6; i++) for (const [m, v] of [[1, 0.3], [1.5, 0.16], [0.5, 0.26]] as const) T((168 - i * 11) * m, (118 - i * 8) * m, 0.12, v, 'sawtooth', i * 0.155); H(500, 260, 0.9, 0.12, 2); break;
       case 'clap': for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) H(1500 + k * 260, 900, 0.045, 0.42, 1.3, 'bandpass', 0.12 + i * 0.57 + k * 0.011); break;
       case 'whoosh': H(900, 2600, 0.12, 0.22, 1.4); break;

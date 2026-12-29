@@ -25,7 +25,7 @@ export const KINDS: Record<FighterId, EntityKind[]> = {
   galileo: ['pendulum', 'ball', 'ball', 'deck', 'moons'], raman: ['ray', 'ray', 'wave', 'shift', 'sea'], archimedes: ['lever', 'water', 'tip', 'mirrors'],
   curie: ['alpha', 'glow', 'decay', 'nobel'], tesla: ['arc', 'rotor', 'resonance', 'coil'], noether: ['momentum', 'burst', 'rotate', 'symmetry'],
   aryabhata: ['sine', 'eclipse', 'spin', 'circle'], bhaskara: ['wheel', 'pull', 'cycle', 'bees'], sushruta: ['needle', 'smoke', 'marma', 'kit'], patanjali: ['breath', 'om', 'nirodha', 'limbs'],
-  hawking: ['radiation', 'radiation', 'horizon', 'drag', 'evaporate'], ramanujan: ['series', 'series', 'series', 'series', 'taxicab', 'fraction', 'pages'], ravan: ['crescent', 'crescent', 'peak', 'maya', 'heads'],
+  hawking: ['radiation', 'radiation', 'horizon', 'drag', 'evaporate'], ramanujan: ['series', 'series', 'series', 'series', 'taxicab', 'fraction', 'pages'], ravan: ['crescent', 'crescent', 'peak', 'peak', 'peak', 'maya', 'heads', 'quake'],
 };
 export const SPECTRUM = [0xff4a3a, 0xffa03a, 0xffe74a, 0x5ae86a, 0x3ab8ff, 0x6a6aff, 0xc06aff] as const;
 export const GREEN = [0xf4ffe0, 0xb4ff8a, 0x5af07a, 0x2cc86a], VOLT = [0xffffff, 0xdcd0ff, 0xa88aff, 0x7a5aff], AQUA = [0xffffff, 0xb0fff4, 0x4ae0d8, 0x2a9ee0], AMBER = [0xffffff, 0xfff0b8, 0xffcf5a, 0xffa040], ROSE = [0xffffff, 0xffc8e8, 0xff7ac8, 0x5ab8ff], CORAL = [0xfff0d8, 0xffc08a, 0xff7a5a, 0xe04a4a];

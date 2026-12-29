@@ -1,9 +1,10 @@
 import { answerTo, type Input, type Law } from '../sim/types';
 import type { Fight } from '../sim/fight';
+import { bossWants } from './boss';
 import { SpiritSense } from './spirit';
 import { COMBOS, type Combo } from '../sim/combos';
 import { PLAIN, type Temper } from '../meta/nature';
-import { BRAIN, DT, MOVES, PULSES, VERBOX, WALL } from '../sim/tuning';
+import { BRAIN, DT, GIANT, GRIP, MOVES, PULSES, VERBOX, WALL } from '../sim/tuning';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -44,7 +45,7 @@ export class Bot {
   private combo = 0;
   private swapped = 0;
   private beat = -1; private inTime = false;
-  private dive = -1;
+  private dive = -1; private pressT = 0; private wave = 0; private hop = false;
   private recipe: Combo | null = null; private want: Combo | null = null;
 
   constructor(readonly side: 0 | 1, readonly level: number, readonly habits: Habits, private rng: () => number = Math.random, /** the rival's personality; none, and it plays by the book */ readonly temper: Temper = PLAIN) {
@@ -76,9 +77,13 @@ export class Bot {
       return inp;
     }
     if (s.phase !== 'fight') { this.react = null; return inp; }
+    // held by the neck: read the buttons and press them, at a human pace and not always right
+    const g = s.boss.grip;
+    if (g && this.side === 0) { this.pressT -= DT; if (g.t < 0.7) this.pressT = lerp(0.7, 0.3, this.level / 9); else if (this.pressT <= 0) { this.pressT = lerp(0.95, 0.4, this.level / 9) * lerp(0.8, 1.4, this.rng()); const k = this.rng() < lerp(0.72, 0.95, this.level / 9) ? g.keys[g.n] : 'strike'; if (k === 'strike') inp.strike = true; else inp.law = k; } return inp; }
     const me = s.fighters[this.side], op = s.other(me), k = this.skill;
     const dx = op.x - me.x, dist = Math.abs(dx), to = Math.sign(dx) || 1;
-    const p = this.rng;
+    const p = this.rng, big = bossWants(s, me, p);
+    if (big) return { ...inp, ...big };
 
     if (this.spirit.wants(s, me, this.level, p)) { inp.ult = true; return inp; }
 
@@ -94,6 +99,10 @@ export class Bot {
         else this.react = null;
       }
     }
+    if (op.state === 'reach' && op.castId !== this.seenCast) { this.seenCast = op.castId; this.react = p() < k.dodge ? { at: this.now + Math.max(k.reaction, GRIP.windup - 0.06), kind: 'jump' } : null; }
+    // a wave in the floor: jump as it arrives, or guard
+    const q = s.entities.find((e) => e.kind === 'quake' && e.owner === op.side && !e.spent && e.amp < dist + 0.4);
+    if (q) { if (this.wave !== q.id) { this.wave = q.id; this.hop = p() < k.dodge; if (!this.hop && p() < k.guard) this.guardUntil = this.now + 0.9; } if (this.hop && s.canAct(me) && (dist - q.amp) / GIANT.speed < 0.2) { this.hop = false; inp.jump = true; return inp; } }
     const striking = op.state === 'strike' && dist < 1.9;
     if (striking && !this.seenStrike) {
       const r = p();
