@@ -24,11 +24,11 @@ interface Look { top: number; low: number; glow: number; floor: number; stars: n
 const ease = (t: number) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }, seg = (t: number, a: number, b: number) => ease((t - a) / (b - a)), rand = (a: number, b: number) => a + Math.random() * (b - a), pick = (a: readonly number[]) => a[(Math.random() * a.length) | 0], mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const RAD = 'vec2 p=u*2.-1.; float r=length(p), a=atan(p.y,p.x);';
 const OVER = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
-const solid = (g: Geo[], rim: number, ink = 0.014) => { const geo = mergeGeometries(g), m = new THREE.Mesh(geo, celMaterial(rim)), o = new THREE.Group(); m.castShadow = m.receiveShadow = true; o.add(m, new THREE.Mesh(geo, inkMaterial(ink))); return o; };
+export const solid = (g: Geo[], rim: number, ink = 0.014) => { const geo = mergeGeometries(g), m = new THREE.Mesh(geo, celMaterial(rim)), o = new THREE.Group(); m.castShadow = m.receiveShadow = true; o.add(m, new THREE.Mesh(geo, inkMaterial(ink))); return o; };
 const tk = (m: THREE.ShaderMaterial, t: number, k: number) => { m.uniforms.t.value = t; m.uniforms.k.value = k; };
 const quad = (w: number, h: number, m: THREE.Material, flat = false) => new THREE.Mesh(flat ? new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2) : new THREE.PlaneGeometry(w, h), m);
 /** a glowing word or number that always reads the right way round */
-function label(text: string, color: string, w: number, font = 'italic 600 130px "STIX Two Text", serif'): THREE.Sprite {
+export function label(text: string, color: string, w: number, font = 'italic 600 130px "STIX Two Text", serif'): THREE.Sprite {
   const wide = [...text].length > 4, W = wide ? 1024 : 512; const t = canvasTex(W, 256, (c) => { let size = wide ? 130 : 200; c.font = font; c.font = font.replace('130px', `${size}px`); while (c.measureText(text).width > W - 64 && size > 20) c.font = font.replace('130px', `${(size -= 6)}px`); c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = color; c.shadowBlur = 30; c.lineJoin = 'round'; c.lineWidth = 26; c.strokeStyle = '#1a1226'; c.strokeText(text, W / 2, 132); c.shadowBlur = 0; c.fillStyle = color; c.fillText(text, W / 2, 132); });
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); s.scale.set(w, w * (wide ? 0.25 : 0.5), 1); s.renderOrder = 8; return s;
 }

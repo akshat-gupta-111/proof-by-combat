@@ -1,6 +1,5 @@
 import './tales.css';
 import type { FighterId } from '../sim/types';
-import { PLACES } from '../meta/places';
 import { NAME } from '../meta/roster';
 import { chapterDone, chapterOpen, nextChapter, STORIES, storyDone } from '../meta/stories';
 import { owned, type Run, type Save } from '../meta/save';
@@ -30,20 +29,6 @@ export function chapters(ui: UI, s: Save, me: FighterId, at: number, h: { pick(n
   T.chapters.forEach((_, i) => click(e, `c-${i}`, () => h.pick(i)));
   click(e, 'go', () => h.go(at)); click(e, 'free', h.free); click(e, 'back', h.back);
   if (first) { e.querySelector('.chap[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }); e.querySelector<HTMLElement>('[data-a=go]')?.focus({ preventScroll: true }); }
-}
-
-/** One page after the other in front of the arena, then the fight. Always with a way straight to it. */
-export function pages(ui: UI, me: FighterId, n: number, h: { page(i: number): void; go(): void; back(): void }): void {
-  const T = STORIES[me], c = T.chapters[n]; let i = 0;
-  const draw = () => {
-    const last = i === c.before.length - 1;
-    const e = put(ui, 'tale', `<header><div class="spot" style="--c:var(--${c.foe})"><b>${c.title}</b><small>${T.title}, chapter ${roman[n]}. ${c.year}</small></div></header>
-      <div class="page"><p role="status">${c.before[i]}</p><small>${last ? `The fight: ${NAME[me]} against ${NAME[c.foe]}. ${PLACES[c.place][0]}.` : ''}</small>
-      <div class="turn"><button class="ico" data-a="back">Back</button><span aria-hidden="true">${c.before.map((_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</span>${last ? '' : '<button class="ico" data-a="skip">Skip</button>'}<button class="btn" data-a="next">${last ? 'Fight' : 'Next'}</button></div></div>`);
-    click(e, 'next', () => { if (last) h.go(); else { i++; h.page(i); draw(); } }); click(e, 'skip', h.go); click(e, 'back', () => { if (i) { i--; h.page(i); draw(); } else h.back(); });
-    e.querySelector<HTMLElement>('[data-a=next]')!.focus({ preventScroll: true });
-  };
-  draw();
 }
 
 /** Shown above the solo choices while a match is waiting to be finished. */

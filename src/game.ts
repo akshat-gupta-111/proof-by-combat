@@ -18,6 +18,7 @@ import { SpiritHud } from './spirit/hud';
 import { ComboHud } from './combos/hud';
 import { BossHud } from './boss/hud';
 import { Entry } from './boss/entry';
+import { Tale } from './story/tale';
 import * as screens from './ui/screens';
 import { earn, edgeOf, expOf, levelOf, stageOf } from './meta/exp';
 import { facesReady } from './ui/faces';
@@ -150,7 +151,7 @@ export class Game {
 
   /** leave any fight and stand on the menu stage */
   private rest(): void {
-    this.endEntry(); this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0; this.study = false;
+    this.endEntry(); this.cutFilm(); this.want++; this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0; this.study = false;
     this.ui.coach(null); this.ui.threat(null); this.ui.clash(false); this.ui.screen('menu');
   }
   title(): void { this.rest(); this.back = null; screens.title(this.ui, () => { this.audio.play('ui'); if (this.save.hero) this.modes(); else this.starter(); }); }
@@ -190,13 +191,18 @@ export class Game {
     });
     draw(); const foe = STORIES[id].chapters[at].foe; void this.pose(id, foe, id, this.golden).then(() => (this.shownFight = null));
   }
-  /** What happened, told in front of the arena. Then the fight. */
+  /** A chapter begins: a small scene that leads to the fight. */
+  private film: Tale | null = null;
   private tell(n: number, from: () => void): void {
-    const id = this.side, c = STORIES[id].chapters[n]; this.rest(); this.back = () => { this.audio.play('ui'); from(); };
-    const go = () => { this.rival = c.foe; this.place = c.place; this.placedFor = ''; this.trial = this.guest = false; this.chapter = n; void this.begin(false); };
-    tales.pages(this.ui, id, n, { page: () => this.audio.play('ui'), go, back: () => this.back?.() });
-    void this.pose(id, c.foe, c.place, this.golden).then(() => (this.shownFight = null));
+    const id = this.side, c = STORIES[id].chapters[n]; this.rest(); this.ui.close(); this.back = () => { this.audio.play('ui'); from(); };
+    const go = () => { this.film = null; this.rival = c.foe; this.place = c.place; this.placedFor = ''; this.trial = this.guest = false; this.chapter = n; void this.begin(false); };
+    const run = this.pose(id, c.foe, c.place, this.golden), mine = this.want;
+    void run.then(() => {
+      this.shownFight = null; if (this.want !== mine || this.mode !== 'menu') return; const [a, b] = this.fight.fighters; if (a.id !== id || b.id !== c.foe) { from(); return; }
+      this.audio.theme(c.place); this.audio.intensity(0.42); this.film = new Tale(this.ui, this.audio, this.stage, this.fight, n, { after: false, done: go, back: () => this.back?.() });
+    });
   }
+  private cutFilm(): void { this.film?.stop(); this.film = null; this.ui.letterbox(false); }
   /** Take up the match that was left, from the start of the round it had reached. */
   private carryOn(): void {
     const r = this.save.run; if (!r) return;
@@ -240,7 +246,7 @@ export class Game {
 
   /** `run` carries on with a match that was left */
   async begin(daily: boolean, run: Run | null = null): Promise<void> {
-    if (this.busy) return; this.busy = true;
+    if (this.busy) return; this.busy = true; this.cutFilm();
     const s = this.save, me = this.side, foe = daily ? dailyRival(me) : this.rival, duel = run ? run.duel : !daily && this.chapter !== null && !owns(s, foe), home = daily ? foe : this.place, key = `${me}/${foe}/${home}`;
     const sky = run?.sky ?? this.sky[this.matchNo++ % this.sky.length], pause = duel && !run;
     this.audio.play('ui'); this.want++; clearTimeout(this.viewT);
@@ -343,12 +349,19 @@ export class Game {
     const tip = won ? (this.tally.counters ? `${this.tally.counters} counter-proof${this.tally.counters > 1 ? 's' : ''} landed.` : 'Try answering a law next time: it’s free.') : this.tally.counters || !this.hurt[this.worst()] ? '' : `Answer ${LAW_LABEL[this.worst()]} laws with ${LAW_LABEL[answerTo(this.worst())]}.`;
     // what happens on the big button: the next chapter, a new rival after a win, or a rematch
     const wasGuest = this.guest, wasTrial = this.trial, rematch = !won && !(this.trial && trialFor(s) === null && !owns(s, this.side)); this.guest = false; this.trial = false;
-    const { next, primary, go, other, stay } = this.plan(s, { won, rematch, unlocked, foe: foe.id, wasGuest, wasTrial }), told = at !== null && won ? STORIES[me].chapters[at] : null;
-    this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary, exp, other: other ?? '', told: told && { title: told.title, text: told.after, end: first && storyDone(s, me) ? STORIES[me].end : '' } }, {
+    const { next, primary, go, other, stay } = this.plan(s, { won, rematch, unlocked, foe: foe.id, wasGuest, wasTrial });
+    const sheet = () => this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary, exp, other: other ?? '' }, {
       again: go, other: () => stay?.(), menu: () => { this.audio.play('ui'); this.menu(); },
       answer: (ok) => { s.asked++; if (ok) { s.right++; s.rating += 10; } store(s); this.audio.play(ok ? 'right' : 'wrong'); return s.rating; },
       share: (b) => void this.share(b, won, foe.id),
     });
+    if (at === null || !won) { sheet(); return; }
+    // what came of it, as a last small scene; the winner gets a moment first
+    const f = this.fight; setTimeout(() => {
+      if (this.fight !== f || this.mode !== 'fight') return;
+      this.mode = 'menu'; this.back = null; this.fight = new Fight(me, foe.id); this.fight.drain(); this.stage.attach(this.fight, this.golden, this.aura); this.snap(); this.audio.intensity(0.42);
+      this.film = new Tale(this.ui, this.audio, this.stage, this.fight, at, { after: true, end: first && storyDone(s, me) ? STORIES[me].end : undefined, done: () => { this.film = null; this.ui.letterbox(false); this.audio.intensity(0.15); sheet(); } });
+    }, 1700);
   }
   private plan(s: Save, o: { won: boolean; rematch: boolean; unlocked: FighterId | null; foe: FighterId; wasGuest: boolean; wasTrial: boolean }): { next: string; primary: string; go: () => void; other?: string; stay?: () => void } {
     const count = team(s).length, all = ROSTER.length - 1, joined = `Your team: ${count} of ${all}.`;
@@ -383,6 +396,7 @@ export class Game {
     const real = Math.min(ms / 1000, 0.05);
     if (this.paused) { this.stage.render(this.fight, this.prev, 1, 0, ms); return; }
     if (this.entry) { const en = this.entry; en.tick(real); if (en.done) this.endEntry(); else { this.stage.entering = en.t; this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
+    if (this.film) { this.film.tick(real); if (this.film) { this.snap(); this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
     this.slowT -= real;
     const want = this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
     const dt = real * this.scale; this.acc += dt;

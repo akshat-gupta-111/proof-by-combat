@@ -31,15 +31,15 @@ Development shortcuts:
 - Answering a rival's announced law with the family that beats it is free, faster and stronger. The same family at the same moment starts a clash. A guard tapped at the last instant is a parry.
 - Everyone also has a **special move**, once per match, at half health or less: a dash that, if it connects, plays a cutscene of that scientist's invention and then deals `SPECIAL_DMG`, the same for all. A guard stops it, a jump avoids it.
 - After choosing a scientist, the player chooses the arena (the host does in a two-player match). It starts on the rival's home ground. A rematch stays put, and the daily experiment is always on the rival's home ground.
-- Everyone starts as **Gupta Ji, the Dev**. The scientists are won in duels, in the order of `TRAVEL` in `save.ts`: Einstein at once, Newton after him, the rest as the player ranks up. Nothing is sold and nothing earned is taken away: players from before keep the six who used to be free.
+- A new player **chooses any of the thirteen characters to start as** (`Save.hero`, `screens.starter`) and plays that character's story. The film is only shown when asked for. Every rival beaten in a story joins the **team** and can be played from then on. Nothing is sold and nothing earned is taken away: whoever played before stays with Gupta Ji and keeps everybody they had.
 - **Combos:** six patterns of four buttons (strike and laws) that anyone can play. In solo, time almost stops to show the next button until a combo has been finished twice.
-- **Ravan, the final boss,** opens after everybody else has been won over. See "The final boss" below.
+- **Ravan, the final boss,** is the last chapter of every story. He joins the team too, but nobody can start with him and he has no story. See "The final boss" below.
 - On touch screens a ball moves the fighter (sideways to walk, flick up to jump), and the page cannot be zoomed by accident (`src/ui/stick.ts`).
-- Solo always offers two ways on: continue with the Dev, or play as somebody already unlocked (`screens.who`).
-- **Everyone has a story** (`src/meta/stories.ts`): twelve chapters for Gupta Ji, which are his duels, and four for each of the others. A chapter tells something true before the fight and what came of it after a win.
+- Solo afterwards offers two ways on (`screens.who`): go on with the story, or change to somebody from the team. Free matches are against the team.
+- **All thirteen stories weigh the same** (`src/meta/stories.ts`): thirteen chapters, against each of the other twelve once and Ravan last, two pages before the fight and one after. For everybody but Gupta Ji, four chapters come from their life (`ch`) and eight are meetings that connect the two people (`meet`). Rivals get stronger with the chapter and the player's rank (`storyLevel`).
 - **Every round of a solo match is a checkpoint** in the browser. Whoever leaves or closes the page can continue from the start of that round; no server is involved.
 - Everyone strikes with **something from their own life**, in their own rhythm: Curie's iron rod, Raman's pocket spectroscope, Sushruta's forceps (`src/meta/strikes.ts`).
-- Gupta Ji collects **experience** (`src/meta/exp.ts`): levels 1 to 20, up to 25% more damage, and six stages of blue light. Solo only, so two-player matches stay equal.
+- **Everybody on the team collects experience of their own** (`src/meta/exp.ts`): levels 1 to 20, up to 25% more damage, and six stages of light. Gupta Ji turns into a blue machine, the others glow in their own colour. Solo only, so two-player matches stay equal.
 
 ## Architecture
 
@@ -129,7 +129,7 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - To try it on one computer, open the game in two windows side by side. A hidden window pauses the match.
 
 ### Stories and checkpoints
-- `Save.chapters` counts finished chapters. Gupta Ji's are not counted there: a chapter of his is done once its rival is won over, so his chapters must follow `TRAVEL` (tested).
+- `Save.chapters` counts finished chapters, for everybody alike. `tests/story.test.ts` checks that all stories have the same number of chapters, the same shape and about the same number of words.
 - Real events must be true. If something is a legend, say so. What happens between characters who never met is the game's invention: keep it to the fight and never put words in a real person's mouth.
 - `Fight.checkpoint()` and `restore()` hold what a round starts with. **If you add something to `Fighter` that survives a round, add it to `Carry`**, or a continued match will differ from the original (tested).
 - `loadSave()` drops a stored match that is damaged, out of date or no longer allowed (`tidyRun`). Two-player matches are never stored.
@@ -177,7 +177,7 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 8. **Texts:** five entries in `LAWS`, about two quiz `QUESTIONS` per law **(not type-checked)**, a `BIO` in `roster.ts`, and optionally a rivalry line in `PAIR`.
    Also a story in `STORIES` and a line in `STRIKE_TEXT`.
 9. **Special move:** a `<id>.special` law text, two poses under `<id>.special` in `poses.ts`, and a set in `BUILD` in `cutscene.ts`. Everything in a set must be a function of the scene time `t`, with particles as the only exception.
-10. **Unlocking:** add them to `HEROES` in `stories.ts`; every hero is a possible starting character, has a story of thirteen chapters and appears once as the rival in everybody else's.
+10. **Unlocking:** whoever has chapters in `STORIES` is in `HEROES`, a possible starting character. A new character needs a full story and one chapter in everybody else's.
 11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`, a row in `STRIKE_VOICE`, a piece in `THEMES` and an echo in `ROOM`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 

@@ -12,7 +12,7 @@ export interface Target { pose: Pose; /** approach rate per second */ rate: numb
 const LEGS: Pose = { thighL: [-34, 0, 6], shinL: [38, 0, 0], footL: [-6, 0, 0], thighR: [16, 0, -8], shinR: [30, 0, 0], footR: [-14, 0, 0], y: -0.075 };
 const p = (o: Pose, base: Pose = LEGS): Pose => ({ ...base, ...o });
 
-const IDLE: Record<FighterId, Pose> = {
+export const IDLE: Record<FighterId, Pose> = {
   // upright, chin down, weight on one leg, one hand in the pocket. Nothing here is urgent.
   gupta: { hips: [0, -16, 0], spine: [-1, -2, 1], chest: [-3, -4, 1], neck: [1, 0, 0], head: [5, -2, 0], ...POCKET(), armL: [4, 0, 7], foreL: [-12, 0, 0], thighL: [-5, 0, 6], shinL: [4, 0, 0], footL: [1, 8, 0], thighR: [2, 0, -5], shinR: [2, 0, 0], footR: [-2, -10, 0], y: -0.006 },
   newton: p({ spine: [4, 0, 0], chest: [2, -22, 0], neck: [0, 10, 0], head: [2, 12, 0], armR: [-38, 0, -14], foreR: [-88, 0, 0], handR: [0, 0, 0], armL: [-22, 0, 16], foreL: [-104, 0, 0] }),
@@ -37,12 +37,12 @@ const IDLE: Record<FighterId, Pose> = {
   ravan: { hips: [0, -12, 0], spine: [-3, 0, 0], chest: [-5, -10, 0], neck: [0, 8, 0], head: [3, 8, 0], armR: [-34, 0, -26], foreR: [-70, 0, 0], handR: [-38, 0, 0], armL: [14, 0, 36], foreL: [-58, 0, -30], thighL: [-14, 0, 12], shinL: [14, 0, 0], thighR: [9, 0, -12], shinR: [12, 0, 0], y: -0.03 },
 };
 /** the hand that stays in the pocket unless something special is going on */
-function POCKET(): Pose { return { armR: [22, 0, -17], foreR: [-46, 0, 42], handR: [6, 0, 8] }; }
+export function POCKET(): Pose { return { armR: [22, 0, -17], foreR: [-46, 0, 42], handR: [6, 0, 8] }; }
 const OUT = new Set<Fighter['state']>(['ultcast', 'spcast', 'spdash', 'scene', 'down', 'dead', 'getup']);
 /** palms together at the heart */
-function NAMASTE(): Pose { return { armR: [-46, 0, -6], foreR: [-104, 44, 0], handR: [-30, 0, 0], armL: [-46, 0, 6], foreL: [-104, -44, 0], handL: [-30, 0, 0] }; }
+export function NAMASTE(): Pose { return { armR: [-46, 0, -6], foreR: [-104, 44, 0], handR: [-30, 0, 0], armL: [-46, 0, 6], foreL: [-104, -44, 0], handL: [-30, 0, 0] }; }
 /** legs folded in padmasana; the hips decide how high he floats */
-const LOTUS: Pose = { thighL: [-74, 0, 52], shinL: [128, 0, -58], footL: [30, 0, 0], thighR: [-78, 0, -52], shinR: [128, 0, 58], footR: [30, 0, 0] };
+export const LOTUS: Pose = { thighL: [-74, 0, 52], shinL: [128, 0, -58], footL: [30, 0, 0], thighR: [-78, 0, -52], shinR: [128, 0, 58], footR: [30, 0, 0] };
 
 const PUNCH_L: Pose = p({ hips: [0, -14, 0], spine: [10, -14, 0], chest: [6, -34, 0], neck: [0, 24, 0], head: [0, 20, 0], armL: [-92, 0, 4], foreL: [-4, 0, 0], armR: [-18, 0, -22], foreR: [-118, 0, 0], thighL: [-48, 0, 4], shinL: [40, 0, 0], thighR: [32, 0, -6], shinR: [14, 0, 0], y: -0.12, fwd: 0.12 });
 const PUNCH_R: Pose = p({ hips: [0, 22, 0], spine: [12, 20, 0], chest: [8, 38, 0], neck: [0, -28, 0], head: [0, -26, 0], armR: [-94, 0, -4], foreR: [-4, 0, 0], armL: [-24, 0, 20], foreL: [-116, 0, 0], thighL: [-50, 0, 4], shinL: [44, 0, 0], thighR: [36, 0, -6], shinR: [12, 0, 0], y: -0.13, fwd: 0.16 });

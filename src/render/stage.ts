@@ -3,7 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { spiritBurst, spiritFlames } from '../spirit/fx';
 import { comboBurst, comboFormulas } from '../combos/fx';
 import type { Fight } from '../sim/fight';
-import type { EntityKind, Fighter, FighterId, GameEvent, Law } from '../sim/types';
+import type { EntityKind, Fighter, FighterId, GameEvent, Law, Side } from '../sim/types';
 import { LAWS, LAW_COLOR } from '../meta/laws';
 import { Arena, type Sky } from './arena';
 import { detail } from './toon';
@@ -18,6 +18,7 @@ import { GuptaKit } from './gupta';
 import { Arms } from './arms';
 import { Post } from './post';
 import { Governor } from './quality';
+import type { Playing } from '../story/tale';
 import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 
 const LAW_HUE: Record<Law, number[]> = { force: FIRE, field: VIOLET, frame: CYAN };
@@ -38,6 +39,9 @@ export class Stage {
   set menu(v: boolean) { this.director.menu = v; }
   /** frame only the player's fighter while they choose one */
   set solo(v: boolean) { this.director.solo = v; }
+  /** a story scene: it moves the camera and brings its own things */
+  playing: Playing | null = null; readonly shelf = new THREE.Group(); private played = false;
+  act(i: Side, pose: FighterView['act']): void { if (this.views[i]) this.views[i].act = pose; }
   get reduced(): boolean { return this.director.reduced; }
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -58,7 +62,7 @@ export class Stage {
     // one-frame manga "impact" negative, done with blending instead of a post pass
     this.invert = new THREE.Mesh(tri, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.ZeroFactor, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' }));
     this.invert.frustumCulled = false; this.invert.renderOrder = 51; this.invert.visible = false;
-    this.scene.add(this.overlay, this.invert);
+    this.scene.add(this.overlay, this.invert, this.shelf);
     this.resize();
     this.arms = new Arms(this.scene);
     new ResizeObserver(() => this.resize()).observe(canvas.parentElement!);
@@ -198,7 +202,7 @@ export class Stage {
       if (dt > 0) this.ambient(p, this.views[i]);
     });
     detail.uClock.value = c; if (f.fighters[0].id === 'gupta' || f.fighters[1].id === 'gupta') this.kit.update(f, this.views, c, dt, this.blow);
-    this.arms.update(f, this.views, dt);
+    if (this.playing) this.arms.clear(); else this.arms.update(f, this.views, dt);
     if (f.clash && dt > 0) this.beams(f);
     if (dt > 0) spiritFlames(v, f);
     f.fighters.forEach((p, i) => this.bodies.actor(i, p.x, p.y, p.vx, p.vy));
@@ -214,8 +218,11 @@ export class Stage {
 
     f.fighters.forEach((p, i) => { if (p.id === 'ravan') this.views[i].model.cel.userData.aura.value = 10 + (p.state === 'dead' ? 1 : 1 - p.hp / 100); });
     if (this.entering !== null) { this.entrance.update(this.entering, f, this.views[1].model, this.cam, c, this.reduced); this.inside = true; } else if (this.inside) { this.inside = false; this.entrance.stop(this.views[1].model); this.director.reset(); }
+    const S = this.playing;
+    if (S) { const [px, py, pz, lx, ly, lz, fov] = S.view(this.aspect, this.reduced), cam = this.cam; cam.position.set(px, py, pz); cam.lookAt(lx, ly, lz); cam.fov = fov; cam.updateProjectionMatrix(); this.views.forEach((w, i) => (w.model.root.visible = !S.hide[i])); this.played = true; }
+    else if (this.played) { this.played = false; this.views.forEach((w) => (w.model.root.visible = true)); this.director.reset(); }
     const u = this.overlay.material.uniforms, r = realMs / 1000;
-    const drama = this.entering !== null ? (this.entering < 6 ? 0.62 : 0.2) : f.fighters.some((p) => p.state === 'ultcast') || f.entities.some((e) => BIG.has(e.kind)) ? 0.74 : f.clash ? 0.66 : f.fighters.some((p) => p.state === 'cast' || p.state === 'rush') || f.entities.length ? 0.5 : f.phase === 'ko' ? 0.35 : 0;
+    const drama = S ? S.dim : this.entering !== null ? (this.entering < 6 ? 0.62 : 0.2) : f.fighters.some((p) => p.state === 'ultcast') || f.entities.some((e) => BIG.has(e.kind)) ? 0.74 : f.clash ? 0.66 : f.fighters.some((p) => p.state === 'cast' || p.state === 'rush') || f.entities.length ? 0.5 : f.phase === 'ko' ? 0.35 : 0;
     this.dim += (drama - this.dim) * Math.min(1, r * (drama > this.dim ? 14 : 5)); this.arena.dim = this.filming ? 0 : this.dim;
     this.lines = Math.max(0, this.lines - r * 2.4); this.flash = Math.max(0, this.flash - r * 4.5); this.inv -= r;
     const rush = f.fighters.some((p) => p.state === 'rush') || !!f.clash;

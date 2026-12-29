@@ -33,7 +33,6 @@ export interface ResultData {
   /** the fighter's experience before and after, unless it was a trial; and the second way on after winning somebody over */
   exp: { from: number; to: number } | null; other: string;
   /** what really happened, after a story chapter, and the end of the story after the last one */
-  told: { title: string; text: string; end: string } | null;
 }
 
 /** experience on the result sheet: the bar, and what a new level or a new light means */
@@ -260,7 +259,6 @@ export class UI {
     const line = d.won ? (d.streak > 1 ? `${d.streak} wins in a row${d.streak === d.best && d.streak > 2 ? ', your best run yet' : ''}.` : `${foe} concedes the point.`) : near || `${foe} takes this one.`;
     const prog = (r: number) => (rankOf(r) === last ? 1 : (r % 100) / 100);
     const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New on your team</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
-      ${d.told ? `<div class="told" style="--c:var(--${d.foe})"><h3>${d.told.title}</h3><p>${d.told.text}</p>${d.told.end ? `<p>${d.told.end}</p>` : ''}</div>` : ''}
       <div class="row">${up ? `Promoted to ${RANKS[r1]}` : RANKS[r1]}<span>${d.after - d.before >= 0 ? '+' : '−'}${Math.abs(d.after - d.before)} rating</span></div><div class="meter"><i style="transform:scaleX(${up ? 0 : prog(d.before)})"></i></div>
       ${d.exp ? expRow(d.me, d.exp) : ''}
       ${up && UNLOCKS[r1] ? `<p class="sub">${UNLOCKS[r1]}.</p>` : ''}${d.next ? `<p class="sub">${d.next}</p>` : ''}${d.eased ? '<p class="sub">The CPU will ease off a notch next match.</p>' : ''}

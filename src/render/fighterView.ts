@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Fighter } from '../sim/types';
 import type { BoneName, FighterModel } from './model';
 import { Ragdoll } from './ragdoll';
-import { targetPose, type Pose } from './poses';
+import { targetPose, type Pose, type Target } from './poses';
 
 const D = Math.PI / 180;
 const NAMES: BoneName[] = ['hips', 'spine', 'chest', 'neck', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
@@ -21,6 +21,8 @@ export class FighterView {
   private px = 0; private last = ''; private flash = 0; private shake = 0; private squash = 0;
   private flinch = [0, 0, 0, 0]; private kick: [number, number] | null = null;
   readonly hand = new THREE.Vector3(); readonly doll: Ragdoll; gravity = 1;
+  /** in a story scene: how this one stands, instead of the pose of the fight */
+  act: (() => Target) | null = null;
 
   constructor(readonly model: FighterModel) { this.doll = new Ragdoll(model); }
 
@@ -77,7 +79,7 @@ export class FighterView {
   }
 
   private pose(f: Fighter, clock: number, dt: number): void {
-    const { pose, rate } = targetPose(f, clock, this.last);
+    const { pose, rate } = this.act ? this.act() : targetPose(f, clock, this.last);
     const k = dt >= 1 ? 1 : 1 - Math.exp(-rate * dt);
     // the exact motion of a damped spring over dt, so that the frame rate does not change the animation
     const w = rate * 1.7, z = 0.7, wd = w * 0.714, e = Math.exp(-z * w * dt), cs = Math.cos(wd * dt), sn = Math.sin(wd * dt), snap = dt >= 1, hold = dt <= 0 || w <= 0;

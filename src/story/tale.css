@@ -1,0 +1,12 @@
+/* ---------- story scenes: a picture, a line of words, two small buttons ---------- */
+.film2 { padding: 0; cursor: pointer; justify-content: flex-end; }
+.film2 .card2 { position: absolute; left: max(28px, 5vw); top: 50%; max-width: min(720px, 80%); opacity: 0; transform: translateX(-24px); transition: opacity .35s, transform .35s; pointer-events: none; }
+.film2 .card2.on { opacity: 1; transform: none; }
+.film2 .card2 b { display: block; font: italic 400 clamp(30px, 5.4vw, 68px)/1.04 var(--shout); color: #fffaf0; text-shadow: 0 3px 0 var(--ink), 0 0 26px #000a; }
+.film2 .card2 small { display: inline-block; margin-top: 12px; padding: 5px 14px 7px; background: var(--c); color: var(--ink); font-size: clamp(16px, 1.7vw, 21px); font-weight: 700; }
+.film2 .say { position: relative; align-self: center; width: min(840px, 100%); min-height: 13vh; margin: 0; padding: 0 26px calc(10vh + 10px); display: flex; align-items: flex-end; justify-content: center; text-align: center; font-size: clamp(18px, 2.15vw, 27px); line-height: 1.28; font-weight: 700; color: #fff; text-shadow: 0 2px 8px #000, 0 0 2px #000; text-wrap: balance; }
+.film2 .say.new { animation: said .3s; } @keyframes said { from { opacity: 0; transform: translateY(8px); } }
+.film2 nav { position: absolute; z-index: 2; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); display: flex; gap: 8px; }
+@media (max-width: 700px) and (min-height: 481px) { .film2 .card2 { left: 20px; top: 16vh; } }
+@media (max-height: 480px) { .film2 .say { font-size: 17px; padding-bottom: calc(10vh + 4px); } .film2 .card2 { top: 38%; } }
+@media (prefers-reduced-motion: reduce) { .film2 .say.new { animation: none; } }
