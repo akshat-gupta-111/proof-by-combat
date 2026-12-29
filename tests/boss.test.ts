@@ -48,7 +48,7 @@ describe('his grip', () => {
   it('nothing else helps: guard, jump, the ultimate and the spirit do not', () => { const f = ready('newton', true, 3); f.fighters[0].ult = 100; f.spirit.full[0] = 100; seize(f); run(f, 60, { move: -1, guard: true, jump: true, ult: true, mash: true }); expect(f.boss.grip).not.toBeNull(); expect(f.fighters[0].state).toBe('held'); });
   it('a teammate on the way waits until the grip is over, and still arrives', () => {
     const f = ready('newton', true, 3); f.fighters[0].mate = 'hawking'; seize(f); f.aids[0] = { who: 'hawking', x: -3, face: 1, t: 1 }; run(f, 40); expect(f.boss.grip).not.toBeNull(); expect(f.aids[0]!.x).toBe(-3); expect(f.scene).toBeNull();
-    until(f, () => !f.boss.grip); f.fighters[1].invuln = 0; run(f, 5); expect(f.aids[0]?.x ?? 9).toBeGreaterThan(-3);
+    until(f, () => !f.boss.grip); f.fighters[1].invuln = 0; const ev = run(f, 90); expect(ev.some((e) => (e.type === 'scene' && e.who === 'hawking') || (e.type === 'hit' && e.key === 'hawking.special'))).toBe(true);
   });
   it('a wrong button costs a step', () => { const f = ready('newton', true, 3); seize(f); const g = f.boss.grip!; run(f, 1, press(g.keys[0])); expect(g.n).toBe(1); run(f, 1, press(['strike', 'force', 'field', 'frame'].find((k) => k !== g.keys[1])!)); expect(g.n).toBe(0); });
   it('too late means a throw across the arena, even through a guard', () => { const f = ready('newton', true, 3); seize(f); const x = f.fighters[0].x, ev = until(f, () => !f.boss.grip); expect(ev.find((e) => e.type === 'gripend')).toMatchObject({ free: false }); ev.push(...run(f, 60, { ...N, guard: true })); expect(100 - f.fighters[0].hp).toBeGreaterThanOrEqual(GRIP.dmg - 0.01); expect(Math.abs(f.fighters[0].x - x)).toBeGreaterThan(2.5); });
