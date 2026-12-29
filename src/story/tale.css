@@ -10,3 +10,5 @@
 @media (max-width: 700px) and (min-height: 481px) { .film2 .card2 { left: 20px; top: 16vh; } }
 @media (max-height: 480px) { .film2 .say { font-size: 17px; padding-bottom: calc(10vh + 4px); } .film2 .card2 { top: 38%; } }
 @media (prefers-reduced-motion: reduce) { .film2 .say.new { animation: none; } }
+/* after a win the fight screen is still there: its touch buttons make room for the picture and the subtitles */
+#app[data-screen='fight']:has(.film2) #pad { display: none; }

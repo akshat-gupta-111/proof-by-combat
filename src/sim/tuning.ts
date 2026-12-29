@@ -34,8 +34,8 @@ export const MOVES: Record<FighterId, Record<Law, LawMove>> = {
     frame: { cost: 28, windup: 0.7, recover: 0.3, dmg: 7 },
   },
   archimedes: {
-    force: { cost: 30, windup: 0.78, recover: 0.5, dmg: 20 },
-    field: { cost: 35, windup: 0.85, recover: 0.5, dmg: 21 },
+    force: { cost: 28, windup: 0.75, recover: 0.44, dmg: 23 },
+    field: { cost: 33, windup: 0.82, recover: 0.45, dmg: 23 },
     frame: { cost: 26, windup: 0.72, recover: 0.35, dmg: 9 },
   },
   curie: {

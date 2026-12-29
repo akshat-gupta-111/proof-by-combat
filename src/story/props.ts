@@ -8,7 +8,7 @@ import { MAT as M } from '../render/textures';
  * The things that appear in the story scenes. Each is about one metre high around its own middle, and made once.
  * `at` says where it belongs: `hold` in front of whoever is acting, `sky` large behind both, `floor` standing between them.
  */
-export interface Prop { o: THREE.Object3D; at: 'hold' | 'sky' | 'floor'; size: number; /** turns by itself, or only sways because it has a front */ spin: boolean }
+export interface Prop { o: THREE.Object3D; at: 'hold' | 'sky' | 'floor'; size: number; /** turns by itself, or only sways because it has a front */ spin: boolean; /** metres above the ground, on a crate */ lift?: number }
 type Make = { at?: Prop['at']; size?: number; flat?: true; s?: () => Geo[]; /** parts that shine by themselves */ e?: () => Geo[] };
 
 const TAU = Math.PI * 2, GOLD = 0xf2b632, STEEL = 0xa9b2c4, WOOD = 0x9a5a34, DARK = 0x2b2a38, PAPER = 0xfff3d6, IRON = 0x565b6e, LEAF = 0x4f9a4a, RED = 0xd9483b, BLUE = 0x4a8fe0;
@@ -130,7 +130,7 @@ const MADE = {
   bread: { size: 0.7, s: () => [squash(0.4, 1.25, 0.72, 0.8, 0, 0, 0, 0xc8823a, M.stone), ...[-0.2, 0, 0.2].map((x) => bar([x - 0.06, 0.24, 0.13], [x + 0.06, 0.24, -0.13], 0.03, 0xf3d8a0))] },
   coin: { flat: true, size: 0.6, s: () => [-0.16, 0, 0.16].flatMap((x, i) => [disc(0.26, 0.06, x, i * 0.09 - 0.08, i * 0.09, GOLD, M.metal, 26), ring(0.2, 0.014, x, i * 0.09 - 0.08, i * 0.09 + 0.035, 0xffe9a0, M.metal, 26)]) },
   grave: { at: 'floor', flat: true, size: 1.3, s: () => [box(0.6, 0.7, 0.16, 0, -0.15, 0, 0xb8b4c0, M.stone), disc(0.3, 0.16, 0, 0.2, 0, 0xb8b4c0, M.stone), box(0.9, 0.08, 0.36, 0, -0.5, 0, 0x8a8494, M.stone), ring(0.14, 0.014, 0, 0.12, 0.09, DARK, 0, 24), box(0.3, 0.014, 0.01, 0, 0.27, 0.09, DARK), box(0.3, 0.014, 0.01, 0, -0.03, 0.09, DARK), box(0.014, 0.3, 0.01, -0.15, 0.12, 0.09, DARK), box(0.014, 0.3, 0.01, 0.15, 0.12, 0.09, DARK)] },
-  suitcase: { at: 'floor', flat: true, size: 0.85, s: () => [box(0.9, 0.6, 0.28, 0, -0.18, 0, 0xa0603a, M.leather), ...[-0.26, 0.26].map((x) => box(0.07, 0.62, 0.3, x, -0.18, 0, 0x6a3a24, M.leather)), ring(0.11, 0.022, 0, 0.14, 0, 0x6a3a24, M.leather, 16, Math.PI)] },
+  suitcase: { flat: true, size: 0.85, s: () => [box(0.9, 0.6, 0.28, 0, -0.18, 0, 0xa0603a, M.leather), ...[-0.26, 0.26].map((x) => box(0.07, 0.62, 0.3, x, -0.18, 0, 0x6a3a24, M.leather)), ring(0.11, 0.022, 0, 0.14, 0, 0x6a3a24, M.leather, 16, Math.PI)] },
   /** one shape that is the same from six sides */
   symmetry: { size: 0.95, e: () => around(6, (a) => [bar([0, 0, 0], [Math.cos(a) * 0.46, Math.sin(a) * 0.46, 0], 0.02, 0xffe08a), ...[0.2, 0.32].flatMap((r) => [0.5, -0.5].map((d) => bar([Math.cos(a) * r, Math.sin(a) * r, 0], [Math.cos(a) * r + Math.cos(a + d) * 0.13, Math.sin(a) * r + Math.sin(a + d) * 0.13, 0], 0.014, 0xffffff)))]) },
   dome: { flat: true, size: 1, s: () => [...[0, 1, 2].map((i) => paint(new THREE.TorusGeometry(0.5 - i * 0.13, 0.022, 5, 30, Math.PI).translate(0, -0.2, 0), [GOLD, 0x8ff0ff, 0xff9ac0][i])), box(1.1, 0.03, 0.06, 0, -0.22, 0, WOOD, M.wood)] },
@@ -150,13 +150,17 @@ function board(text: string): THREE.Object3D {
   const q = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 0.725), new THREE.MeshBasicMaterial({ map, fog: false })); q.position.z = 0.02; o.add(q); return o;
 }
 /** `ship`, `board:E = mc²` for a blackboard, or `:3.1416` for words of light */
+const CRATE = 0.62;
 export function prop(name: string): Prop {
   let p = made.get(name); if (p) return p;
   const cut = name.indexOf(':'), kind = cut < 0 ? name : name.slice(0, cut), text = name.slice(cut + 1);
   if (cut >= 0) p = kind === 'board' ? { o: board(text), at: 'hold', size: 1, spin: false } : { o: new THREE.Group().add(label(text, '#ffb84a', 2.1)), at: 'hold', size: 1, spin: false };
   else {
     const m: Make = MADE[kind as PropName], o = m.s ? solid(m.s(), 0xffffff, 0.012) : new THREE.Group(); if (m.e) o.add(new THREE.Mesh(mergeGeometries(m.e()), shine));
-    p = { o, at: m.at ?? 'hold', size: m.size ?? 0.85, spin: !m.flat };
+    const size = m.size ?? 0.85, low = m.at === 'floor' && size < 1.4 && kind !== 'chair';
+    // small things stand on a crate, otherwise the subtitles would cover them
+    if (low) o.add(solid([box(0.9 / size, CRATE / size, 0.7 / size, 0, -0.52 - CRATE / size / 2, 0, 0xb87a44, M.wood), box(0.96 / size, 0.07 / size, 0.76 / size, 0, -0.52 - 0.035 / size, 0, 0x8a5430, M.wood)], 0xffffff, 0.012));
+    p = { o, at: m.at ?? 'hold', size, spin: !m.flat && !low, lift: low ? CRATE : 0 };
   }
   p.o.traverse((q) => { q.frustumCulled = false; }); made.set(name, p); return p;
 }

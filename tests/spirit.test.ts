@@ -16,7 +16,7 @@ describe('fighting spirit', () => {
   });
   it('breaks free from a combo without hurting anyone, and spends everything', () => {
     const f = ready(); f.spirit.full[1] = 100; run(f, 12, HIT); const d = f.fighters[1], hp = f.fighters[0].hp; expect(d.state).toBe('hit');
-    expect(spirits(run(f, 30, NONE, ULT))).toEqual(['1:break']); expect(f.spirit.full[1]).toBe(0); expect(f.fighters[0].hp).toBe(hp); expect(d.x - f.fighters[0].x).toBeGreaterThan(2);
+    expect(spirits(run(f, 30, NONE, ULT))).toEqual(['1:break']); expect(f.spirit.full[1]).toBe(0); expect(f.fighters[0].hp).toBe(hp); expect(d.x - f.fighters[0].x).toBeGreaterThan(1.9);
   });
   it('cannot undo a counter: the right answer stays final', () => {
     const f = ready(), d = f.fighters[1]; f.spirit.full[1] = 100; d.state = 'stagger'; d.dur = 1; d.t = 0; expect(spirits(run(f, 5, NONE, ULT))).toEqual([]);

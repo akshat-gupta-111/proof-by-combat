@@ -64,7 +64,7 @@ export class Tale {
     const b = this.beats[Math.max(0, this.at)] ?? this.beats[0], s = b.foe ? -1 : 1, a = -s * HOME, p = this.now; if (!p) return { a, s, x: a + s, y: 1.4, z: 0, r: 0.5 };
     const wide = b.prop.startsWith(':') || b.prop.startsWith('board');
     if (p.at === 'sky') return { a, s, x: a + s * 1.75, y: 2.45, z: -1.9, r: p.size };
-    if (p.at === 'floor') return { a, s, x: a + s * 1.45, y: p.size * 0.52, z: -0.75, r: p.size };
+    if (p.at === 'floor') return { a, s, x: a + s * 1.45, y: p.size * 0.52 + (p.lift ?? 0), z: -0.75, r: p.size };
     return wide ? { a, s, x: a + s * 1.6, y: 1.85, z: -0.7, r: 1.15 } : { a, s, x: a + s * 1.02, y: 1.5, z: 0.12, r: p.size * 0.8 };
   }
 

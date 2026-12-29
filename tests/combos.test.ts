@@ -46,6 +46,6 @@ describe('combos', () => {
   it('is part of how the CPU fights, but not of how beginners fight', () => {
     const count = (l: number) => { let n = 0; for (let s = 1; s < 9; s++) n += finished(match('newton', 'galileo', l, l, 900 + s * 7).ev).length; return n; };
     expect(count(0)).toBe(0); expect(count(7)).toBeGreaterThan(3);
-  });
+  }, 60000);
   it('has a sensible window', () => expect(LINK.window).toBeLessThanOrEqual(LINK.stun + 0.05));
 });

@@ -36,7 +36,7 @@ Development shortcuts:
 - **Ravan, the final boss,** is the last chapter of every story. He joins the team too, but nobody can start with him and he has no story. See "The final boss" below.
 - On touch screens a ball moves the fighter (sideways to walk, flick up to jump), and the page cannot be zoomed by accident (`src/ui/stick.ts`).
 - Solo afterwards offers two ways on (`screens.who`): go on with the story, or change to somebody from the team. Free matches are against the team.
-- **All thirteen stories weigh the same** (`src/meta/stories.ts`): thirteen chapters, against each of the other twelve once and Ravan last, two pages before the fight and one after. For everybody but Gupta Ji, four chapters come from their life (`ch`) and eight are meetings that connect the two people (`meet`). Rivals get stronger with the chapter and the player's rank (`storyLevel`).
+- **All thirteen stories weigh the same** (`src/meta/stories.ts`): thirteen chapters, against each of the other twelve once and Ravan last, a small cutscene before the fight and one after (`src/story/`): the texts become subtitles while the fighters walk in, act and bring out an object, one staged beat per text. Nothing is told as a page of text. For everybody but Gupta Ji, four chapters come from their life (`ch`) and eight are meetings that connect the two people (`meet`). Rivals get stronger with the chapter and the player's rank (`storyLevel`).
 - **Every round of a solo match is a checkpoint** in the browser. Whoever leaves or closes the page can continue from the start of that round; no server is involved.
 - Everyone strikes with **something from their own life**, in their own rhythm: Curie's iron rod, Raman's pocket spectroscope, Sushruta's forceps (`src/meta/strikes.ts`).
 - **Everybody on the team collects experience of their own** (`src/meta/exp.ts`): levels 1 to 20, up to 25% more damage, and six stages of light. Gupta Ji turns into a blue machine, the others glow in their own colour. Solo only, so two-player matches stay equal.
@@ -63,7 +63,8 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/ui/faces.ts`, `story.ts` | Portraits kept in memory (always use `portrait()` or `paintFace()`, never a bare `/faces/` address); the film player |
 | `src/render/gupta.ts`, `attacksGupta.ts`, `venuesGupta.ts` | Gupta Ji: laptop and Claude Suite, attack visuals, throne room. His blue light is in `toon.ts` (`uAura`) |
 | `dev/film.js`, `tools/film.mjs` | The story film, made of real scenes and fights, and its recorder |
-| `src/meta/stories.ts`, `src/ui/tales.ts` | The stories and their rules; the chapter list, the pages before a fight, the strip that offers to continue a match |
+| `src/meta/stories.ts`, `src/ui/tales.ts` | The stories and their rules; the chapter list, the strip that offers to continue a match |
+| `src/story/` | The cutscenes. `scenes.ts`: staging of all 169 chapters, one row each (`act prop \| act prop \| act prop`; `!` after the act: the rival does it). `props.ts`: about 100 modelled objects; `board:text` and `:text` write a formula. `acts.ts`: gestures. `subtitles.ts`: splits texts into short lines. `tale.ts`: camera, walking, timing, skipping |
 | `src/meta/strikes.ts`, `src/render/arms.ts` | What each character strikes with and why; those tools in 3D and the streak behind a blow |
 | `src/audio/audio.ts`, `voices.ts` | Synthesised effects; what each character's blows and breath sound like |
 | `src/audio/music.ts`, `music.worker.ts` | The music of each place, computed in a worker |
@@ -180,6 +181,7 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 10. **Unlocking:** whoever has chapters in `STORIES` is in `HEROES`, a possible starting character. A new character needs a full story and one chapter in everybody else's.
 11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`, a row in `STRIKE_VOICE`, a piece in `THEMES` and an echo in `ROOM`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
+13. **Cutscenes:** stage their thirteen chapters in `src/story/scenes.ts`, and add a row for them to everybody else's story; `tests/scenes.test.ts` finds missing rows and unknown props.
 
 ### Add or change an arena
 Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. Its name and year are in `PLACES` in `src/meta/places.ts`. The picture on the location screen is `public/places/<id>.webp` **(not type-checked)**: with `npm run dev` running, take it with `node tools/shoot-places.mjs <id>`.

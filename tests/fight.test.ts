@@ -176,17 +176,24 @@ describe('the physics each scientist teaches', () => {
 });
 
 describe('bots', () => {
+  it('gives neither side of the arena an advantage', () => {
+    let left = 0; const n = 240;
+    for (let i = 0; i < n; i++) { const id = ROSTER[i % 13]; if (match(id, id, 6, 6, 5000 + i * 31).winner === 0) left++; }
+    expect(left / n).toBeGreaterThan(0.4); expect(left / n).toBeLessThan(0.6);
+  }, 90000);
   it('always finish matches, use every law, and scale with level', () => {
     let hi = 0, newton = 0, secs = 0; const used = new Set<string>(); const n = 60; let counters = 0, clashes = 0;
     for (let i = 0; i < n; i++) {
       const m = match(i % 2 ? 'newton' : 'einstein', i % 2 ? 'einstein' : 'newton', 8, 1, 100 + i);
       expect(m.winner).not.toBeNull(); if (m.winner === 0) hi++;
       const e = match('newton', 'einstein', 5, 5, 900 + i); if (e.winner === 0) newton++; secs += e.secs;
+      // twice as many, from both sides: 60 matches alone can be off by a sixth
+      if (match('einstein', 'newton', 5, 5, 900 + i).winner === 1) newton++;
       for (const x of e.ev) { if (x.type === 'hit') used.add(x.key); if (x.type === 'counter') counters++; if (x.type === 'clash') clashes++; }
     }
-    console.log({ highBeatsLow: hi / n, newtonWinrate: newton / n, avgSecs: secs / n, countersPerMatch: counters / n, clashesPerMatch: clashes / n, used: [...used].sort().join() });
+    console.log({ highBeatsLow: hi / n, newtonWinrate: newton / (2 * n), avgSecs: secs / n, countersPerMatch: counters / n, clashesPerMatch: clashes / n, used: [...used].sort().join() });
     expect(hi / n).toBeGreaterThan(0.85);
-    expect(newton / n).toBeGreaterThan(0.3); expect(newton / n).toBeLessThan(0.7);
+    expect(newton / (2 * n)).toBeGreaterThan(0.3); expect(newton / (2 * n)).toBeLessThan(0.7);
     expect(used.size).toBeGreaterThanOrEqual(9);
-  }, 30000);
+  }, 90000);
 });

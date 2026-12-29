@@ -111,7 +111,9 @@ export class Fight {
     if (this.scene) { this.stepScene(); return; }
 
     this.time -= DT; this.spirit.tick(this, DT);
-    for (const f of this.fighters) this.stepFighter(f, inputs[f.side]);
+    // whoever moves first in a tick wins the ties, so the two sides take turns
+    const lead = this.tick & 1;
+    this.stepFighter(this.fighters[lead], inputs[lead]); this.stepFighter(this.fighters[1 - lead], inputs[1 - lead]);
     this.separate();
     this.stepEntities(false);
 
