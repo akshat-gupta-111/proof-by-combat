@@ -3,7 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { spiritBurst, spiritFlames } from '../spirit/fx';
 import { comboBurst, comboFormulas } from '../combos/fx';
 import { Fight } from '../sim/fight';
-import type { EntityKind, Fighter, FighterId, GameEvent, Law, Side } from '../sim/types';
+import type { EntityKind, Fighter, FighterId, GameEvent, Law, Side, State } from '../sim/types';
 import { LAWS, LAW_COLOR } from '../meta/laws';
 import { Arena, type Sky } from './arena';
 import { detail } from './toon';
@@ -25,6 +25,8 @@ import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 const LAW_HUE: Record<Law, number[]> = { force: FIRE, field: VIOLET, frame: CYAN };
 
 /** colour of the ground ring each landing leaves behind */
+/** nothing important is happening: a good moment to change the picture quality */
+const CALM: ReadonlySet<State> = new Set(['idle', 'move', 'guard', 'win', 'dead']);
 const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a, peak: 0xffb050, heads: 0xff5a2a, maya: 0xffa050, quake: 0xff8a3a, radiation: 0xffa050, horizon: 0xc58bff, drag: 0xc58bff, evaporate: 0xc58bff, series: 0xff6a8c, taxicab: 0xffc45a, fraction: 0xff8aa0, pages: 0xff8aa0 };
 
 /** Owns the renderer, camera and everything visible. Reads the sim, never writes to it. */
@@ -38,7 +40,7 @@ export class Stage {
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
   private lines = 0; private flash = 0; private flashColor = new THREE.Color(1, 1, 1); private inv = 0; private dim = 0;
-  readonly gov = new Governor(); private mirror = new Mirror(); private post = new Post(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
+  gov!: Governor; private mirror = new Mirror(); private post = new Post(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
   set menu(v: boolean) { this.director.menu = v; }
   /** frame only the player's fighter while they choose one */
   set solo(v: boolean) { this.director.solo = v; }
@@ -49,6 +51,7 @@ export class Stage {
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+    const gl = this.renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info'); this.gov = new Governor(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     const sm = this.renderer.shadowMap; sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = false;
     this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit); this.mantra = new Mantra(this.scene);
     this.bodies.onBreak = (x, y) => { this.vfx.dust(x, 9, 4, y); this.vfx.sparks(x, y, 8, 6, [0xe0a060, 0xb87838, 0xffe0a8]); this.onSmash(); };
@@ -96,12 +99,16 @@ export class Stage {
   warmUp(...who: (FighterId | null)[]): void {
     const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && !this.warm.has(id)); if (!ids.length) return;
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
+    // the programs for reflections and glow too, even if this tier does without them: a later tier may not
+    this.warming = true; if (!this.gov.now.mirror) this.mirror.configure(0.1, this.w, this.h); if (!this.post.on) { this.post.on = true; this.post.resize(64, 64); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
     const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
     this.arms.prewarm(ids, (id) => this.models.get(id)![0], () => this.draw()); this.film.prewarm(ids, () => this.draw()); if (ids.includes('ravan')) { this.entrance.prewarm(() => this.draw()); this.mantra.prewarm(() => this.draw()); } if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
+    if (!this.reduced) for (const w of ['KRAK!', 'BAM!', 'WHAM!']) for (const c of ['#ff5a36', LAW_COLOR.force, LAW_COLOR.field, LAW_COLOR.frame]) tex.push(this.vfx.lettering(w, c));
+    if (!this.reduced) tex.push(this.vfx.lettering('BOOM!', LAW_COLOR.ult), this.vfx.lettering('BOOM!', LAW_COLOR.special));
     for (const t of tex) this.renderer.initTexture(t);
     this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
-    this.views.forEach((v) => (v.model.root.visible = true));
+    this.views.forEach((v) => (v.model.root.visible = true)); this.warming = false; this.resize();
   }
   private inside = false; /** steps of the great change that have been marked with a burst */ private burst = 0;
   get place(): { name: string; place: string } { return this.arena.venue; }
@@ -213,7 +220,7 @@ export class Stage {
 
   render(f: Fight, prev: [number, number, number, number], alpha: number, dt: number, realMs: number): void {
     this.clock += dt; const c = this.clock, v = this.vfx, held = f.hitstop > 0;
-    if (this.gov.sample(realMs)) { this.configure(); this.resize(); }
+    if (this.gov.sample(realMs, !held && !f.scene && !f.clash && !f.entities.length && f.fighters.every((p) => CALM.has(p.state)))) { this.configure(); this.resize(); }
     f.fighters.forEach((p, i) => {
       const x = Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha, y = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha;
       const foe = f.fighters[1 - i]; this.views[i].watch(foe.y - p.y, Math.abs(foe.x - p.x)); this.views[i].update(p, x, y, dt, c, held);
@@ -265,10 +272,15 @@ export class Stage {
       if (a && dt > 0) { this.vfx.aura(q.x - q.face * 0.4, 0.7, HUES[q.id]); if (Math.random() < 0.5) this.vfx.dust(q.x - q.face * 0.4, 1, 3); }
     });
   }
+  private even = false; /** behind the versus card: everything is drawn, whatever the tier */ private warming = false;
   private draw(): void {
-    this.renderer.shadowMap.needsUpdate = true;
-    if (!this.filming) this.mirror.render(this.renderer, this.scene, this.cam);
-    this.renderer.render(this.scene, this.cam); this.post.render(this.renderer);
+    // shadows and reflections are soft, so on the light tiers they take turns
+    const turns = this.gov.now.turns && !this.warming; this.even = !this.even;
+    this.renderer.shadowMap.needsUpdate = this.arena.casts && (!turns || this.even || !this.arena.sun.shadow.map);
+    // one walk through the scene for both pictures
+    this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
+    if (!this.filming && (!turns || !this.even)) this.mirror.render(this.renderer, this.scene, this.cam);
+    this.renderer.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true; this.post.render(this.renderer);
   }
 
   /** the final boss shows his true form: a blow of light for the clap, for the arms and for the giant */

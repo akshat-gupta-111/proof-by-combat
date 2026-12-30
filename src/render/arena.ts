@@ -104,7 +104,7 @@ export class Arena {
   private build(id: FighterId): Built {
     const v = VENUES[id](), group = new THREE.Group(), L = LOOK[id], light: FloorLight = { uGloss: { value: L.gloss }, uWet: { value: L.wet }, tGlow: { value: null }, uGlow: { value: 0 } };
     if (L.glow) { const e = canvasTex(1024, 1024, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 1024); L.glow!(c, 1024); }); e.wrapS = e.wrapT = THREE.RepeatWrapping; light.tGlow.value = e; }
-    const map = canvasTex(1024, 1024, (c) => v.floor(c, 1024)); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(...v.repeat);
+    const map = canvasTex(1024, 1024, (c) => v.floor(c, 1024)); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(...v.repeat); if (this.quality.fog < 10) map.anisotropy = 2; // chosen when the place is built: changing it later would send the picture to the card again
     const depth = 26 - v.far, floor = new THREE.Mesh(new THREE.PlaneGeometry(46, depth).rotateX(-Math.PI / 2).translate(0, 0, 26 - depth / 2), floorMaterial(map, this.mirror, light)); floor.receiveShadow = true; floor.layers.enable(AROUND); group.add(floor);
     map.repeat.y = depth / (46 / v.repeat[0]) * 1; // square texels whatever the depth
     const solid = (g: Geo[], m: THREE.Material, cast: boolean) => { if (!g.length) return; const o = new THREE.Mesh(mergeGeometries(g), m); o.castShadow = cast; o.receiveShadow = m === this.mat; o.matrixAutoUpdate = false; group.add(o); reflect(o); };
@@ -166,10 +166,13 @@ export class Arena {
     const step = 23 / 1024, sx = Math.round(x / step) * step;
     this.sun.position.set(sx - 6.5, 11, 7.5); this.sun.target.position.set(sx, 0, -1);
   }
+  private shaded = true;
+  /** must the shadows be drawn again? Without shadows once is enough. */
+  get casts(): boolean { return this.shaded || !this.sun.shadow.map; }
   setShadow(size: number): void {
-    const on = size > 0, sh = this.sun.shadow;
-    if (sh.mapSize.x !== size && on) { sh.mapSize.set(size, size); sh.map?.dispose(); sh.map = null; }
-    this.sun.castShadow = on;
+    // the light always counts as one with a shadow. Switching that off would make every material compile again, in the middle of a fight
+    const s = size || 256, sh = this.sun.shadow; this.shaded = size > 0; this.sun.castShadow = true; sh.intensity = size > 0 ? 1 : 0;
+    if (sh.mapSize.x !== s) { sh.mapSize.set(s, s); sh.map?.dispose(); sh.map = null; }
   }
 
   update(clock: number, timeLeft: number): void {

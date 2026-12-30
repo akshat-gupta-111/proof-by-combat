@@ -8,7 +8,7 @@ export const reflect = (o: THREE.Object3D): void => o.traverse((c) => c.layers.e
 
 /** Planar mirror for the ground plane y = 0, rendered at a fraction of the screen resolution. */
 export class Mirror {
-  readonly uniforms = { tMirror: { value: null as THREE.Texture | null }, uMirror: { value: new THREE.Matrix4() }, uShine: { value: 0 }, tNoise: { value: noiseTexture() } };
+  readonly uniforms = { tMirror: { value: null as THREE.Texture | null }, uMirror: { value: new THREE.Matrix4() }, uShine: { value: 0 }, /** 0: the short version of the floor, for the lightest tier */ uFine: { value: 1 }, tNoise: { value: noiseTexture() } };
   private rt = new THREE.WebGLRenderTarget(4, 4, { samples: 0, stencilBuffer: false, generateMipmaps: false });
   private cam = new THREE.PerspectiveCamera(); private scale = 0;
   private up = new THREE.Vector3(); private dir = new THREE.Vector3(); private at = new THREE.Vector3();
@@ -16,7 +16,7 @@ export class Mirror {
   constructor() { this.cam.layers.set(REFLECT); this.uniforms.tMirror.value = this.rt.texture; }
 
   configure(scale: number, w: number, h: number): void {
-    this.scale = scale; this.uniforms.uShine.value = scale > 0 ? 1 : 0;
+    this.uniforms.uFine.value = scale > 0 ? 1 : 0; this.scale = scale; this.uniforms.uShine.value = scale > 0 ? 1 : 0;
     if (scale > 0) this.rt.setSize(Math.max(8, Math.round(w * scale)), Math.max(8, Math.round(h * scale)));
   }
   render(r: THREE.WebGLRenderer, scene: THREE.Scene, main: THREE.PerspectiveCamera): void {
@@ -45,10 +45,17 @@ export function floorMaterial(map: THREE.Texture, m: Mirror, own: FloorLight): T
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uMirror; varying vec4 vMir; varying vec3 vWp;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wpM = modelMatrix * vec4(transformed, 1.0); vWp = wpM.xyz; vMir = uMirror * wpM;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D tMirror, tGlow; uniform float uShine, uGloss, uWet, uGlow, uEnv, uClock; uniform samplerCube tEnv; varying vec4 vMir; varying vec3 vWp;
+      uniform sampler2D tMirror, tGlow; uniform float uShine, uFine, uGloss, uWet, uGlow, uEnv, uClock; uniform samplerCube tEnv; varying vec4 vMir; varying vec3 vWp;
       uniform sampler2D tNoise;`)
       .replace('#include <opaque_fragment>', `
-      {
+      if (uFine < 0.5) { // one look at the noise and one at the place instead of ten
+        float pool = textureLod(tNoise, vWp.xz * 0.043 + 0.31, 0.0).r, edge = mix(0.66, 0.5, uWet), wet = smoothstep(edge, edge + 0.035, pool);
+        vec3 toEye = normalize(cameraPosition - vWp); float fres = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 4.0), lum = dot(diffuseColor.rgb, vec3(0.33));
+        vec3 refl = min(textureLod(tEnv, reflect(-toEye, vec3(0.0, 1.0, 0.0)), mix(mix(3.8, 0.9, uGloss), 0.5, wet)).rgb, vec3(1.2)) * uEnv;
+        float k = mix(uGloss * (0.13 + 0.62 * fres), 0.26 + 0.66 * fres, wet) * mix(1.0, smoothstep(0.02, 0.22, lum + wet), 0.7);
+        outgoingLight = mix(outgoingLight * mix(1.0, 0.62, wet), refl, k * 0.8);
+        if (uGlow > 0.0) outgoingLight += texture2D(tGlow, vMapUv).rgb * uGlow;
+      } else {
         float pool = texture2D(tNoise, vWp.xz * 0.043 + 0.31).r, edge = mix(0.66, 0.5, uWet), wet = smoothstep(edge, edge + 0.035, pool);
         vec3 toEye = normalize(cameraPosition - vWp); float fres = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 4.0);
         vec2 grain = texture2D(tNoise, vWp.xz * 0.14).gb - 0.5, wave = texture2D(tNoise, vWp.xz * 0.21 + vec2(uClock * 0.021, uClock * -0.017)).gb - 0.5;
