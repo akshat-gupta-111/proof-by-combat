@@ -4,7 +4,7 @@ import type { BoneName, FighterModel } from './model';
 import { ChairView } from './chair';
 import { Garment } from './cloth';
 import { Ragdoll } from './ragdoll';
-import { targetPose, type Pose, type Target } from './poses';
+import { targetPose, type Pose, type Target, STANDS } from './poses';
 import { Limbs, sizeOf } from '../boss/body';
 
 const D = Math.PI / 180;
@@ -58,7 +58,7 @@ export class FighterView {
     this.flash = Math.max(0, this.flash - dt * 7); this.shake *= Math.exp(-dt * 14); this.squash *= Math.exp(-dt * 11);
     const r = this.model.root, jitter = this.shake * Math.sin(clock * 90);
     r.rotation.set(0, this.yaw, f.tip > 0 && !limp ? Math.sin(clock * 6.5) * 0.13 * Math.min(1, f.tip * 2) : 0);
-    if (this.chair) { r.rotation.x = -this.tilt * D; r.rotation.y += this.turn * f.face * D; this.chair.update(x + f.face * this.fwd, y, f.face, clock, dt * slow); }
+    if (this.chair) { r.rotation.x = -this.tilt * D; r.rotation.y += this.turn * f.face * D; this.chair.update(x + f.face * this.fwd, y, f.face, clock, dt * slow, f.state === 'scene' && f.t > STANDS); }
     r.position.set(x + jitter + f.face * this.fwd, y, 0);
     const vy = f.y > 0 ? Math.min(0.1, Math.abs(f.vy) * 0.008) : 0;
     if (limp) {

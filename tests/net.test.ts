@@ -28,7 +28,7 @@ const told = (seen: GameEvent[], ...types: GameEvent['type'][]) => seen.filter((
 
 describe('going back in time', () => {
   for (const [i, a] of ROSTER.entries()) it(`a saved fight holds everything, so playing on from it gives the same fight again: ${a}`, () => {
-      const b = ROSTER[(i + 5) % ROSTER.length], f = new Fight(a, b, NO_MODS, [ROSTER[(i + 2) % ROSTER.length], ROSTER[(i + 3) % ROSTER.length]]), bots = [new Bot(0, 8, newHabits(), seeded(3 + i)), new Bot(1, 8, newHabits(), seeded(8 + i))];
+      const b = ROSTER[(i + 5) % ROSTER.length], f = new Fight(a, b, { ...NO_MODS, home: ROSTER[i], shared: true, talk: true }, [ROSTER[(i + 2) % ROSTER.length], ROSTER[(i + 3) % ROSTER.length]]), bots = [new Bot(0, 8, newHabits(), seeded(3 + i)), new Bot(1, 8, newHabits(), seeded(8 + i))];
       for (let n = 0; n < 60 * 60 && f.phase !== 'over'; n += 40) {
         const s = f.save(), inputs: [Input, Input][] = []; for (let k = 0; k < 40; k++) { const p: [Input, Input] = [bots[0].think(f), bots[1].think(f)]; inputs.push(p); f.step(...p); }
         const first = JSON.stringify(f), men = [...f.fighters]; f.load(s); expect(JSON.stringify(f.save())).toBe(JSON.stringify(s)); expect(f.fighters[0]).toBe(men[0]); for (const p of inputs) f.step(...p); expect(JSON.stringify(f)).toBe(first); f.drain();

@@ -422,10 +422,21 @@ export function targetPose(f: Fighter, clock: number, last: string): Target {
   if (f.id === 'gupta' && !OUT.has(f.state) && !(f.state === 'recover' && /ult|special/.test(last))) t.pose = { ...t.pose, ...POCKET() };
   return t;
 }
-/** Hawking: whatever happens, he stays in his chair, and it stays upright. It rolls instead of walking, rises instead of jumping, and slides instead of falling. */
+/** when he gets up, on the clock of his film */
+export const STANDS = -2.05;
+/** the surprise: hands on the arm rests, up, and arms wide; later he throws the beginning of everything */
+function risen(t: number): Target {
+  const legs: Pose = { thighL: [-4, 0, 7], shinL: [6, 0, 0], thighR: [5, 0, -7], shinR: [6, 0, 0], y: -0.01, tilt: 0, turn: 0, fwd: 0 };
+  if (t < STANDS) return { rate: 12, pose: { ...SEATED(), spine: [22, 0, 0], chest: [10, 0, 0], head: [6, 0, 0], armR: [6, 0, -14], foreR: [-74, 0, 0], armL: [6, 0, 14], foreL: [-74, 0, 0] } };
+  if (t < STANDS + 0.45) return { rate: 9, pose: { ...legs, spine: [12, 0, 0], chest: [4, 0, 0], head: [10, 0, 0], armR: [-14, 0, -16], foreR: [-30, 0, 0], armL: [-14, 0, 16], foreL: [-30, 0, 0], y: -0.05 } };
+  if (t < 1.4) return { rate: 13, pose: { ...legs, spine: [-6, 0, 0], chest: [-8, 0, 0], neck: [-2, 0, 0], head: [-3, 0, 3], armR: [-34, 0, -66], foreR: [-34, 0, 0], handR: [-30, 0, 0], armL: [-34, 0, 66], foreL: [-34, 0, 0], handL: [-30, 0, 0] } };
+  return { rate: 8, pose: { ...legs, spine: [-4, 0, 0], chest: [-6, 0, 0], head: [-10, 0, 0], armR: [-128, 0, -34], foreR: [-22, 0, 0], armL: [-128, 0, 34], foreL: [-22, 0, 0] } };
+}
+/** Hawking: whatever happens in a fight, he stays in his chair, and it stays upright. Only in his film he gets up. It rolls instead of walking, rises instead of jumping, and slides instead of falling. */
 function seated(f: Fighter, clock: number, t: Target): Target {
   const S = SEATED(), b = Math.sin(clock * 1.7), hold = (q: Pose, rate: number): Target => ({ rate, pose: { ...S, head: IDLE.hawking.head, neck: IDLE.hawking.neck, ...q } });
   switch (f.state) {
+    case 'scene': return risen(f.t);
     case 'idle': return hold({ ...IDLE.hawking, tilt: 0, chest: [2 + b, -3, 3] }, 10);
     case 'move': { const go = Math.sign(f.vx * f.face); return hold({ tilt: go * 5, spine: [go > 0 ? -5 : 2, 0, 0], handR: [-14 * go, 0, 0] }, 12); }
     case 'air': return hold({ tilt: f.vy > 0 ? 14 : -4, head: [-4, 2, 6] }, 12);

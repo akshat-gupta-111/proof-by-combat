@@ -101,7 +101,7 @@ One gauge that every scientist has. **A new scientist gets it automatically: the
 ## Combos
 
 - Patterns, costs and timing: `src/sim/combos.ts`. Names and explanations: `src/meta/combos.ts`. Hints and buttons on screen: `src/combos/hud.ts`. Effects: `src/combos/fx.ts`. Tests: `tests/combos.test.ts`.
-- Every combo starts with a strike and belongs to everybody: nothing to add per character. A miss, a guard or a pause ends it, and the last button costs energy.
+- Every combo starts with a strike. The six in `COMBOS` belong to everybody; `OWN` holds those of one scientist (`who`), so far two each for Hawking and Ramanujan. Always go through `combosOf(id)`. A miss, a guard or a pause ends it, and the last button costs energy.
 - The slow motion that teaches a combo is in `game.ts` (`study`), for solo only. The sim knows nothing about it.
 
 ## The final boss
@@ -118,6 +118,12 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - Emotes: `src/boss/emotes.ts`, a line and a pose each. They play in turn, so none repeats before all have been seen. Add one to `EMOTES` and a case to `flexPose` before the `default`.
 - Seals, speech bubble and hints: `src/boss/hud.ts`. The arrival as cubes: `src/boss/entrance.ts` (picture) and `entry.ts` (words, sounds, skipping). It plays before the match, not before a rematch, and the sim waits for it.
 - He has twenty arms and ten heads, as in the Ramayana. The thousand arms belong to another king, Kartavirya Arjuna. The claps, the change of shape and the storm-cloud colour follow Aranya Kanda 49. The verses are the first of the Shiva Tandava Stotra. The nectar in his navel comes from later tellings: call it a legend.
+
+## Trash talk, last jokes and home advantage
+- **Trash talk** is text only: lines and rival arguments in `src/meta/banter.ts`, shown by `src/ui/talk.ts` (one bubble a side, at most one line every 6.5 s in a fight). The lines are jokes written for this game, never quotations; the science in them is true, and the sages stay dignified. With `mods.talk` the first round waits `INTRO.talk` seconds for the argument; a strike cuts it short.
+- **The last joke** (`src/render/finisher.ts`, `GAGS`) follows the knock-out that decides a match. It is a picture only and cannot touch the rules. For the losers in `GENTLE` it happens beside them.
+- **Home advantage** (`src/sim/home.ts`, `HELP`, numbers in `HOME`) is part of the simulation, without chance. The place helps the fighter who lives there: something comes down on the visitor after a warning, or a spot opens that the owner can use and the visitor can close. In two-player matches (`mods.shared`) it helps both alike. Drawn by `src/render/helper.ts`, told in `HELPS` (`src/meta/places.ts`), used by the CPU in `src/ai/bot.ts`.
+- Everything drawn for these is made in `Stage.warmUp`, so nothing is built during a fight.
 
 ## Rules that keep it working
 
@@ -164,7 +170,7 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - CSS animations may use only `transform` and `opacity`.
 - Static arena geometry is merged into a few meshes. Add detail to the `S`, `C` or `E` arrays, not as separate meshes.
 - Anything first drawn mid-fight causes a stutter. `Stage.warmUp` draws all effects behind the versus card; list new effect kinds in `KINDS` so they are included.
-- Never compile a shader during a fight, also not when quality changes: use a uniform instead of a define. Switching shadows compiles everything again, so tier 0 begins and ends only while `Governor.calm`. Online, a stall on one computer freezes the other as well.
+- Never compile a shader during a fight, also not when quality changes: use a uniform instead of a define. Shadows go and come through `shadow.intensity`, never `castShadow`, and `Stage.warmUp` builds the programs of every tier behind the versus card. Online, a stall on one computer freezes the other as well.
 - Only the two fighters in a match are downloaded. The last three arenas stay in memory.
 
 ### Light, fog and cloth
@@ -215,6 +221,8 @@ It prints win rates and damage per law. Different `SHARD` values play different 
 11. **UI and sound:** a `--<id>` colour in `ui.css` **(not type-checked)**; the selection grids resize themselves. Add sounds to `VOICE` and `LANDS` in `game.ts`, a row in `STRIKE_VOICE`, a piece in `THEMES` and an echo in `ROOM`.
 12. **Tests:** add a test for the physics the scientist teaches (see "the physics each scientist teaches" in `tests/fight.test.ts`), then run the balance command above.
 13. **Cutscenes:** stage their fifteen chapters in `src/story/scenes.ts`, and add a row for them to everybody else's story; `tests/scenes.test.ts` finds missing rows and unknown props.
+
+A new scientist also needs lines in `LINES`, a joke in `GAGS`, and `HELP`, `HELPS` and `THINGS` for the home ground; the type checker names the ones that are missing.
 
 ### Add or change an arena
 Arenas are functions returning a `Venue` in `src/render/venues.ts`, registered in `VENUES`. Its name and year are in `PLACES` in `src/meta/places.ts`. The picture on the location screen is `public/places/<id>.webp` **(not type-checked)**: with `npm run dev` running, take it with `node tools/shoot-places.mjs <id>`.

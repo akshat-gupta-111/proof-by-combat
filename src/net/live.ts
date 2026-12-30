@@ -39,7 +39,9 @@ export function parseLive(raw: string): LiveMsg | null {
     case 'match': {
       const s = d.s as Spec, m = s?.mods; if (!s || !who(s.a) || !who(s.b) || !(s.c === '' || who(s.c)) || !(s.d === '' || who(s.d)) || !who(s.place) || !int(s.sky, 6) || !int(s.aura, 5)) return null;
       if (!m || ![m.gravity, m.energy, m.damage, m.clocks, m.edge].every((q) => num(q, 0.05, 20))) return null; const at = s.at === null ? null : tidyAt(s.at); if (s.at !== null && !at) return null;
-      return { t: 'match', s: { a: s.a, b: s.b, c: s.c, d: s.d, place: s.place, sky: s.sky, aura: s.aura, gold: s.gold === true, two: s.two === true, at, mods: { gravity: m.gravity, energy: m.energy, damage: m.damage, clocks: m.clocks, edge: m.edge, boss: m.boss === true } } };
+      // `Required`, so that a new modifier cannot be forgotten here
+      const mods: Required<Mods> = { gravity: m.gravity, energy: m.energy, damage: m.damage, clocks: m.clocks, edge: m.edge, boss: m.boss === true, home: who(m.home) ? m.home : null, shared: m.shared === true, talk: m.talk === true };
+      return { t: 'match', s: { a: s.a, b: s.b, c: s.c, d: s.d, place: s.place, sky: s.sky, aura: s.aura, gold: s.gold === true, two: s.two === true, at, mods } };
     }
     case 'in': { const r = d.r; return Array.isArray(r) && r.length % 2 === 0 && r.length <= CHUNK * 2 && r.every((q, i) => (i % 2 ? int(q, MAX_TICKS, 1) : int(q, (1 << 24) - 1))) ? { t: 'in', r: r as number[] } : null; }
     case 'sum': return int(d.n, MAX_TICKS) && int(d.h, 0xffffffff, -0xffffffff) ? { t: 'sum', n: d.n, h: d.h } : null;

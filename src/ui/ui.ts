@@ -33,6 +33,8 @@ export interface ResultData {
   unlocked: FighterId | null; gold: boolean; next: string; primary: string;
   /** the fighter's experience before and after, unless it was a trial; and the second way on after winning somebody over */
   exp: { from: number; to: number } | null; other: string;
+  /** what the two have to say about it, ready to show */
+  words: string;
   /** what really happened, after a story chapter, and the end of the story after the last one */
 }
 
@@ -132,7 +134,8 @@ export class UI {
     const a = answerTo(t.law); this.warn.dataset.side = String(t.side); this.warn.style.color = LAW_COLOR[t.law];
     this.warn.innerHTML = `${glyph(t.law)}<span>${LAW_LABEL[t.law]}</span>${t.hint ? `<u>Answer with ${glyph(a)} ${LAW_LABEL[a]}</u>` : ''}`; this.warn.classList.add('show');
   }
-  caption(main: string, sub: string, color: string, side: Side | null): void {
+  caption(main: string, sub: string, color: string, side: Side | null, high = false): void {
+    this.cap.classList.toggle('high', high);
     const x = side === null ? '-50%' : side ? '-34%' : '-66%';
     this.cap.style.setProperty('--c', color); this.cap.innerHTML = `<small></small><b></b>`; $('small', this.cap).textContent = main; $('b', this.cap).textContent = sub;
     this.cap.getAnimations().forEach((a) => a.cancel());
@@ -148,8 +151,8 @@ export class UI {
     const d = side ? 1 : -1; e.animate([{ opacity: 0, transform: `translateX(calc(-50% + ${d * 30}px))` }, { opacity: 1, transform: 'translateX(-50%)', offset: 0.1 }, { opacity: 1, transform: 'translateX(-50%)', offset: 0.85 }, { opacity: 0, transform: 'translateX(-50%)' }], { duration: 2300, easing: 'ease-out' });
   }
   /** Title card of a special's cutscene: the invention, its formula or verse, and what it means. */
-  film(id: FighterId | null): void {
-    this.app.classList.toggle('filming', !!id); const e = this.filmEl; e.getAnimations().forEach((a) => a.cancel()); if (!id) return;
+  film(id: FighterId | null, quiet = false): void {
+    this.app.classList.toggle('filming', !!id); const e = this.filmEl; e.getAnimations().forEach((a) => a.cancel()); if (!id || quiet) return;
     const L = LAWS[`${id}.special`]; e.style.setProperty('--c', `var(--${id})`); e.innerHTML = '<b></b><span></span><small></small>'; $('b', e).textContent = L.move; const s = $('span', e); s.textContent = L.chant?.deva ?? L.formula; if (L.chant) s.lang = 'sa'; else s.className = 'f'; $('small', e).textContent = L.chant ? `${L.chant.say}. ${L.chant.from}` : `${L.name}, ${L.year}. ${L.plain}`;
     this.cap.getAnimations().forEach((a) => a.cancel()); this.verseEl.getAnimations().forEach((a) => a.cancel());
     e.animate([{ opacity: 0, transform: 'translateX(-50%) translateY(24px)' }, { opacity: 0, transform: 'translateX(-50%) translateY(24px)', offset: 0.2 }, { opacity: 1, transform: 'translateX(-50%)', offset: 0.28 }, { opacity: 1, transform: 'translateX(-50%)', offset: 0.93 }, { opacity: 0, transform: 'translateX(-50%)' }], { duration: 4400 });
@@ -272,7 +275,7 @@ export class UI {
     const near = !d.won && d.foeHp <= 25 ? `${foe} survived with ${Math.max(1, Math.round(d.foeHp))}% health.` : '';
     const line = d.won ? (d.streak > 1 ? `${d.streak} wins in a row${d.streak === d.best && d.streak > 2 ? ', your best run yet' : ''}.` : `${foe} concedes the point.`) : near || `${foe} takes this one.`;
     const prog = (r: number) => (rankOf(r) === last ? 1 : (r % 100) / 100);
-    const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New on your team</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
+    const v = this.sheet('Result', `${d.unlocked ? `<div class="joins" style="--c:var(--${d.unlocked})"><i ${portrait(d.unlocked)}></i><div><small>New on your team</small><h2>${NAME[d.unlocked]} joins you</h2><p>${BIO[d.unlocked].style}. ${LAWS[`${d.unlocked}.ult`].plain}</p></div></div>` : `<h2>${d.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${line} ${d.tip}</p>`}${d.words}${d.gold ? `<p class="sub goldline">Three counter-proofs in one match: ${NAME[d.me]} earns the gold outfit.</p>` : ''}
       <div class="row">${up ? `Promoted to ${RANKS[r1]}` : RANKS[r1]}<span>${d.after - d.before >= 0 ? '+' : '−'}${Math.abs(d.after - d.before)} rating</span></div><div class="meter"><i style="transform:scaleX(${up ? 0 : prog(d.before)})"></i></div>
       ${d.exp ? expRow(d.me, d.exp) : ''}
       ${up && UNLOCKS[r1] ? `<p class="sub">${UNLOCKS[r1]}.</p>` : ''}${d.next ? `<p class="sub">${d.next}</p>` : ''}${d.eased ? '<p class="sub">The CPU will ease off a notch next match.</p>' : ''}

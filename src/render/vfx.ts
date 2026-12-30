@@ -146,12 +146,12 @@ export class Vfx {
   prewarm(ids: FighterId[], draw: () => void, formulas: [string, string][]): THREE.Texture[] {
     const kinds = ids.flatMap((id) => KINDS[id]);
     const ps = kinds.map((k) => this.take(k));
-    for (const p of ps) p.o.visible = true;
+    for (const p of ps) { p.o.traverse((q) => { q.userData.seen = [q.visible, q.frustumCulled]; q.visible = true; q.frustumCulled = false; }); p.o.visible = true; } // parts that only show later in the attack too
     for (const q of [...this.rings, ...this.stars]) q.m.visible = true; for (const q of this.cracks) q.m.visible = true;
     this.sparks(0, 1, 4, 2, FIRE); this.parts.update(0.001); this.bodies.rubble(0, 3, 1); this.bodies.update(1 / 60); for (const s of this.signs) s.s.visible = true;
     const tex = formulas.map(([t, c]) => this.formulaTexture(t, c)); this.signs[0].s.material.map = tex[0]; this.signs[0].s.material.needsUpdate = true;
     draw();
-    for (const p of ps) { p.o.visible = false; p.free = true; }
+    for (const p of ps) { p.o.traverse((q) => { [q.visible, q.frustumCulled] = q.userData.seen as [boolean, boolean]; }); p.o.visible = false; p.free = true; }
     for (const q of this.rings) q.m.visible = false; this.clear(); return tex;
   }
 
@@ -269,6 +269,11 @@ export class Vfx {
   }
   /** a hand-lettered sound effect, slammed over the hit */
   word(text: string, color: string, x: number, y: number, w = 2.6): void {
+    const t = this.lettering(text, color);
+    const q = this.words[(this.wi = (this.wi + 1) % this.words.length)]; q.s.material.map = t; q.t = 0; q.w = w; q.s.position.set(x, y, 1.1); q.s.material.rotation = rand(-0.22, 0.22); q.s.visible = true;
+  }
+  /** drawn once and kept; the common ones are made behind the versus card, because lettering takes longer than a frame */
+  lettering(text: string, color: string): THREE.Texture {
     const id = '!' + text + color; let t = this.formulas.get(id);
     if (!t) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d')!; g.translate(256, 132); g.transform(1, -0.12, -0.18, 1, 0, 0);
@@ -276,7 +281,7 @@ export class Vfx {
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 40; g.strokeStyle = '#1a1226'; g.strokeText(text, 0, 0); g.lineWidth = 18; g.strokeStyle = '#fffdf2'; g.strokeText(text, 0, 0); g.fillStyle = color; g.fillText(text, 0, 0);
       t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; this.formulas.set(id, t);
     }
-    const q = this.words[(this.wi = (this.wi + 1) % this.words.length)]; q.s.material.map = t; q.t = 0; q.w = w; q.s.position.set(x, y, 1.1); q.s.material.rotation = rand(-0.22, 0.22); q.s.visible = true;
+    return t;
   }
   hush(): void { for (const s of this.signs) s.t = Math.max(s.t, 1.35); }
   clear(): void { this.parts.clear(); for (const p of this.props) { p.o.visible = false; p.free = true; } this.live.clear(); for (const s of this.stars) s.m.visible = false; for (const c of this.cracks) c.m.visible = false; for (const s of this.signs) s.s.visible = false; for (const w of this.words) w.s.visible = false; }

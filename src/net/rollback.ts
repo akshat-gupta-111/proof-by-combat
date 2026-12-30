@@ -6,7 +6,7 @@ import { checksum, pack, unpack, type Controls } from './protocol';
 export const WINDOW = 15;
 const IDLE = pack({ move: 0, guard: false }), HELD = 7;
 /** What decides a match is shown only once it is certain. Everything else is shown at once, on the best guess. */
-const CERTAIN: ReadonlySet<GameEvent['type']> = new Set(['round', 'fight', 'ko', 'over', 'scene', 'sceneEnd', 'clash', 'clashEnd']);
+const CERTAIN: ReadonlySet<GameEvent['type']> = new Set(['round', 'fight', 'ko', 'over', 'scene', 'sceneGo', 'sceneEnd', 'clash', 'clashEnd', 'home']);
 
 /** Our own controls act this many ticks after they are pressed: one more on a long line, which means fewer corrections.
  *  Never more than two: late buttons are felt at once, a corrected rival hardly. */

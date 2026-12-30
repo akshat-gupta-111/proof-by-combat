@@ -1,8 +1,9 @@
 import { Boss } from './boss';
-import { done, LINK, open, type Btn, type Combo } from './combos';
+import { Home } from './home';
+import { done, LINK, open, type Btn, type Combo, OWN_DO } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
+import { INTRO, PRELUDE, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -19,7 +20,7 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 /** a copy of plain data: numbers, strings, lists and simple objects, which is all a fight is made of */
 const copy = <T>(v: T): T => { if (v === null || typeof v !== 'object') return v; if (Array.isArray(v)) return v.map(copy) as T; const o: Record<string, unknown> = {}; for (const k in v) o[k] = copy(v[k]); return o as T; };
 /** a whole fight at one moment. Two-player matches go back to one of these when the other player did something unexpected. */
-export type Snapshot = Pick<Fight, 'phase' | 'phaseT' | 'round' | 'time' | 'hitstop' | 'tick' | 'winner' | 'fighters' | 'entities' | 'events' | 'clash' | 'scene' | 'aids'> & { nextId: number; buf: [Buffer, Buffer]; spirit: object; boss: object };
+export type Snapshot = Pick<Fight, 'phase' | 'phaseT' | 'round' | 'time' | 'hitstop' | 'tick' | 'winner' | 'fighters' | 'entities' | 'events' | 'clash' | 'scene' | 'aids'> & { nextId: number; buf: [Buffer, Buffer]; spirit: object; boss: object; home: object };
 const NEUTRAL: ReadonlySet<State> = new Set(['idle', 'move', 'guard']);
 /** the final boss cannot take hold of someone in these states */
 const UNHELD: ReadonlySet<State> = new Set(['down', 'getup', 'dead', 'ultcast', 'spcast', 'spdash']);
@@ -44,6 +45,10 @@ export class Fight {
   /** pride, seals and second life of the final boss; only used when `mods.boss` is on */
   readonly boss = new Boss();
   say(e: GameEvent): void { this.events.push(e); }
+  /** what this place does for whoever lives here */
+  readonly home: Home;
+  /** something from the arena hits a fighter. It does no more than it says: no launch, and it cannot be parried */
+  struck(d: Fighter, dmg: number, from: number): void { this.hit(d, this.other(d), dmg, { kb: 3, key: 'strike', heavy: false, noParry: true, from }); }
   /** the running cutscene: whose special it is, and how far along */
   scene: { side: Side; t: number; /** whose film it is: the fighter's own or their teammate's */ who: FighterId; mate: boolean } | null = null;
   /** teammates who have been called and are running in */
@@ -54,6 +59,7 @@ export class Fight {
   private nextId = 1;
 
   constructor(a: FighterId, b: FighterId, readonly mods: Mods = NO_MODS, mates: readonly [FighterId | null, FighterId | null] = [null, null]) {
+    this.home = new Home(mods.home ?? null, !!mods.shared);
     this.fighters = [spawn(a, 0), spawn(b, 1)]; this.fighters.forEach((f, i) => { f.mate = mates[i]; });
     this.events.push({ type: 'round', n: 1 });
   }
@@ -70,12 +76,12 @@ export class Fight {
 
   /** Everything a later tick depends on. A new field of this class belongs here too; a test compares the two. */
   save(): Snapshot {
-    const { phase, phaseT, round, time, hitstop, tick, winner, fighters, entities, events, clash, scene, aids, nextId, buf, spirit, boss } = this;
-    return copy({ phase, phaseT, round, time, hitstop, tick, winner, fighters, entities, events, clash, scene, aids, nextId, buf, spirit, boss });
+    const { phase, phaseT, round, time, hitstop, tick, winner, fighters, entities, events, clash, scene, aids, nextId, buf, spirit, boss, home } = this;
+    return copy({ phase, phaseT, round, time, hitstop, tick, winner, fighters, entities, events, clash, scene, aids, nextId, buf, spirit, boss, home });
   }
   /** Go back to a saved moment. The fighters stay the same objects, because the picture holds on to them. */
   load(s: Snapshot): void {
-    const { fighters, spirit, boss, ...rest } = copy(s); Object.assign(this, rest); this.fighters.forEach((f, i) => Object.assign(f, fighters[i])); Object.assign(this.spirit, spirit); Object.assign(this.boss, boss);
+    const { fighters, spirit, boss, home, ...rest } = copy(s); Object.assign(this, rest); this.fighters.forEach((f, i) => Object.assign(f, fighters[i])); Object.assign(this.spirit, spirit); Object.assign(this.boss, boss); Object.assign(this.home, home);
   }
 
   other(f: Fighter): Fighter { return this.fighters[f.side === 0 ? 1 : 0]; }
@@ -112,7 +118,8 @@ export class Fight {
     for (const q of this.buf) { q.ttl -= DT; if (q.ttl <= 0) q.action = null; if (!q.action && q.next.length) { q.action = q.next.shift()!; q.ttl = 0.25; } }
 
     if (this.phase === 'intro') {
-      if (this.phaseT > 1.9) { this.phase = 'fight'; this.phaseT = 0; this.events.push({ type: 'fight' }); }
+      const talk = this.mods.talk && this.round === 1; if (talk && this.phaseT > 0.4 && this.phaseT < INTRO.talk - 0.5 && this.buf.some((q) => q.action === 'strike')) this.phaseT = INTRO.talk - 0.5;
+      if (this.phaseT > (talk ? INTRO.talk : INTRO.round)) { this.phase = 'fight'; this.phaseT = 0; this.events.push({ type: 'fight' }); }
       this.buf[0].action = this.buf[1].action = null;
       for (const f of this.fighters) f.t += DT;
       return;
@@ -141,6 +148,7 @@ export class Fight {
     this.separate();
     this.stepAids();
     if (!this.scene) this.stepEntities(false);
+    if (!this.scene && !this.clash) this.home.step(this);
 
     if (this.phase === 'fight' && this.time <= 0) {
       const [p, q] = this.fighters;
@@ -228,7 +236,7 @@ export class Fight {
         break;
       }
       case 'link': {
-        const last = done(f.chain); f.vx *= 0.8;
+        const last = done(f.chain, f.id); f.vx *= 0.8;
         if (!f.struck && f.t >= (last ? LINK.last : LINK.hit)) {
           const d = (o.x - f.x) * f.face; f.struck = true;
           if (d < -0.4 || d > LINK.reach || Math.abs(o.y - f.y) > 1.5) this.linked(f, false);
@@ -356,10 +364,13 @@ export class Fight {
   /** the power that the whole pattern was for */
   private finishCombo(f: Fighter, o: Fighter, c: Combo): void {
     const hit = (kb: number, launch: number, extra: { from?: number; stun?: number } = {}) => this.hit(o, f, c.dmg, { kb, key: 'strike', heavy: true, launch, flat: true, ...extra }) === 'hit';
-    const ok = c.id === 'impulse' ? hit(16, 3) : c.id === 'escape' ? hit(1, 10.5) : c.id === 'slow' ? hit(1, 0, { stun: 0.6 }) : c.id === 'induct' ? hit(4, 0, { stun: 0.55 }) : c.id === 'orbit' ? hit(8, 5.5, { from: f.x + f.face * 9 }) : hit(9, 7);
+    const ok = c.id === 'impulse' ? hit(16, 3) : c.id === 'escape' ? hit(1, 10.5) : c.id === 'slow' ? hit(1, 0, { stun: 0.6 }) : c.id === 'induct' ? hit(4, 0, { stun: 0.55 }) : c.id === 'orbit' ? hit(8, 5.5, { from: f.x + f.face * 9 }) : c.id === 'tidal' ? hit(4, 9, { from: f.x + f.face * 9 }) : c.id === 'paradox' || c.id === 'partition' ? hit(4, 0, { stun: 0.55 }) : c.id === 'nested' ? hit(9, 5) : hit(9, 7);
     f.chain = []; f.link = 0; f.landed = false; if (!ok) return;
     if (c.id === 'slow') o.dilate = 2 * this.mods.clocks;
     if (c.id === 'induct') { const e = Math.min(25, o.energy); o.energy -= e; f.energy = Math.min(100, f.energy + e); }
+    if (c.id === 'paradox') { const u = Math.min(OWN_DO.charge, o.ult); o.ult -= u; f.ult = Math.min(100, f.ult + u); }
+    if (c.id === 'partition') o.less = Math.max(o.less, OWN_DO.weaker);
+    if (c.id === 'nested') f.energy = Math.min(100, f.energy + OWN_DO.back);
     this.events.push({ type: 'combo', side: f.side, id: c.id, x: o.x });
   }
 
@@ -383,7 +394,7 @@ export class Fight {
         const chain = f.state === 'strike' && f.combo < 2;
         if (f.state === 'strike' && (!chain || f.t < STRIKES[f.id][f.combo].hit + 0.05)) return;
         // the pattern goes on only from a blow that landed; anything else starts a new one
-        const keep = f.landed && f.link > 0 && open(f.chain).some((c) => c.keys[f.chain.length] === 'strike');
+        const keep = f.landed && f.link > 0 && open(f.chain, f.id).some((c) => c.keys[f.chain.length] === 'strike');
         f.combo = chain || keep ? f.combo + 1 : 0;
         f.face = o.x >= f.x ? 1 : -1;
         f.chain = keep ? [...f.chain, 'strike'] : f.combo === 2 ? [] : ['strike']; f.landed = false; f.link = 1;
@@ -430,8 +441,8 @@ export class Fight {
       const threat = this.threat(o);
       const counter = threat !== null && BEATS[act] === threat;
       if (!counter && f.landed && f.link > 0 && !airborne) {
-        const next: Btn[] = [...f.chain, act], last = done(next);
-        if (last || open(next).length) {
+        const next: Btn[] = [...f.chain, act], last = done(next, f.id);
+        if (last || open(next, f.id).length) {
           if (last && f.energy < last.cost) { this.events.push({ type: 'nope', side: f.side, why: 'energy' }); return; }
           if (last) f.energy -= last.cost;
           f.chain = next; f.landed = false; f.struck = false; f.link = 1; f.combo = 0; f.face = o.x >= f.x ? 1 : -1;
@@ -1176,13 +1187,13 @@ export class Fight {
 
   /** the fight stands still while the cutscene plays */
   private film(f: Fighter, o: Fighter, who: FighterId, mate: boolean): void {
-    this.entities = []; this.clash = null; this.scene = { side: f.side, t: 0, who, mate };
+    this.entities = []; this.clash = null; const pre = PRELUDE[who] ?? 0; this.scene = { side: f.side, t: -pre, who, mate };
     // whoever was still on the way in may be called again
     for (const i of [0, 1] as const) if (this.aids[i]) { this.aids[i] = null; if (!mate || i !== f.side) this.fighters[i].called = false; }
     const mid = clamp((f.x + o.x) / 2, -WALL + 2.2, WALL - 2.2), s = f.face;
     f.x = mid - s * 2.2; o.x = mid + s * 2.2; o.face = s === 1 ? -1 : 1;
     for (const q of this.fighters) { q.law = null; q.vx = q.vy = q.y = 0; q.tip = q.driftT = q.dilate = q.flip = q.numb = q.mute = q.less = q.root = q.loopT = q.shield = 0; }
-    this.set(f, 'scene'); this.set(o, 'caught');
+    this.set(f, 'scene'); this.set(o, 'caught'); f.t = o.t = -pre;
     this.buf[0].action = this.buf[1].action = null;
     this.events.push(mate ? { type: 'scene', side: f.side, who } : { type: 'scene', side: f.side });
   }
@@ -1205,7 +1216,7 @@ export class Fight {
   }
 
   private stepScene(): void {
-    const s = this.scene!; s.t += DT;
+    const s = this.scene!, before = s.t < 0; s.t += DT; if (before && s.t >= 0) this.events.push({ type: 'sceneGo', side: s.side, who: s.who });
     for (const f of this.fighters) f.t += DT;
     this.buf[0].action = this.buf[1].action = null;
     if (s.t < SCENE_TIME) return;
@@ -1261,7 +1272,7 @@ export class Fight {
   private nextRound(): void {
     const w = this.fighters.find((f) => f.wins >= 2);
     if (w) { this.phase = 'over'; this.phaseT = 0; this.winner = w.side; this.events.push({ type: 'over', winner: w.side }); return; }
-    this.round++; this.boss.round(); this.phase = 'intro'; this.phaseT = 0; this.time = ROUND_TIME; this.entities = []; this.hitstop = 0;
+    this.round++; this.boss.round(); this.home.round(); this.phase = 'intro'; this.phaseT = 0; this.time = ROUND_TIME; this.entities = []; this.hitstop = 0;
     this.fighters = this.fighters.map((f) => ({ ...spawn(f.id, f.side), wins: f.wins, ult: f.ult, special: f.special, mate: f.mate, called: f.called, energy: Math.max(40, f.energy * 0.5), castId: f.castId })) as [Fighter, Fighter];
     this.buf = [{ action: null, ttl: 0, next: [] }, { action: null, ttl: 0, next: [] }];
     this.events.push({ type: 'round', n: this.round });

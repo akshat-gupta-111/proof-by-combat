@@ -41,7 +41,7 @@ Inside `src/render`: `director.ts` runs the camera and its cinematic shots, `phy
 **Adding a scientist, arena or law:** follow the checklists in [CLAUDE.md](CLAUDE.md).
 
 ## Roster and arenas
-Sixteen fighters (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), five attacks (`src/meta/laws.ts`), effects (`src/render/attacks.ts`) and a special move with its own cutscene (`src/render/cutscene.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**.
+Sixteen fighters (`src/meta/roster.ts`), each with a home arena (`src/render/venues.ts`), five attacks (`src/meta/laws.ts`), effects (`src/render/attacks.ts`) and a special move with its own cutscene (`src/render/cutscene.ts`). The player picks the fight location before each new pairing; in a two-player match the host does. Keys can be changed under **Controls**. Every home arena helps the scientist who lives there, rivals trade jokes before, during and after a fight, and each winner has a silly last joke.
 A new player chooses any of fifteen characters and plays that character's story, fifteen chapters each (`src/meta/stories.ts`). Every rival beaten in a story joins the team, and the final boss waits at the end. `/?vs=tesla` is a challenge link to any rival; in development `&as=curie` also picks your fighter.
 
 ## Statistics

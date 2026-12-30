@@ -6,7 +6,7 @@ import { defaultKeys, tidyKeys, type Keys } from './controls';
 import { LAWS } from './laws';
 import type { Sky } from '../render/arena';
 import { MAX_LEVEL } from './exp';
-import { COMBOS, type ComboId } from '../sim/combos';
+import { ALL, type ComboId } from '../sim/combos';
 
 const KEY = 'proof-by-combat/1';
 export interface Save {
@@ -62,7 +62,7 @@ export function loadSave(): Save {
     if (typeof raw.daily === 'string') d.daily = raw.daily;
     d.coached = raw.coached === true; d.keys = tidyKeys(raw.keys);
     if (raw.laws && typeof raw.laws === 'object') d.laws = Object.fromEntries(Object.entries(raw.laws).filter(([k, v]) => k in LAWS && Number.isFinite(v))) as Save['laws'];
-    if (raw.combos && typeof raw.combos === 'object') for (const { id } of COMBOS) if (Number.isFinite(raw.combos[id]) && raw.combos[id]! > 0) d.combos[id] = raw.combos[id];
+    if (raw.combos && typeof raw.combos === 'object') for (const { id } of ALL) if (Number.isFinite(raw.combos[id]) && raw.combos[id]! > 0) d.combos[id] = raw.combos[id];
     if (raw.habits) for (const k of Object.keys(d.habits) as (keyof Habits)[]) if (Number.isFinite(raw.habits[k])) d.habits[k] = raw.habits[k];
     if (raw.chapters && typeof raw.chapters === 'object') for (const id of ROSTER) { const n = raw.chapters[id]; if (Number.isInteger(n) && n! > 0 && n! <= TALE) d.chapters[id] = raw.tale === TALE ? n : Math.min(n!, TALE - 3); }
     // Gupta Ji's story used to be told by whom he had won over

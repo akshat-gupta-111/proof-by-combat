@@ -3,7 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { spiritBurst, spiritFlames } from '../spirit/fx';
 import { comboBurst, comboFormulas } from '../combos/fx';
 import { Fight } from '../sim/fight';
-import type { EntityKind, Fighter, FighterId, GameEvent, Law, Side } from '../sim/types';
+import type { EntityKind, Fighter, FighterId, GameEvent, Law, Side, State } from '../sim/types';
 import { LAWS, LAW_COLOR } from '../meta/laws';
 import { Arena, type Sky } from './arena';
 import { detail } from './toon';
@@ -14,6 +14,8 @@ import { Mirror } from './mirror';
 import { BIG, Director } from './director';
 import { Entrance } from '../boss/entrance';
 import { Mantra, SHOW } from '../boss/body';
+import { Finisher, GAG_START } from './finisher';
+import { Helper } from './helper';
 import { Cutscene } from './cutscene';
 import { GuptaKit } from './gupta';
 import { Arms } from './arms';
@@ -25,20 +27,22 @@ import { CYAN, FIRE, glsl, HUES, ICE, Vfx, VIOLET } from './vfx';
 const LAW_HUE: Record<Law, number[]> = { force: FIRE, field: VIOLET, frame: CYAN };
 
 /** colour of the ground ring each landing leaves behind */
+/** nothing important is happening: a good moment to change the picture quality */
+const CALM: ReadonlySet<State> = new Set(['idle', 'move', 'guard', 'win', 'dead']);
 const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularity: 0xa66bff, water: 0x6ad8ff, sea: 0x4aa8ff, wave: 0xff7ac8, glow: 0x6af07a, rotor: 0xa88aff, coil: 0xc8b8ff, burst: 0xffcf5a, symmetry: 0xffe08a, nobel: 0xffd24a, mirrors: 0xffc04a, eclipse: 0x7a96ff, circle: 0x7a96ff, pull: 0xffa53a, bees: 0xffc22a, smoke: 0x84e8a4, kit: 0x84e8a4, om: 0xffc44a, limbs: 0xffc44a, peak: 0xffb050, heads: 0xff5a2a, maya: 0xffa050, quake: 0xff8a3a, radiation: 0xffa050, horizon: 0xc58bff, drag: 0xc58bff, evaporate: 0xc58bff, series: 0xff6a8c, taxicab: 0xffc45a, fraction: 0xff8aa0, pages: 0xff8aa0 };
 
 /** Owns the renderer, camera and everything visible. Reads the sim, never writes to it. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; private helper: Helper; readonly finisher: Finisher; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Map<FighterId, number>();
   private views: FighterView[] = [];
   /** the teammates, out of sight until they are called; `out` is the time left to get away after a blocked blow */
   private mates: ({ v: FighterView; p: Fighter; out: number } | null)[] = [null, null];
   readonly director = new Director(this.cam); private clock = 0; private aspect = 1;
   private overlay: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private invert: THREE.Mesh;
   private lines = 0; private flash = 0; private flashColor = new THREE.Color(1, 1, 1); private inv = 0; private dim = 0;
-  readonly gov = new Governor(); private mirror = new Mirror(); private post = new Post(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
+  gov!: Governor; private mirror = new Mirror(); private post = new Post(); private bodies = new PropWorld(); private gravity = 1; private w = 1; private h = 1;
   set menu(v: boolean) { this.director.menu = v; }
   /** frame only the player's fighter while they choose one */
   set solo(v: boolean) { this.director.solo = v; }
@@ -49,8 +53,9 @@ export class Stage {
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+    const gl = this.renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info'); this.gov = new Governor(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     const sm = this.renderer.shadowMap; sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = false;
-    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit); this.mantra = new Mantra(this.scene);
+    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit); this.mantra = new Mantra(this.scene); this.helper = new Helper(this.scene); this.finisher = new Finisher(this.scene, this.vfx.emit);
     this.bodies.onBreak = (x, y) => { this.vfx.dust(x, 9, 4, y); this.vfx.sparks(x, y, 8, 6, [0xe0a060, 0xb87838, 0xffe0a8]); this.onSmash(); };
     const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.overlay = new THREE.Mesh(tri, new THREE.ShaderMaterial({
@@ -94,14 +99,20 @@ export class Stage {
   ready(...who: (FighterId | null)[]): boolean { return who.every((id) => id === null || this.warm.has(id)); }
   /** Draw everything the match can show once, behind the versus card, so nothing is first used mid-fight. */
   warmUp(...who: (FighterId | null)[]): void {
-    const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && !this.warm.has(id)); if (!ids.length) return;
-    for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
+    this.helper.build(this.arena.home); const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && (this.warm.get(id) ?? 0) < this.models.get(id)!.length); if (!ids.length) return;
+    // both of them, when somebody meets themselves, and the simple shadow that only the lowest tier shows
+    for (const id of ids) { const all = this.models.get(id)!; for (const m of all) { m.root.visible = true; m.shadow.userData.was = m.shadow.visible; m.shadow.visible = true; } this.warm.set(id, all.length); }
+    // the programs for reflections and glow too, even if this tier does without them: a later tier may not
+    this.warming = true; if (!this.gov.now.mirror) this.mirror.configure(0.1, this.w, this.h); if (!this.post.on) { this.post.on = true; this.post.resize(64, 64); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
-    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
+    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas(ids)));
     this.arms.prewarm(ids, (id) => this.models.get(id)![0], () => this.draw()); this.film.prewarm(ids, () => this.draw()); if (ids.includes('ravan')) { this.entrance.prewarm(() => this.draw()); this.mantra.prewarm(() => this.draw()); } if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
+    this.helper.prewarm(this.arena.home, () => this.draw()); tex.push(...this.finisher.prewarm(ids, () => this.draw()));
+    if (!this.reduced) for (const w of ['KRAK!', 'BAM!', 'WHAM!']) for (const c of ['#ff5a36', LAW_COLOR.force, LAW_COLOR.field, LAW_COLOR.frame]) tex.push(this.vfx.lettering(w, c));
+    if (!this.reduced) tex.push(this.vfx.lettering('BOOM!', LAW_COLOR.ult), this.vfx.lettering('BOOM!', LAW_COLOR.special));
     for (const t of tex) this.renderer.initTexture(t);
-    this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
-    this.views.forEach((v) => (v.model.root.visible = true));
+    this.invert.visible = false; this.arena.dim = 0; for (const id of ids) for (const m of this.models.get(id)!) { m.root.visible = false; m.shadow.visible = m.shadow.userData.was as boolean; }
+    this.views.forEach((v) => (v.model.root.visible = true)); this.warming = false; this.resize();
   }
   private inside = false; /** steps of the great change that have been marked with a burst */ private burst = 0;
   get place(): { name: string; place: string } { return this.arena.venue; }
@@ -121,7 +132,7 @@ export class Stage {
       if (!p.mate) return null; const m = next(p.mate), v = new FighterView(m), q = new Fight(p.mate, p.mate).fighters[p.side]; m.cel.userData.gold.value = m.cel.userData.aura.value = 0; v.reset(q); return { v, p: q, out: 0 };
     });
     this.bodies.reset();
-    this.vfx.clear(); this.mantra.hide(); this.director.reset(); this.lines = this.flash = 0;
+    this.vfx.clear(); this.helper.clear(); this.finisher.clear(); this.mantra.hide(); this.director.reset(); this.lines = this.flash = 0;
   }
 
   private resize(): void {
@@ -202,7 +213,13 @@ export class Stage {
       case 'absorb': v.ring(e.x, e.y, 1.7, 0xffe08a, { face: true, life: 0.35 }); v.charge(f.fighters[e.side].x, 1.2, HUES.noether, 16); break;
       case 'clash': v.hush(); this.lines = 1; break;
       case 'clashEnd': this.punch(0xffffff, 0.9); { const m = (f.fighters[0].x + f.fighters[1].x) / 2; v.ring(m, 1.3, 5, 0xffffff, { face: true, life: 0.5 }); v.debrisBurst(m, 24, 9); this.bodies.blast(m, 0.8, 15, 8); v.dust(m, 20, 8); } break;
-      case 'round': this.views.forEach((q, i) => q.reset(f.fighters[i])); v.clear(); this.bodies.reset(); break;
+      case 'home': {
+        if (e.what === 'land' || e.what === 'take' || e.what === 'gone') this.helper.done(e.what, e.side);
+        if (e.what === 'land') { v.dust(e.x, 12, 5); v.crack(e.x, 2.2); v.ring(e.x, 0, 2.2, 0xffb050, { life: 0.4 }); this.bodies.blast(e.x, 0.3, 8, 5); this.director.shake(0.35); } else if (e.what === 'take') { v.ring(e.x, 0, 2.4, 0x7affc8, { life: 0.5 }); v.sparks(e.x, 1.1, 20, 7, [0xffffff, 0x7affc8, 0xffe08a]); } else if (e.what !== 'gone') v.ring(e.x, 0, 1.8, e.what === 'warn' ? 0xff4a32 : 0x7affc8, { life: 0.5 });
+        break;
+      }
+      case 'ko': { const w = f.fighters[e.loser ? 0 : 1]; if (w.wins >= 2) this.last = { by: w.id, side: e.loser }; break; }
+      case 'round': this.last = null; this.finisher.clear(); this.helper.clear(); this.views.forEach((q, i) => q.reset(f.fighters[i])); v.clear(); this.bodies.reset(); break;
       default: break;
     }
   }
@@ -215,7 +232,7 @@ export class Stage {
   slip: [number, number, number, number] | null = null;
   render(f: Fight, prev: [number, number, number, number], alpha: number, dt: number, realMs: number): void {
     this.clock += dt; const c = this.clock, v = this.vfx, held = f.hitstop > 0;
-    this.gov.calm = this.director.menu || f.phase !== 'fight'; if (this.gov.sample(realMs)) { this.configure(); this.resize(); }
+    if (this.gov.sample(realMs, !held && !f.scene && !f.clash && !f.entities.length && f.fighters.every((p) => CALM.has(p.state)))) { this.configure(); this.resize(); }
     f.fighters.forEach((p, i) => {
       const s = this.slip, x = (Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha) + (s ? s[i * 2] : 0), y0 = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha, y = s ? Math.max(0, y0 + s[i * 2 + 1]) : y0;
       const foe = f.fighters[1 - i]; this.views[i].watch(foe.y - p.y, Math.abs(foe.x - p.x)); this.views[i].update(p, x, y, dt, c, held);
@@ -233,6 +250,8 @@ export class Stage {
     if (!loco) this.bodies.loco(null);
     if (dt > 0 && !f.scene) this.weather(dt);
     v.sync(f.entities, c, dt); v.update(dt, this.cam);
+    this.helper.group.visible = !this.filming && !this.playing; this.helper.update(f.scene || this.filming || this.playing ? null : f.home.place, f.scene ? null : f.home.now, c, dt);
+    if (this.last && f.phase === 'ko' && f.phaseT > GAG_START) { const l = this.last; this.last = null; this.finisher.start(l.by, f.fighters[l.side].id, this.views[l.side], l.side); } this.finisher.update(dt, c);
     this.arena.update(c, f.time);
     this.views.forEach((w, i) => { w.model.bones.head.getWorldPosition(this.director.heads[i]); this.director.heads[i].y += 0.1; });
     this.director.tall = Math.max(this.views[0].size, this.views[1].size); this.director.update(f, c, realMs / 1000);
@@ -268,10 +287,15 @@ export class Stage {
       if (a && dt > 0) { this.vfx.aura(q.x - q.face * 0.4, 0.7, HUES[q.id]); if (Math.random() < 0.5) this.vfx.dust(q.x - q.face * 0.4, 1, 3); }
     });
   }
+  private even = false; /** behind the versus card: everything is drawn, whatever the tier */ private warming = false;
   private draw(): void {
-    this.renderer.shadowMap.needsUpdate = true;
-    if (!this.filming) this.mirror.render(this.renderer, this.scene, this.cam);
-    this.renderer.render(this.scene, this.cam); this.post.render(this.renderer);
+    // shadows and reflections are soft, so on the light tiers they take turns
+    const turns = this.gov.now.turns && !this.warming; this.even = !this.even;
+    this.renderer.shadowMap.needsUpdate = this.arena.casts && (!turns || this.even || !this.arena.sun.shadow.map);
+    // one walk through the scene for both pictures
+    this.scene.updateMatrixWorld(); this.scene.matrixWorldAutoUpdate = false;
+    if (!this.filming && (!turns || !this.even)) this.mirror.render(this.renderer, this.scene, this.cam);
+    this.renderer.render(this.scene, this.cam); this.scene.matrixWorldAutoUpdate = true; this.post.render(this.renderer);
   }
 
   /** the final boss shows his true form: a blow of light for the clap, for the arms and for the giant */
@@ -280,7 +304,7 @@ export class Stage {
     while (this.burst < at.length && t >= at[this.burst]) { const n = this.burst++, big = n === 4; if (big || !n) v.ring(p.x, big ? 0 : 1.3, big ? 7 : 1.6, big ? 0xff5a2a : 0xffc23a, { face: !big, life: 0.4 }); v.sparks(p.x, 1.5, big ? 60 : 9, big ? 15 : 6, HUES.ravan); this.director.shake(big ? 1 : 0.4); if (big) this.lines = 1.1; if (big) { v.crack(p.x, 6); v.debrisBurst(p.x, 30, 11); this.punch(0xffa050, 0.7); this.bodies.blast(p.x, 0.3, 18, 9); } }
   }
   /** petals, embers or snow, a handful at a time across the picture */
-  private airT = 0;
+  private airT = 0; /** a decided match, waiting for its last joke */ private last: { by: FighterId; side: Side } | null = null;
   private weather(dt: number): void {
     const a = this.arena.venue.air; if (!a || this.reduced || this.gov.tier === 0) return; this.airT += dt;
     while (this.airT > 0.07) { this.airT -= 0.07; const x = this.cam.position.x + (Math.random() - 0.5) * 17, up = a.fall < 0, z = 1.5 - Math.random() * 7; this.vfx.emit({ x, y: up ? Math.random() * 2 : 1 + Math.random() * 5.5, z, vx: (Math.random() - 0.35) * 0.7, vy: -a.fall * (0.6 + Math.random() * 0.8), vz: 0, life: 3.2, s0: a.size * (0.7 + Math.random() * 0.8), s1: a.size * 0.5, str: up ? 1 : 1.7, a: 0.95, add: up ? 0.8 : 0 }, a.colors[(Math.random() * a.colors.length) | 0]); }

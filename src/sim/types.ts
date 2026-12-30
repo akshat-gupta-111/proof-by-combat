@@ -106,12 +106,14 @@ export interface Entity {
   ox: number; amp: number; hits: number;
 }
 
+import type { HomeEvent } from './home';
 import type { SpiritEvent } from './spirit';
 /** how a seal on the final boss's nectar can break */
 export type SealWhy = 'pride' | 'counter' | 'parry' | 'grip';
 export type Phase = 'intro' | 'fight' | 'ko' | 'over';
 
 export type GameEvent =
+  | HomeEvent
   | { type: 'round'; n: number }
   | { type: 'fight' }
   | { type: 'cast'; side: Side; law: Law; countering: boolean }
@@ -122,6 +124,7 @@ export type GameEvent =
   /** the special connected: both computers play the cutscene for SCENE_TIME while the fight stands still */
   | { type: 'scene'; side: Side; /** the teammate, when it is their film */ who?: FighterId }
   | { type: 'assist'; side: Side; who: FighterId }
+  | { type: 'sceneGo'; side: Side; /** the prelude is over */ who: FighterId }
   | { type: 'sceneEnd'; side: Side }
   | { type: 'heal'; side: Side; amount: number }
   | { type: 'hit'; side: Side; by: Side; dmg: number; x: number; y: number; heavy: boolean; key: LawKey | 'strike'; dir: number; ko: boolean }
@@ -165,5 +168,5 @@ export type GameEvent =
   | { type: 'over'; winner: Side };
 
 /** `edge` multiplies what side 0 deals: the player's experience, solo only */
-export interface Mods { gravity: number; energy: number; damage: number; clocks: number; edge: number; /** the final boss on side 1: rises once a round, thinks faster */ boss: boolean }
+export interface Mods { gravity: number; energy: number; damage: number; clocks: number; edge: number; /** the final boss on side 1: rises once a round, thinks faster */ boss: boolean; /** whose home ground this is, and whether it helps both players alike */ home?: FighterId | null; shared?: boolean; /** the first round waits until both have had their say; a strike cuts it short */ talk?: boolean }
 export const NO_MODS: Mods = { gravity: 1, energy: 1, damage: 1, clocks: 1, edge: 1, boss: false };

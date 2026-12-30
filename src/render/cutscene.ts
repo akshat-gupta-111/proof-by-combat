@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fight } from '../sim/fight';
-import { SCENE_TIME } from '../sim/tuning';
+import { PRELUDE, SCENE_TIME } from '../sim/tuning';
 import type { FighterId } from '../sim/types';
 import { SPECTRUM, type Emit, type Glsl } from './attacks';
 import { CHALK, HOLE } from './attacksCosmos';
@@ -267,8 +267,8 @@ export class Cutscene {
     this.pad = glsl(`uniform vec3 c; void main(){ ${RAD} float q=smoothstep(.012,0.,abs(r-.6))+smoothstep(.007,0.,abs(r-.56))+smoothstep(.007,0.,abs(r-.32))+step(.86,sin(a*24.+t*.5))*smoothstep(.03,0.,abs(r-.58))*.8+smoothstep(1.,0.,r)*.22; gl_FragColor=vec4(c*q*k,1.); }`, { c: { value: new THREE.Color() } }); const pq = quad(12, 12, this.pad, true); pq.position.y = 0.04; this.group.add(dome, this.floor, pq); this.group.visible = false; scene.add(this.group);
   }
   private get(id: FighterId): Set { let s = this.sets.get(id); if (!s) { const o = new THREE.Group(); s = { o, ...BUILD[id](this.glsl, o) }; o.visible = false; this.group.add(o); this.sets.set(id, s); } return s; }
-  /** build and compile the films of these scientists while the versus card covers the screen */
-  prewarm(ids: FighterId[], draw: () => void): void { this.group.visible = true; for (const id of ids) { const s = this.get(id); s.o.visible = true; s.tick(2, 0, () => {}); s.o.traverse((q) => { q.userData.cull = q.frustumCulled; q.frustumCulled = false; }); } draw(); for (const id of ids) { const s = this.get(id); s.o.visible = false; s.o.traverse((q) => { q.frustumCulled = q.userData.cull; }); } this.group.visible = false; }
+  /** build and compile the films of these scientists while the versus card covers the screen, also what only shows at another moment */
+  prewarm(ids: FighterId[], draw: () => void): void { this.group.visible = true; for (const id of ids) { const s = this.get(id); s.o.visible = true; s.tick(2, 0, () => {}); s.o.traverse((q) => { q.userData.cull = q.frustumCulled; q.userData.seen = q.visible; q.frustumCulled = false; q.visible = true; }); } draw(); for (const id of ids) { const s = this.get(id); s.o.traverse((q) => { q.frustumCulled = q.userData.cull; q.visible = q.userData.seen; }); s.o.visible = false; } this.group.visible = false; }
   /** the ground melts into the horizon instead of ending in a hard line */
   private paintFloor(L: Look): void { const g = this.floor.geometry, p = g.attributes.position, c = (g.attributes.color as THREE.BufferAttribute | undefined) ?? new THREE.BufferAttribute(new Float32Array(p.count * 3), 3), a = new THREE.Color(L.floor), b = new THREE.Color(L.low), q = new THREE.Color(); for (let i = 0; i < p.count; i++) { q.copy(a).lerp(b, seg(Math.hypot(p.getX(i), p.getZ(i)), 5, 24)); c.setXYZ(i, q.r, q.g, q.b); } g.setAttribute('color', c); c.needsUpdate = true; }
   private relay: Emit = (o, c) => this.emit({ ...o, x: this.mid + o.x * this.dir, vx: (o.vx ?? 0) * this.dir }, c);
@@ -281,8 +281,10 @@ export class Cutscene {
     this.dir = me.x <= foe.x ? 1 : -1; this.mid = (me.x + foe.x) / 2; this.group.position.x = this.mid; s.o.scale.x = this.dir; this.back.uniforms.t.value = clock; tk(this.pad, clock, 0.5 + 0.3 * seg(t, STRIKE, END));
     if (dt > 0 || t < 0.05) s.tick(t, clock, dt > 0 ? this.relay : () => {});
     const far = cam.aspect < 1 ? 1.75 : cam.aspect < 1.4 ? 1.2 : 1; let v: View;
-    if (reduced) v = s.view?.(0.5) ?? [0, 1.9, 9.4, 0, 2.5, -2, 48];
-    else if (t < SHOW) { const u = ease(t / SHOW), H = sc.who === 'patanjali' ? -0.3 : sc.who === 'hawking' ? -0.38 : 0; v = [CX + mix(1.25, 1.9, u), mix(1.72, 0.75, u) + H, mix(1.35, 4.1, u), CX + mix(0, 0.3, u), mix(1.66, 1.55, u) + H, 0, mix(26, 44, u)]; }
+    // before it begins: he gets up, and the camera with him
+    if (t < 0) { const u = ease((t + (PRELUDE[sc.who] ?? 1)) / 1.5); v = [CX + mix(1.5, 2.3, u), mix(1.0, 1.25, u), mix(3.4, 3.9, u), CX + mix(0, 0.5, u), mix(0.95, 1.3, u), 0, 38]; }
+    else if (reduced) v = s.view?.(0.5) ?? [0, 1.9, 9.4, 0, 2.5, -2, 48];
+    else if (t < SHOW) { const u = ease(t / SHOW), H = sc.who === 'patanjali' ? -0.3 : 0; v = [CX + mix(1.25, 1.9, u), mix(1.72, 0.75, u) + H, mix(1.35, 4.1, u), CX + mix(0, 0.3, u), mix(1.66, 1.55, u) + H, 0, mix(26, 44, u)]; }
     else if (t < STRIKE) { const u = ease((t - SHOW) / (STRIKE - SHOW)); v = s.view?.(u) ?? [-1.4 + u * 1.8, 1.5 + u * 0.4, 9.2 - u * 0.5, 0, 2.7, -2, 48]; }
     else { const u = (t - STRIKE) / (END - STRIKE), q = u * u * 0.09; v = [mix(0.5, 0.9, u) + Math.sin(clock * 61) * q, mix(1.0, 0.75, u) + Math.sin(clock * 53) * q, mix(6.4, 4.9, u), VX - 0.35, 1.65, -0.3, mix(50, 44, u)]; }
     const [px, py, pz, lx, ly, lz, fov] = v; cam.position.set(this.mid + (lx + (px - lx) * far) * this.dir, ly + (py - ly) * far, lz + (pz - lz) * far); cam.position.y = Math.max(0.3, cam.position.y); cam.lookAt(this.mid + lx * this.dir, ly, lz); cam.fov = fov; cam.updateProjectionMatrix(); return true;

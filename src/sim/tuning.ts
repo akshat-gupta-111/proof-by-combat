@@ -198,7 +198,13 @@ export const ULT_CINEMATIC = 1.05;
 export const SPECIAL_HP = 50, SPECIAL_DMG = 24, SPECIAL_WINDUP = 0.42, SPECIAL_FREEZE = 0.35, SPECIAL_SPEED = 18, SPECIAL_REACH = 0.36;
 /** the teammate: called once per match, at any health. They run in for `run` seconds at most; a guard pays only for a block, and a miss is lost. Their film deals less than one's own special. */
 export const ASSIST = { call: 0.34, speed: 15, run: 0.8, from: 2.6, dmg: 14, guarded: 20 } as const;
+/** seconds before a round starts, and before the first one when the two have something to say */
+export const INTRO = { round: 1.9, talk: 4.7, each: 2 } as const;
+/** what a home ground does for its owner, see home.ts */
+export const HOME = { first: 9, every: 15, warn: 1.15, wide: 0.8, dmg: 6, x: 2.6, reach: 0.75, hold: 0.45, open: 5, heal: 7, energy: 35, ult: 14, slow: 1.5 } as const;
 /** length of the cutscene. Part of the sim, so two linked computers stay in step through it */
 export const SCENE_TIME = 4.4;
+/** seconds before a cutscene for whoever has something to say first; the scene's clock starts below zero */
+export const PRELUDE: Partial<Record<FighterId, number>> = { hawking: 2.6 };
 /** fighters cannot drift further apart than this, which keeps both readable on a phone */
 export const MAX_SEP = 9.4;

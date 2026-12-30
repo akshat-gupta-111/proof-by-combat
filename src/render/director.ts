@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Fight } from '../sim/fight';
 import type { EntityKind, Fighter, GameEvent, Side } from '../sim/types';
-import { FORM, WALL } from '../sim/tuning';
+import { FORM, INTRO, WALL } from '../sim/tuning';
 
 /** One framing. Every field is absolute; the director blends it over the gameplay camera by `w`. */
 interface Frame { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number; roll: number; w: number }
@@ -25,7 +25,7 @@ class Spring { x = 0; v = 0; constructor(private k: number, private c: number) {
 export class Director {
   menu = true; letterbox = false; /** size of the largest fighter: a giant needs a step back */ tall = 1;
   /** on the menu stage: both fighters, or the player's own beside the character panel */
-  solo = false;
+  solo = false; /** who speaks first before the match */ first: Side = 0;
   /** live head positions, so close-ups follow the pose instead of a fixed height */
   readonly heads = [new THREE.Vector3(0, 1.7, 0), new THREE.Vector3(0, 1.7, 0)];
   reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,7 +46,8 @@ export class Director {
   onEvent(e: GameEvent, f: Fight): void {
     const F = f.fighters, P = this.cam.aspect < 1 ? 1.45 : 1;
     switch (e.type) {
-      case 'round': this.reset(); if (e.n === 1) this.play(this.sizeUp(F[0], P), this.sizeUp(F[1], P), this.crane()); else this.play(this.crane()); break;
+      case 'round': this.reset(); if (e.n === 1) { const i = this.first, l = f.mods.talk ? INTRO.each : 0.6; this.play(this.sizeUp(F[i], P, l), this.sizeUp(F[i ? 0 : 1], P, l), this.crane()); } else this.play(this.crane()); break;
+      case 'fight': if (this.queue.length > 1) this.play(this.crane()); break;
       case 'counter': this.play(this.arc(f, e.side, P)); this.punch(F[e.side].face, 0.5); break;
       case 'specialcast': this.play(this.eyes(F[e.side], e.side, P)); break;
       case 'sceneEnd': this.reset(); break;
@@ -55,11 +56,12 @@ export class Director {
       case 'hit': {
         const ult = /\.(ult|special)$/.test(e.key), d = F[e.side];
         this.punch(e.dir || 1, ult ? 1.5 : e.heavy ? 0.55 + e.dmg * 0.016 : 0.1 + e.dmg * 0.012);
-        if (e.ko) this.play(this.crash(d, e.dir, P), this.ground(d, e.dir, P), this.victor(F[e.by], P));
+        if (e.ko && F[e.by].wins >= 2) this.play(this.crash(d, e.dir, P), this.after(e.side, P));
+        else if (e.ko) this.play(this.crash(d, e.dir, P), this.ground(d, e.dir, P), this.victor(F[e.by], P));
         else if (ult) this.play(this.flung(d, e.dir, P));
         break;
       }
-      case 'ko': if (e.time) this.play(this.victor(F[e.loser ? 0 : 1], P)); break;
+      case 'ko': if (e.time) this.play(...(F[e.loser ? 0 : 1].wins >= 2 ? [this.after(e.loser, P)] : []), this.victor(F[e.loser ? 0 : 1], P)); break;
       case 'parry': this.punch(-F[e.side].face, 0.6); break;
       case 'wake': this.play(this.change(F[1], P, e.again ? FORM.again : FORM.scene)); break;
       case 'wakeEnd': this.queue.length = 0; break;
@@ -75,7 +77,7 @@ export class Director {
   }
 
   /* ---------------- shot list ---------------- */
-  private sizeUp(p: Fighter, P: number): Shot { const s = p.face; return { life: 0.6, letterbox: true, frame: (u) => ({ px: p.x + s * (1.35 - u * 0.3) * P, py: 1.35 + u * 0.18, pz: (2.1 - u * 0.25) * P, lx: p.x - s * 0.1, ly: 1.58, lz: 0, fov: 30, roll: s * (0.07 - u * 0.05), w: 1 }) }; }
+  private sizeUp(p: Fighter, P: number, life: number): Shot { const s = p.face; return { life, letterbox: true, frame: (u) => ({ px: p.x + s * (1.35 - u * 0.3) * P, py: 1.35 + u * 0.18, pz: (2.1 - u * 0.25) * P, lx: p.x - s * 0.1, ly: 1.58, lz: 0, fov: 30, roll: s * (0.07 - u * 0.05), w: 1 }) }; }
   private crane(): Shot { return { life: 0.7, letterbox: false, frame: (u) => ({ px: -2.4 * (1 - u), py: 4.6, pz: 9, lx: 0, ly: 2.2, lz: -2, fov: 38, roll: 0, w: 1 - ease(u) }) }; }
   /** extreme close-up: the size-up every short in the genre opens with */
   private eyes(p: Fighter, side: Side, P: number): Shot { const s = p.face, H = this.heads[side]; return { life: 0.5, letterbox: true, frame: (u) => ({ px: H.x + s * (1.45 - u * 0.15) * P, py: H.y - 0.04, pz: H.z + (0.85 - u * 0.1) * P, lx: H.x + s * 0.04, ly: H.y, lz: H.z, fov: 24 - u * 3, roll: s * 0.13, w: 1 }) }; }
@@ -95,6 +97,8 @@ export class Director {
   private crash(d: Fighter, dir: number, P: number): Shot { return { life: 0.55, letterbox: true, frame: (u) => ({ px: d.x + dir * (1.7 - out3(u) * 0.4) * P, py: 1.05, pz: (3 - out3(u) * 0.9) * P, lx: d.x, ly: 1.15 + d.y * 0.8, lz: 0, fov: 38, roll: -dir * 0.16, w: 1 }) }; }
   private ground(d: Fighter, dir: number, P: number): Shot { return { life: 0.95, letterbox: true, frame: (u) => ({ px: clampX(d.x + dir * 2.1) - dir * u * 0.5, py: 0.28, pz: 3.4 * P, lx: d.x - dir * 0.3, ly: 0.75 + d.y * 0.7, lz: 0, fov: 50, roll: dir * 0.07, w: 1 }) }; }
   private victor(p: Fighter, P: number): Shot { const s = p.face; return { life: 2.4, letterbox: true, frame: (_u, t) => { const a = 0.95 - Math.sin(Math.min(t, 60) * 0.32) * 0.75; return { px: p.x + s * Math.sin(a) * 3.3 * P, py: 0.85 + Math.min(0.5, t * 0.14), pz: Math.cos(a) * 3.3 * P, lx: p.x + s * 0.1, ly: 1.32, lz: 0, fov: 38, roll: s * 0.03, w: 1 }; } }; }
+  /** the match is over: stay with the loser for the last joke, see finisher.ts */
+  private after(side: Side, P: number): Shot { const h = this.heads[side]; return { life: 5, letterbox: true, frame: (_u, t) => ({ px: h.x * 0.92, py: 1.35, pz: (3.9 - Math.min(0.6, t * 0.25)) * P, lx: h.x * 0.96, ly: 0.62 + Math.min(0.6, h.y * 0.25), lz: 0, fov: 38, roll: 0, w: 1 }) }; }
   /** bullet time: swing around both fighters while the world crawls, then hand back control */
   private arc(f: Fight, side: Side, P: number): Shot {
     const p = f.fighters[side], o = f.other(p), s = p.face, half = Math.min(3.2, Math.abs(p.x - o.x) / 2);
