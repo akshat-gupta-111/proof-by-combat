@@ -13,16 +13,16 @@ export class Haze {
   private rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false, generateMipmaps: false });
   private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private walk: THREE.ShaderMaterial; readonly veil: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private steps = 0; private odd = false;
   constructor() {
-    this.walk = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, defines: { STEPS: 12 }, uniforms: { eye: { value: new THREE.Vector3() }, inv: { value: new THREE.Matrix4() }, tN: { value: noiseTexture() }, col: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3() }, k: { value: 0 }, high: { value: 2 }, shaft: { value: 0 }, far: { value: -9 }, t: { value: 0 }, stir: { value: new THREE.Vector4(0, 0, 0, 0) } },
+    this.walk = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { cnt: { value: 12 }, eye: { value: new THREE.Vector3() }, inv: { value: new THREE.Matrix4() }, tN: { value: noiseTexture() }, col: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, sunD: { value: new THREE.Vector3() }, k: { value: 0 }, high: { value: 2 }, shaft: { value: 0 }, far: { value: -9 }, t: { value: 0 }, stir: { value: new THREE.Vector4(0, 0, 0, 0) } },
       vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=vec4(position.xy,0.,1.); }',
-      fragmentShader: `uniform vec3 eye,col,sunC,sunD; uniform mat4 inv; uniform sampler2D tN; uniform float k,high,shaft,far,t; uniform vec4 stir; varying vec2 p;
+      fragmentShader: `uniform vec3 eye,col,sunC,sunD; uniform mat4 inv; uniform sampler2D tN; uniform float k,high,shaft,far,t,cnt; uniform vec4 stir; varying vec2 p;
         // the 2D noise read at two heights that slide past each other is a cheap 3D one
         float fog(vec3 q){ vec2 w=vec2(t*.011,t*.004); float a=textureLod(tN,q.xz*.031+q.y*.043+w,0.).r, b=textureLod(tN,q.zx*.067-q.y*.06-w*1.7,0.).r; float d=smoothstep(.36,.68,a*.62+b*.38); d*=exp(-max(q.y,0.)/high*1.7); vec2 s=q.xz-stir.xy; d*=1.-stir.z*exp(-dot(s,s)*.5); return d; }
         void main(){ vec4 h=inv*vec4(p,1.,1.); vec3 dir=normalize(h.xyz/h.w-eye);
           // from just behind the fighters to the back of the place, or to the ground
           float a=dir.z<-.01?max(0.,(-.55-eye.z)/dir.z):0., b=dir.z<-.01?(far-6.-eye.z)/dir.z:28.; b=min(b,42.); if(dir.y<-.001) b=min(b,-eye.y/dir.y); if(b<=a){ gl_FragColor=vec4(0.); return; }
-          float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), st=(b-a)/float(STEPS), T=1.; vec3 L=vec3(0.); vec3 side=normalize(cross(sunD,vec3(0.,1.,0.))), up=cross(side,sunD);
-          for(int i=0;i<STEPS;i++){ vec3 q=eye+dir*(a+(float(i)+jit)*st); float d=fog(q)*k*.085+k*.002;
+          float jit=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), st=(b-a)/cnt, T=1.; vec3 L=vec3(0.); vec3 side=normalize(cross(sunD,vec3(0.,1.,0.))), up=cross(side,sunD);
+          for(int i=0;i<18;i++){ if(float(i)>=cnt) break; vec3 q=eye+dir*(a+(float(i)+jit)*st); float d=fog(q)*k*.085+k*.002;
             // shafts: the sun shines through gaps that never change along its own direction
             float g=textureLod(tN,vec2(dot(q,side),dot(q,up))*vec2(.085,.02)+vec2(t*.0025,.37),0.).r; float s=smoothstep(.5,.64,g)*shaft*smoothstep(9.,3.,q.y);
             float e=exp(-d*st); L+=T*(1.-e)*(col*.72+sunC*s*.7)+T*sunC*s*.0021*st; T*=e; }
@@ -34,7 +34,8 @@ export class Haze {
   }
   configure(steps: number, w: number, h: number): void {
     this.steps = steps; if (!steps) { this.veil.visible = false; return; }
-    if (this.walk.defines.STEPS !== steps) { this.walk.defines.STEPS = steps; this.walk.needsUpdate = true; } const k = Math.min(0.34, 340 / Math.max(w, h)); this.rt.setSize(Math.max(8, Math.round(w * k)), Math.max(8, Math.round(h * k)));
+    // a uniform and not a define: compiling another shader in the middle of a fight stops the picture for a tenth of a second
+    this.walk.uniforms.cnt.value = Math.min(18, steps); const k = Math.min(0.34, 340 / Math.max(w, h)); this.rt.setSize(Math.max(8, Math.round(w * k)), Math.max(8, Math.round(h * k)));
   }
   place(L: Look, far: number, sun: THREE.Color): void { const u = this.walk.uniforms; u.k.value = L.fog.k; (u.col.value as THREE.Vector3).set(...L.fog.color); u.high.value = L.fog.high; u.shaft.value = L.fog.shafts; u.far.value = Math.max(far, -13); u.sunC.value.copy(sun); }
   /** a blow at x clears the fog there for a moment */

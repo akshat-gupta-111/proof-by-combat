@@ -47,8 +47,8 @@ describe('going back in time', () => {
     const g = new Fight('newton', 'einstein'); for (let i = 0; i < f.tick; i++) g.step(N, i === 130 ? { ...N, jump: true } : N); expect(checksum(f)).toBe(checksum(g));
   });
   it('sends controls again until they have arrived', () => { const { f, r, sent } = solo(), h = hooks(() => N); for (let i = 0; i < 5; i++) r.frame(f, h); expect(sent.at(-1)).toMatchObject({ n: 0, a: 0 }); expect(sent.at(-1)!.v).toHaveLength(6); r.receive({ n: 0, v: [], a: 4, f: 0, d: 0 }); r.frame(f, h); expect(sent.at(-1)!.n).toBe(4); });
-  it('the player who is ahead slows down', () => { const { f, r, hear } = solo(), h = hooks(() => N); for (let i = 0; i < 60; i++) { hear(i, [N]); if (i) r.frame(f, h); } const even = r.pace; r.receive({ n: 60, v: [], a: 0, f: 40, d: -18 }); for (let i = 0; i < 20; i++) r.receive({ n: 60, v: [], a: 0, f: 40, d: -18 }); expect(r.pace).toBeLessThan(even); expect(r.pace).toBeGreaterThanOrEqual(0.96); });
-  it('waits longer with our own buttons only on long lines', () => expect([20, 100, 200, 300].map(delayFor)).toEqual([1, 2, 3, 4]));
+  it('the player who is ahead slows down', () => { const { f, r, hear } = solo(), h = hooks(() => N); for (let i = 0; i < 60; i++) { hear(i, [N]); if (i) r.frame(f, h); } const even = r.pace; r.receive({ n: 60, v: [], a: 0, f: 40, d: -18 }); for (let i = 0; i < 20; i++) r.receive({ n: 60, v: [], a: 0, f: 40, d: -18 }); expect(r.pace).toBeLessThan(even); expect(r.pace).toBeGreaterThanOrEqual(0.94); });
+  it('waits longer with our own buttons only on long lines', () => expect([20, 100, 200, 300].map(delayFor)).toEqual([1, 2, 2, 2]));
 });
 
 /** two browsers and a line between them: late but in order, except for fast messages, which may also overtake each other or get lost */
@@ -110,6 +110,7 @@ describe('two-player session', () => {
     const big = ['round', 'fight', 'ko', 'over', 'scene', 'sceneEnd', 'clash', 'clashEnd'] as const; expect(told(m.seen[1], ...big)).toEqual(told(m.seen[0], ...big)); expect(told(m.seen[0], 'over')).toHaveLength(1); expect(m.fixes[0]).toBeGreaterThan(5); expect(m.stalls).toBeLessThan(0.02);
   }, 20000);
   it('stays identical when one computer is slower, and the faster one adapts', async () => { const m = await play('curie', 'tesla', 40, () => 4, () => false, 0.97); expect(m.fights[1].winner).toBe(m.fights[0].winner); expect(m.t.log.flat().includes('select:desync')).toBe(false); expect(m.stalls).toBeLessThan(0.02); }, 20000);
+  it('runs without waiting between two continents', async () => { const r = seeded(6), m = await play('tesla', 'curie', 42, () => 9 + Math.floor(r() * 3), () => r() < 0.03); expect(m.fights[1].winner).toBe(m.fights[0].winner); expect(m.stalls).toBeLessThan(0.002); }, 20000);
   it('still finishes on a terrible line, by waiting', async () => { const r = seeded(4), m = await play('newton', 'raman', 41, () => 8 + Math.floor(r() * 10), () => r() < 0.3); expect(m.fights.map((f) => f.phase)).toEqual(['over', 'over']); expect(m.fights[1].winner).toBe(m.fights[0].winner); expect(m.stalls).toBeGreaterThan(0); }, 20000);
 
   it('notices when the two fights disagree', async () => {

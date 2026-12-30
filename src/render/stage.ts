@@ -215,7 +215,7 @@ export class Stage {
   slip: [number, number, number, number] | null = null;
   render(f: Fight, prev: [number, number, number, number], alpha: number, dt: number, realMs: number): void {
     this.clock += dt; const c = this.clock, v = this.vfx, held = f.hitstop > 0;
-    if (this.gov.sample(realMs)) { this.configure(); this.resize(); }
+    this.gov.calm = this.director.menu || f.phase !== 'fight'; if (this.gov.sample(realMs)) { this.configure(); this.resize(); }
     f.fighters.forEach((p, i) => {
       const s = this.slip, x = (Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha) + (s ? s[i * 2] : 0), y0 = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha, y = s ? Math.max(0, y0 + s[i * 2 + 1]) : y0;
       const foe = f.fighters[1 - i]; this.views[i].watch(foe.y - p.y, Math.abs(foe.x - p.x)); this.views[i].update(p, x, y, dt, c, held);
