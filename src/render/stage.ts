@@ -35,7 +35,7 @@ const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularit
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; private helper: Helper; readonly finisher: Finisher; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; private helper: Helper; readonly finisher: Finisher; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Map<FighterId, number>();
   private views: FighterView[] = [];
   /** the teammates, out of sight until they are called; `out` is the time left to get away after a blocked blow */
   private mates: ({ v: FighterView; p: Fighter; out: number } | null)[] = [null, null];
@@ -99,8 +99,9 @@ export class Stage {
   ready(...who: (FighterId | null)[]): boolean { return who.every((id) => id === null || this.warm.has(id)); }
   /** Draw everything the match can show once, behind the versus card, so nothing is first used mid-fight. */
   warmUp(...who: (FighterId | null)[]): void {
-    this.helper.build(this.arena.home); const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && !this.warm.has(id)); if (!ids.length) return;
-    for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
+    this.helper.build(this.arena.home); const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && (this.warm.get(id) ?? 0) < this.models.get(id)!.length); if (!ids.length) return;
+    // both of them, when somebody meets themselves, and the simple shadow that only the lowest tier shows
+    for (const id of ids) { const all = this.models.get(id)!; for (const m of all) { m.root.visible = true; m.shadow.userData.was = m.shadow.visible; m.shadow.visible = true; } this.warm.set(id, all.length); }
     // the programs for reflections and glow too, even if this tier does without them: a later tier may not
     this.warming = true; if (!this.gov.now.mirror) this.mirror.configure(0.1, this.w, this.h); if (!this.post.on) { this.post.on = true; this.post.resize(64, 64); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
@@ -110,7 +111,7 @@ export class Stage {
     if (!this.reduced) for (const w of ['KRAK!', 'BAM!', 'WHAM!']) for (const c of ['#ff5a36', LAW_COLOR.force, LAW_COLOR.field, LAW_COLOR.frame]) tex.push(this.vfx.lettering(w, c));
     if (!this.reduced) tex.push(this.vfx.lettering('BOOM!', LAW_COLOR.ult), this.vfx.lettering('BOOM!', LAW_COLOR.special));
     for (const t of tex) this.renderer.initTexture(t);
-    this.invert.visible = false; this.arena.dim = 0; for (const id of ids) this.models.get(id)![0].root.visible = false;
+    this.invert.visible = false; this.arena.dim = 0; for (const id of ids) for (const m of this.models.get(id)!) { m.root.visible = false; m.shadow.visible = m.shadow.userData.was as boolean; }
     this.views.forEach((v) => (v.model.root.visible = true)); this.warming = false; this.resize();
   }
   private inside = false; /** steps of the great change that have been marked with a burst */ private burst = 0;
