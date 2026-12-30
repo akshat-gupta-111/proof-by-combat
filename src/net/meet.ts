@@ -3,7 +3,18 @@ import type { Wire } from './versus';
 /** Lets two browsers learn their outside address, which is enough for most routers. The website may add a relay for the rest. */
 const STUN: RTCIceServer[] = [{ urls: 'stun:stun.cloudflare.com:3478' }];
 const LIST_EVERY = 3000, WAIT_EVERY = 2000, GATHER = 2000, CONNECT = 15000, LOST = 6000;
-type Reply = { rooms?: string[]; code?: string; key?: string; sdp?: string; ticket?: string; no?: string; gone?: boolean; none?: boolean; taken?: boolean; ice?: RTCIceServer[] };
+type Reply = { rooms?: string[]; code?: string; key?: string; sdp?: string; ticket?: string; no?: string; gone?: boolean; none?: boolean; taken?: boolean; ice?: RTCIceServer[]; id?: string; in?: { id: string; sdp: string }[] };
+/** one request to the matching service */
+export async function introduce(o: object, url = '/api/meet'): Promise<Reply> { const r = await fetch(url, { method: 'POST', body: JSON.stringify(o), signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(String(r.status)); return (await r.json()) as Reply; }
+let known: RTCIceServer[] = STUN, knownAt = -Infinity;
+/** which servers may help two browsers reach each other; asked at most once an hour, and without an answer the direct way still works */
+export async function helpers(url?: string): Promise<RTCIceServer[]> { if (performance.now() - knownAt > 3.6e6) try { const { ice } = await introduce({ do: 'ice' }, url); if (Array.isArray(ice) && ice.length) { known = ice; knownAt = performance.now(); } } catch { /* keep what we have */ } return known; }
+/** our half of an introduction, once the browser has listed the ways it can be reached */
+export async function describe(pc: RTCPeerConnection): Promise<string> {
+  await pc.setLocalDescription();
+  if (pc.iceGatheringState !== 'complete') await new Promise<void>((done) => { const t = setTimeout(done, GATHER); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); done(); } }); });
+  return pc.localDescription!.sdp;
+}
 
 /**
  * The website's way to connect two players: `/api/meet` introduces them, then a WebRTC data channel
@@ -12,7 +23,7 @@ type Reply = { rooms?: string[]; code?: string; key?: string; sdp?: string; tick
  */
 export class MeetWire implements Wire {
   onopen: (() => void) | null = null; onclose: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null;
-  private pc: RTCPeerConnection | null = null; private dc: RTCDataChannel | null = null; private quick: RTCDataChannel | null = null; private ice = STUN; private iceAt = -Infinity; private mine: { code: string; key: string } | null = null;
+  private pc: RTCPeerConnection | null = null; private dc: RTCDataChannel | null = null; private quick: RTCDataChannel | null = null; private ice = STUN; private mine: { code: string; key: string } | null = null;
   /** raised whenever the player moves on, so answers to older requests are ignored */
   private turn = 0; private timer = 0; private closed = false; private greeted = false; private misses = 0; private paired = false;
   private bye = () => { this.withdraw(true); this.pc?.close(); };
@@ -28,7 +39,7 @@ export class MeetWire implements Wire {
   close(): void { this.closed = true; this.reset(); removeEventListener('pagehide', this.bye); }
 
   private say(o: object): void { if (!this.closed) this.onmessage?.({ data: JSON.stringify(o) }); }
-  private async ask(o: object): Promise<Reply> { const r = await fetch(this.url, { method: 'POST', body: JSON.stringify(o), signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(String(r.status)); return (await r.json()) as Reply; }
+  private ask(o: object): Promise<Reply> { return introduce(o, this.url); }
   private later(ms: number, fn: () => void): void { clearTimeout(this.timer); this.timer = window.setTimeout(fn, ms); }
   private withdraw(leaving = false): void { if (!this.mine) return; const body = JSON.stringify({ do: 'close', ...this.mine }); this.mine = null; if (leaving) navigator.sendBeacon(this.url, body); else void fetch(this.url, { method: 'POST', body }).catch(() => {}); }
   private reset(): void { this.turn++; clearTimeout(this.timer); this.withdraw(); this.paired = false; const pc = this.pc; this.pc = this.dc = this.quick = null; pc?.close(); }
@@ -58,14 +69,7 @@ export class MeetWire implements Wire {
     pc.onconnectionstatechange = () => { clearTimeout(lost); if (pc.connectionState === 'failed') gone(); else if (pc.connectionState === 'disconnected') lost = window.setTimeout(gone, LOST); };
     return pc;
   }
-  /** ask which servers may help, at most once an hour; without an answer the direct way still works */
-  private async helpers(): Promise<void> { if (performance.now() - this.iceAt < 3.6e6) return; try { const { ice } = await this.ask({ do: 'ice' }); if (Array.isArray(ice) && ice.length) { this.ice = ice; this.iceAt = performance.now(); } } catch { /* keep what we have */ } }
-  /** our half of the introduction, once the browser has listed the ways it can be reached */
-  private async describe(pc: RTCPeerConnection): Promise<string> {
-    await pc.setLocalDescription();
-    if (pc.iceGatheringState !== 'complete') await new Promise<void>((done) => { const t = setTimeout(done, GATHER); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); done(); } }); });
-    return pc.localDescription!.sdp;
-  }
+  private async helpers(): Promise<void> { this.ice = await helpers(this.url); }
 
   /** quick match: take whoever is waiting, or wait for the next one */
   private async seek(): Promise<void> {
@@ -75,7 +79,7 @@ export class MeetWire implements Wire {
   private async host(open: boolean): Promise<void> {
     this.reset(); const turn = this.turn;
     try {
-      await this.helpers(); if (turn !== this.turn) return; const pc = this.peer(0), sdp = await this.describe(pc); if (turn !== this.turn) return;
+      await this.helpers(); if (turn !== this.turn) return; const pc = this.peer(0), sdp = await describe(pc); if (turn !== this.turn) return;
       const r = await this.ask({ do: 'host', sdp, open }); if (turn !== this.turn) { if (r.code) void this.ask({ do: 'close', code: r.code, key: r.key }).catch(() => {}); return; }
       if (!r.code || !r.key) { this.refuse(r.no ?? 'failed'); return; }
       this.mine = { code: r.code, key: r.key }; this.misses = 0; this.say(open ? { t: 'seeking' } : { t: 'hosting', code: r.code }); this.later(WAIT_EVERY, () => void this.wait(turn, pc, open));
@@ -103,7 +107,7 @@ export class MeetWire implements Wire {
   private async answer(turn: number, code: string, r: Reply): Promise<void> {
     this.say({ t: 'linking' });
     try {
-      const pc = this.peer(1); await pc.setRemoteDescription({ type: 'offer', sdp: r.sdp! }); const sdp = await this.describe(pc); if (turn !== this.turn) return;
+      const pc = this.peer(1); await pc.setRemoteDescription({ type: 'offer', sdp: r.sdp! }); const sdp = await describe(pc); if (turn !== this.turn) return;
       this.later(CONNECT, () => this.refuse('blocked')); const a = await this.ask({ do: 'answer', code, ticket: r.ticket, sdp }); if (turn === this.turn && a.no) this.refuse(a.no);
     } catch { if (turn === this.turn) this.refuse('failed'); }
   }

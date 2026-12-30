@@ -62,6 +62,7 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `admin.html`, `src/admin/`, `api/stats.mjs` | The owner's statistics page at `/admin` |
 | `tools/lan.mjs` | Vite plugin: the WebSocket relay that pairs two browsers |
 | `src/ui/` | `screens.ts`: title, modes, lobby, two-player character select, location select. `ui.ts`: HUD, solo character select, Controls sheet and touch controls in plain DOM and CSS. `grid.ts`: sizes the selection grids to fit any number of tiles |
+| `src/net/live.ts`, `src/ui/live.ts` | Sharing a match live, and the viewer's screens |
 | `src/ui/faces.ts`, `story.ts` | Portraits kept in memory (always use `portrait()` or `paintFace()`, never a bare `/faces/` address); the film player |
 | `src/render/gupta.ts`, `attacksGupta.ts`, `venuesGupta.ts` | Gupta Ji: laptop and Claude Suite, attack visuals, throne room. His blue light is in `toon.ts` (`uAura`) |
 | `dev/film.js`, `tools/film.mjs` | The story film, made of real scenes and fights, and its recorder |
@@ -144,6 +145,13 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - Anything that helps one player (answer hints, slowed time) stays solo-only. Two-player results never touch the save.
 - `Versus` talks to a `Wire`: `MeetWire` on the website, a WebSocket to `tools/lan.mjs` on a player's own server. Add `?web` to a local address to use the website's route with an in-memory store.
 - To try it on one computer, open the game in two windows side by side. A hidden window pauses the match.
+
+### Watching live
+- The **Live** button in a fight and **Share live** on the two-player selection make a link, `/?watch=CODE`. It works for solo and two-player matches, from the middle of a fight, and stays valid from fight to fight until the player stops it or leaves the page.
+- No picture is sent. `Broadcast` (`src/net/live.ts`) records both players' controls of every fight (`Tape`); a viewer gets how the fight began (`Spec`) and the tape, runs through what was missed, and plays along about half a second behind (`Game.follow`). Between two players only final controls are sent (`Rollback.tape`).
+- **Whatever changes a fight must be in `Spec` or on the tape.** A new constructor argument, modifier or field of `Input` has to be added in `live.ts` (as `extra` does for the boss's moves) and checked in `parseLive`. `tests/live.test.ts` compares both fights; a checksum every five seconds makes a viewer join again if they differ.
+- The player's browser sends to each viewer directly, `SEATS` at most. `/api/meet` only introduces them (`stage`, `doors`, `knock`, `admit`, `seat`). While a match is shared this costs about 30 Redis commands a minute, and it stops by itself after 15 minutes without fights and viewers.
+- For a viewer `Game.shared` is true: nothing is saved, slowed down or counted. The other player is told when a match is shared.
 
 ### Stories and checkpoints
 - `Save.chapters` counts finished chapters, for everybody alike. `tests/story.test.ts` checks that all stories have the same number of chapters, the same shape and about the same number of words.

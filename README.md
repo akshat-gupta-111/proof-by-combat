@@ -17,6 +17,8 @@ Both players open the site and choose **Two players**. **Quick match** pairs you
 
 The two browsers talk to each other directly and use rollback, as modern fighting games do: your own buttons act at once, the other player's are guessed for a few frames, and a wrong guess is corrected before the next picture. The small number at the edge of a fight is the length of the line in milliseconds. A direct connection means that the other computer can see your internet address, as in most peer-to-peer games.
 
+**Watch live:** press **Live** next to Pause in any fight and send the link. Whoever opens it sees the match as it happens, up to 12 people at once, without installing or signing in. The link works until you stop sharing or leave the page.
+
 A few routers and mobile networks block direct connections. `tools/relay.sh` sets up an optional relay on Azure for those players; it costs money while it runs.
 
 **One-time setup on Vercel** (project owner): in the project, open **Storage**, create an **Upstash Redis** database (the free plan is enough), connect it to the project, and deploy again. That provides `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Until then the site offers solo play only.

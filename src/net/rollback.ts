@@ -20,6 +20,8 @@ export interface Hooks { read(): Input; show(e: GameEvent): void; /** remember t
  * When their real controls arrive and differ, the fight goes back to that tick and is played again up to now, within one frame.
  */
 export class Rollback {
+  /** both players' controls for a tick that can no longer change, side 0 first; for viewers */
+  tape: (a: number, b: number) => void = () => {};
   /** the next tick to play */
   tick = 0;
   /** how far a correction moved each fighter on screen; the picture lets it fade instead of jumping */
@@ -84,7 +86,7 @@ export class Rollback {
   private settle(f: Fight, h: Hooks): void {
     const end = Math.min(this.have, this.tick); if (this.wrong < end) return;
     for (; this.final < end; this.final++) {
-      const t = this.final, s = t + 1 === this.tick ? f : this.snaps.get(t + 1)!; if (s.phase === 'over') this.over = true; for (const e of this.later.get(t) ?? []) h.show(e);
+      const t = this.final, s = t + 1 === this.tick ? f : this.snaps.get(t + 1)!; if (!this.over) { const a = this.mine.get(t)!, b = this.theirs.get(t)!; if (this.side === 0) this.tape(a, b); else this.tape(b, a); } if (s.phase === 'over') this.over = true; for (const e of this.later.get(t) ?? []) h.show(e);
       if ((t + 1) % 60 === 0) this.agreed(t + 1, checksum(s));
       this.later.delete(t); this.used.delete(t); this.snaps.delete(t); this.theirs.delete(t - 1);
     }

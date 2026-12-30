@@ -15,6 +15,8 @@ import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', TTL = 20, MAX_PER_NET = 40, MAX_SDP = 8000;
 const room = (c) => `pbc:room:${c}`, claim = (c) => `pbc:claim:${c}`, answer = (c) => `pbc:answer:${c}`, net = (h) => `pbc:net:${h}`;
 const OPEN = 'pbc:open';
+const stage = (c) => `pbc:stage:${c}`, knocks = (h) => `pbc:knock:${h}`, seat = (c, id) => `pbc:seat:${c}:${id}`, hashed = (k) => createHash('sha256').update(String(k)).digest('hex').slice(0, 24);
+const STAGE_TTL = 60, isStage = (c) => typeof c === 'string' && /^[A-Z]{8}$/.test(c), isId = (s) => typeof s === 'string' && /^[0-9a-f]{24}$/.test(s);
 const isCode = (c) => typeof c === 'string' && /^[A-Z]{4}$/.test(c), isSdp = (s) => typeof s === 'string' && s.startsWith('v=0') && s.length <= MAX_SDP;
 const secret = () => randomBytes(12).toString('hex');
 
@@ -87,6 +89,27 @@ export async function meet(body, ip, run, now = Date.now()) {
       if (!isCode(b.code)) return null;
       const [raw] = await run([['GET', room(b.code)]]), r = load(raw); if (r && r.key === b.key) await run([['DEL', room(b.code), answer(b.code)], ['ZREM', lineOf(r), b.code]]); return { ok: true };
     }
+    // Watching live. The player opens a stage and asks who knocked; a viewer leaves an offer there and picks up the answer.
+    // The code is long because it is the only thing that keeps strangers out, and it is listed nowhere.
+    case 'stage': {
+      const key = secret(); for (let i = 0; i < 3; i++) { const code = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), [ok] = await run([['SET', stage(code), hashed(key), 'EX', STAGE_TTL, 'NX']]); if (ok) return { code, key }; } return { no: 'full' };
+    }
+    case 'doors': {
+      if (!isStage(b.code)) return null; const h = hashed(b.key);
+      // the stage lapses unless it is kept; most requests cost one command only
+      if (b.keep === true) { const [owner] = await run([['GET', stage(b.code)]]); if (owner !== null && owner !== h) return { gone: true }; await run([['SET', stage(b.code), h, 'EX', STAGE_TTL]]); }
+      const [got] = await run([['LPOP', knocks(h), 4]]); return { in: (got ?? []).map(load).filter(Boolean) };
+    }
+    case 'knock': {
+      if (!isStage(b.code) || !isSdp(b.sdp)) return null; const [h] = await run([['GET', stage(b.code)]]); if (!h) return { no: 'missing' };
+      const [waiting] = await run([['LLEN', knocks(h)]]); if (waiting >= 12) return { no: 'full' }; const id = secret(); await run([['RPUSH', knocks(h), JSON.stringify({ id, sdp: b.sdp })], ['EXPIRE', knocks(h), 25]]); return { id };
+    }
+    case 'admit': {
+      if (!isStage(b.code) || !isId(b.id) || (b.full !== true && !isSdp(b.sdp))) return null; const [h] = await run([['GET', stage(b.code)]]); if (h !== hashed(b.key)) return { gone: true };
+      await run([['SET', seat(b.code, b.id), b.full === true ? 'full' : b.sdp, 'EX', TTL]]); return { ok: true };
+    }
+    case 'seat': { if (!isStage(b.code) || !isId(b.id)) return null; const [sdp] = await run([['GET', seat(b.code, b.id)]]); return !sdp ? { wait: true } : sdp === 'full' ? { no: 'full' } : { sdp }; }
+    case 'unstage': { if (!isStage(b.code)) return null; const [h] = await run([['GET', stage(b.code)]]); if (h && h === hashed(b.key)) await run([['DEL', stage(b.code), knocks(h)]]); return { ok: true }; }
     default: return null;
   }
 }
@@ -123,6 +146,7 @@ export function memory(clock = Date.now) {
     SET: (k, v, _ex, s, nx) => { if (nx && live(k)) return null; data.set(k, { v, until: clock() + s * 1000 }); return 'OK'; },
     EXPIRE: (k, s) => { const e = live(k); if (!e) return 0; e.until = clock() + s * 1000; return 1; },
     ZADD: (k, s, m) => { zset(k).set(m, s); return 1; }, ZREM: (k, m) => (live(k)?.v.delete(m) ? 1 : 0), ZCARD: (k) => live(k)?.v.size ?? 0,
+    RPUSH: (k, v) => { let e = live(k); if (!e) data.set(k, (e = { v: [], until: Infinity })); return e.v.push(v); }, LLEN: (k) => live(k)?.v.length ?? 0, LPOP: (k, n) => { const e = live(k), out = e ? e.v.splice(0, n) : []; if (e && !e.v.length) data.delete(k); return out.length ? out : null; },
     ZRANGEBYSCORE: within, ZCOUNT: (k, a, b) => within(k, a, b).length,
     HINCRBY: (k, f, n) => { const h = zset(k), v = Number(h.get(f) ?? 0) + n; h.set(f, String(v)); return v; }, HSET: (k, f, v) => { const h = zset(k), made = h.has(f) ? 0 : 1; h.set(f, v); return made; },
     HGETALL: (k) => [...(live(k)?.v ?? [])].flat(), HDEL: (k, ...fs) => fs.filter((f) => live(k)?.v.delete(f)).length,

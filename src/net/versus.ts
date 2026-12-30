@@ -17,6 +17,8 @@ export interface VersusHooks {
   /** the other player left, or the connection dropped */
   gone(why: 'left' | 'lost'): void;
   refused(why: string): void;
+  /** the other player shares this match with viewers, or stopped */
+  live?(on: boolean): void;
 }
 export const LAN_PATH = '/lan';
 /** Is this page served by one of the players' own computers (`npm run lan`) rather than the website? */
@@ -84,6 +86,9 @@ export class Versus {
   rematch(): void { if (this.phase !== 'result') return; this.again[this.side] = true; this.tell({ t: 'again', m: this.match }); this.on.change(); this.advance(); }
   backToSelect(): void { this.tell({ t: 'select', m: this.match }); this.choose('back'); }
   pause(on: boolean): void { this.tell({ t: 'pause', on }); }
+  live(on: boolean): void { this.tell({ t: 'live', on }); }
+  /** the match as viewers get it: controls that are final, and what the fight looks like after some of them */
+  tape: { add(a: number, b: number): void; sum(n: number, h: number): void } | null = null;
 
   /** Call when this computer has loaded the match; resolves once both have. */
   whenLoaded(): Promise<void> {
@@ -137,6 +142,7 @@ export class Versus {
       case 'pong': { const d = Math.max(1, Math.round(performance.now()) - m.s); if (d < 5000) { this.best = this.best ? Math.min(this.best, d) : d; this.ping = Math.round(this.ping ? this.ping + (d - this.ping) * 0.3 : d); } break; }
       case 'sum': if (m.m === this.match && this.roll) this.compare(m.n, m.h); break;
       case 'pause': this.peerPaused = m.on; break;
+      case 'live': this.on.live?.(m.on); break;
     }
   }
   private early = -1;
@@ -156,7 +162,7 @@ export class Versus {
   }
   private begin(s: Start): void {
     this.phase = 'load'; this.match = s.m; this.picks = [s.a, s.b]; this.mates = [s.c, s.d]; this.place = s.place; this.peerPaused = false; this.sums.clear();
-    this.roll = new Rollback(this.side, delayFor(this.best), (c) => this.tell({ t: 'in', m: s.m, ...c }, true), (n, h) => { this.tell({ t: 'sum', m: s.m, n, h }); this.compare(n, h); }); this.on.start(s);
+    this.roll = new Rollback(this.side, delayFor(this.best), (c) => this.tell({ t: 'in', m: s.m, ...c }, true), (n, h) => { this.tell({ t: 'sum', m: s.m, n, h }); this.compare(n, h); this.tape?.sum(n, h); }); this.roll.tape = (a, b) => this.tape?.add(a, b); this.on.start(s);
   }
   private maybeGo(): void { if (this.go && this.loaded.every((m) => m === this.match)) { const g = this.go; this.go = null; g(); } }
   private compare(n: number, h: number): void {

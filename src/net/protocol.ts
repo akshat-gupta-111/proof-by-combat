@@ -14,6 +14,8 @@ export type PeerMsg =
   | { t: 'place'; id: PlaceId }
   | { t: 'start'; m: number; a: FighterId; b: FighterId; /** their teammates */ c: FighterId | ''; d: FighterId | ''; place: PlaceId; sky: number }
   | { t: 'loaded'; m: number }
+  /** they began or stopped sharing the match with viewers */
+  | { t: 'live'; on: boolean }
   | ({ t: 'in'; m: number } & Controls)
   | { t: 'ping' | 'pong'; s: number }
   | { t: 'sum'; m: number; n: number; h: number }
@@ -41,7 +43,7 @@ export function parse(raw: string): PeerMsg | null {
     switch (d.t) {
       case 'pick': case 'place': return who(d.id);
       case 'mate': return anyone(d.id);
-      case 'ready': case 'pause': return typeof d.on === 'boolean';
+      case 'ready': case 'pause': case 'live': return typeof d.on === 'boolean';
       case 'start': return int(d.m) && who(d.a) && who(d.b) && anyone(d.c) && anyone(d.d) && who(d.place) && int(d.sky, 2);
       case 'loaded': case 'again': case 'select': return int(d.m);
       case 'in': return int(d.m) && int(d.n) && Array.isArray(d.v) && d.v.length <= 60 && d.v.every((q) => int(q, 2047)) && int(d.a) && int(d.f) && Number.isInteger(d.d) && Math.abs(d.d as number) < 1000;

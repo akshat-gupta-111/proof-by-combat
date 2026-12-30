@@ -20,6 +20,8 @@ export class BossHud {
   /** the portrait beside his health: a man, or all ten */
   private portrait(f: Fight, side: number, ten: boolean): void { if (f.fighters[side].id !== 'ravan') return; const e = this.face[side]; if (ten) { delete e.dataset.face; e.style.backgroundImage = 'url(/faces/ravan-ten.webp)'; } else paintFace(e, 'ravan'); }
   begin(f: Fight): void { if (!this.ten && f.fighters.some((p) => p.id === 'ravan')) { this.ten = true; new Image().src = '/faces/ravan-ten.webp'; } this.grip.close(); this.row.hidden = !f.mods.boss; this.told = 0; this.show(BOSS.seals); this.bubble.classList.remove('on'); }
+  /** for viewers who came late: what earlier events would have shown */
+  catchUp(f: Fight): void { for (const p of f.fighters) this.portrait(f, p.side, p.form > 0); if (f.mods.boss) { this.left = f.boss.seals; this.show(f.boss.seals); } }
   private show(n: number): void { this.pips.forEach((p, i) => { p.classList.toggle('gone', i >= n); p.classList.toggle('pop', i === n && n < this.left); }); this.left = n; this.row.setAttribute('aria-label', `${n} seals left`); }
   tick(f: Fight): void { if (!f.mods.boss) return; this.grip.tick(f); const on = f.fighters[1].state === 'flex' && f.phase === 'fight'; if (this.bubble.classList.contains('on') !== on) this.bubble.classList.toggle('on', on); }
   on(e: GameEvent, f: Fight): void {

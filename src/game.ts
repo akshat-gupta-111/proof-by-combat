@@ -10,6 +10,9 @@ import type { Stage } from './render/stage';
 import type { Sky } from './render/arena';
 import { Fight } from './sim/fight';
 import { DT } from './sim/tuning';
+import { Broadcast, Viewer, type Spec } from './net/live';
+import { checksum } from './net/protocol';
+import { LiveButton, sharing, Strip, theatre } from './ui/live';
 import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Side } from './sim/types';
 import { touch, UI, type MenuHooks, type PadKey } from './ui/ui';
 import { BIG } from './render/director';
@@ -41,6 +44,9 @@ const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', 
 /** how much each place echoes: open air a little, halls and cities a lot */
 const ROOM: Record<FighterId, number> = { gupta: 0.6, newton: 0.12, einstein: 0.3, galileo: 0.3, raman: 0.1, archimedes: 0.4, curie: 0.6, tesla: 0.7, noether: 1, aryabhata: 0.4, bhaskara: 0.35, sushruta: 0.15, patanjali: 0.75, hawking: 0.65, ramanujan: 0.25, ravan: 0.9 };
 
+/** in this order in messages; two-player matches use the first three */
+const SKY: readonly Sky[] = ['day', 'sunset', 'night', 'azure', 'radium', 'storm', 'cosmos'];
+
 export class Game {
   readonly save = loadSave();
   readonly audio = new Audio(this.save.sound);
@@ -64,6 +70,11 @@ export class Game {
   /** the two-player session, and which side of the fight this player controls (always 0 against the CPU) */
   private vs: Versus | null = null; private you: Side = 0; private stalled = 0; private back: (() => void) | null = null;
   private get foe(): Side { return this.you === 0 ? 1 : 0; }
+  /** sharing our own matches with viewers; and watching somebody else's */
+  private cast = new Broadcast(() => { this.liveBtn.show(this.cast.on, this.cast.viewers); this.vs?.live(this.cast.on); }); private liveBtn!: LiveButton;
+  private tv: Viewer | null = null; private strip: Strip | null = null; private behind = false;
+  /** a fight that is not only ours: nothing is saved, slowed down or explained */
+  private get shared(): boolean { return !!this.vs || !!this.tv; }
 
   constructor(private stage: Stage) {
     this.side = this.save.side;
@@ -88,8 +99,8 @@ export class Game {
 
   start(): void {
     // challenge and invitation links go straight to what they promise
-    const q = new URLSearchParams(location.search), join = q.get('join');
-    if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
+    const q = new URLSearchParams(location.search), join = q.get('join'), watch = q.get('watch')?.toUpperCase() ?? ''; this.liveBtn = new LiveButton(() => void this.goLive());
+    if (/^[A-Z]{8}$/.test(watch)) this.watch(watch); else if (join) this.two(join); else if (this.guest || (import.meta.env.DEV && q.has('as'))) this.menu(); else this.title();
     requestAnimationFrame((t) => { this.last = t; this.loop(t); }); startStats(() => this.save); setTimeout(() => void facesReady([...ROSTER]), 1500); this.spirit = new SpiritHud(this.ui, this.audio);
     this.combos = new ComboHud(this.ui, this.audio, () => this.save.combos, (k) => keyName(this.save.keys[k][0])); this.bossHud = new BossHud(this.ui, this.audio, (k) => keyName(this.save.keys[k][0]));
   }
@@ -153,6 +164,7 @@ export class Game {
 
   /** leave any fight and stand on the menu stage */
   private rest(): void {
+    this.cast.idle();
     this.endEntry(); this.cutFilm(); this.want++; this.mode = 'menu'; this.paused = false; this.stage.menu = true; this.stage.solo = false; clearTimeout(this.viewT); this.audio.intensity(0); this.held.clear(); this.edge = {}; this.focus = false; this.slowT = 0; this.stalled = 0; this.study = false;
     this.ui.coach(null); this.ui.threat(null); this.ui.clash(false); this.ui.screen('menu');
   }
@@ -280,15 +292,16 @@ export class Game {
     this.tally = run ? { ...run.tally } : { counters: 0, parries: 0, perfect: false }; this.landed = { ...run?.landed }; this.hurt = run ? { ...run.hurt } : { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
     this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
     this.ui.close(); this.ui.begin(this.fight, 0, false, owns(s, me) ? levelOf(exp) : 0); this.ui.screen('fight'); this.audio.intensity(0.8); this.bossHud.begin(this.fight);
+    this.cast.begin({ a: me, b: foe, c: mate ?? '', d: '', place: home, sky: SKY.indexOf(sky), mods, at: run?.at ?? null, gold: this.golden, aura: stageOf(exp), two: false });
     if (this.wantEntry) { this.stage.entering = 0; this.entry = new Entry(this.audio); }
     if (document.hidden) this.pause();
   }
   pause(): void {
-    if (this.mode !== 'fight' || this.paused || this.fight.phase === 'over') return;
-    if (this.entry) this.endEntry(); this.vs?.pause(true); this.paused = true; this.held.clear(); this.edge = {}; this.audio.intensity(0.1);
+    if (this.tv || this.mode !== 'fight' || this.paused || this.fight.phase === 'over') return;
+    if (this.entry) this.endEntry(); this.vs?.pause(true); this.cast.pause(true); this.paused = true; this.held.clear(); this.edge = {}; this.audio.intensity(0.1);
     const show = () => this.ui.pause(() => this.resume(), () => { if (this.vs) this.leave(); else { this.audio.play('ui'); this.who(); void this.show(); } }, () => this.ui.how(show, this.save.keys), () => this.controls(show), this.vs ? 'The match waits for you on both computers.' : 'If you leave, this browser keeps the match. You can continue it from the start of this round.'); show();
   }
-  private resume(): void { this.vs?.pause(false); this.paused = false; this.ui.close(); this.audio.intensity(0.8); this.acc = 0; }
+  private resume(): void { this.vs?.pause(false); this.cast.pause(false); this.paused = false; this.ui.close(); this.audio.intensity(0.8); this.acc = 0; }
 
   /* ------------------------------------------------------------ two players */
   /** find another computer, optionally joining a game by its code straight away */
@@ -299,6 +312,7 @@ export class Game {
       select: (why) => { this.rest(); this.audio.play('ui'); this.choose(); if (why === 'desync') this.ui.toast('The two computers fell out of step, so that match was stopped.'); },
       start: (s) => void this.beginTwo(v, s),
       gone: (why) => { this.rest(); this.lobby(); this.ui.toast(why === 'left' ? 'The other player left.' : 'The connection to the game server was lost.'); },
+      live: (on) => { if (on !== this.theirs) { this.theirs = on; this.ui.toast(on ? 'The other player is sharing this match live.' : 'The other player stopped sharing the match.'); } },
       refused: (why) => this.ui.toast(why === 'taken' ? 'Somebody else already joined that game.' : why === 'full' ? 'There are too many open games right now.' : why === 'missing' ? 'That game is no longer open.' : why === 'blocked' ? 'The two computers could not reach each other. This network may keep devices apart; a phone hotspot usually works.' : 'Something went wrong while connecting. Try again.'),
     }, this.save.side, code));
     this.lobby();
@@ -313,7 +327,7 @@ export class Game {
     const v = this.vs!, a = v.picks[v.side], b = v.picks[v.rival], key = `${a}/${b}`; this.back = () => this.leave(); this.stage.solo = true;
     // each player sees their own scientist up front, whichever side they will fight on
     if (key !== this.posed) { this.posed = key; void this.pose(a, b, v.place ?? v.picks[1], false); }
-    screens.select(this.ui, v, { controls: this.hooks.controls, pick: (id) => { this.audio.play('ui'); v.pick(id); }, mate: (id) => { this.audio.play('ui'); v.mate(id); }, ready: (on) => { this.audio.play(on ? 'counter' : 'ui'); v.setReady(on); }, leave: () => this.leave() });
+    screens.select(this.ui, v, { live: () => void this.goLive(), controls: this.hooks.controls, pick: (id) => { this.audio.play('ui'); v.pick(id); }, mate: (id) => { this.audio.play('ui'); v.mate(id); }, ready: (on) => { this.audio.play(on ? 'counter' : 'ui'); v.setReady(on); }, leave: () => this.leave() });
   }
   /** Two players: the host chooses where to fight while the other player watches. */
   private locateTwo(): void {
@@ -324,13 +338,14 @@ export class Game {
     });
   }
   private async beginTwo(v: Versus, s: Start): Promise<void> {
-    const live = () => this.vs === v && v.match === s.m && (v.phase === 'load' || v.phase === 'fight'), home = s.place, sky = (['day', 'sunset', 'night'] as const)[s.sky];
+    const live = () => this.vs === v && v.match === s.m && (v.phase === 'load' || v.phase === 'fight'), home = s.place, sky = SKY[s.sky];
     this.rest(); this.want++; this.posed = ''; this.back = () => this.leave(); this.ui.close();
     const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[home][0], year: PLACES[home][1], tries: 0, mates: [s.c || null, s.d || null], two: true });
     try { await Promise.all([this.stage.fetch(s.a, s.b, s.c || null, s.d || null), facesReady([s.a, s.b, s.c, s.d].filter((q) => q !== '')), new Promise((r) => setTimeout(r, 380))]); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
     if (!live()) return; this.stage.setVenue(home, sky); this.home = home; this.audio.theme(home); this.stage.warmUp(s.a, s.b, s.c || null, s.d || null); card.ready(); await card.go;
     if (!live()) return; await v.whenLoaded(); if (!live()) return;
     this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b, NO_MODS, [s.c || null, s.d || null]); matchStarted('two', s.a, s.b, v.side === 0);
+    v.tape = this.cast; this.cast.begin({ a: s.a, b: s.b, c: s.c, d: s.d, place: home, sky: s.sky, mods: NO_MODS, at: null, gold: false, aura: 0, two: true }); if (this.cast.on) v.live(true);
     this.mode = 'fight'; this.back = null; this.stage.menu = false; this.stage.setGravity(1); this.stage.attach(this.fight, false);
     this.coachStep = -1; this.acc = 0; this.scale = 1; this.endT = 0; this.readSaid = true; this.edge = {}; this.held.clear(); this.snap();
     this.ui.close(); this.ui.begin(this.fight, this.you, true); this.bossHud.begin(this.fight); this.ui.screen('fight'); this.audio.intensity(0.8);
@@ -341,13 +356,68 @@ export class Game {
     screens.verdict(this.ui, v, { won, rounds: [this.fight.fighters[0].wins, this.fight.fighters[1].wins] }, { again: () => { this.audio.play('ui'); v.rematch(); }, select: () => v.backToSelect(), leave: () => this.leave() });
     v.catchUp();
   }
+  private theirs = false;
+
+  /* ------------------------------------------------------------ live */
+  /** The first press makes a link and copies it, the next ones show it. A solo fight waits meanwhile. */
+  private async goLive(): Promise<void> {
+    const solo = this.mode === 'fight' && !this.vs; if (solo) this.pause();
+    const back = () => { this.ui.layer.querySelector('.veil')?.remove(); if (solo && this.paused) { this.paused = false; this.pause(); } }, show = () => sharing(this.ui, { link: this.cast.link, viewers: this.cast.viewers }, { copy: () => void this.copyLink(), stop: () => { this.cast.stop(); this.ui.toast('Your matches are no longer shared.'); back(); }, close: back });
+    if (this.cast.on) { this.audio.play('ui'); show(); return; }
+    if (!(await this.cast.open())) { this.ui.toast('Couldn’t make a live link. Check your internet connection.'); return; }
+    this.audio.play('chime'); await this.copyLink(); if (solo) show();
+  }
+  private async copyLink(): Promise<void> {
+    const url = this.cast.link;
+    try { if (navigator.share && touch.matches) await navigator.share({ text: 'Watch my fight live in Proof by Combat', url }); else { await navigator.clipboard.writeText(url); this.ui.toast('Live link copied. Whoever opens it sees this match right now.'); } }
+    catch (e) { if ((e as Error).name !== 'AbortError' && !this.ui.open) this.ui.toast(`Your live link: ${url}`); }
+  }
+  /** somebody opened a live link */
+  private watch(code: string): void {
+    this.rest(); this.stage.solo = false; this.strip ??= new Strip(() => this.unwatch()); document.querySelector('#app')!.classList.add('tv');
+    const play = { play: () => this.unwatch() }, off = (title: string, text: string, retry = false) => { this.rest(); theatre(this.ui, title, text, false, retry ? { ...play, retry: () => { this.tv = null; this.watch(code); } } : play); };
+    const v = (this.tv = new Viewer(code, {
+      match: (s) => void this.beginWatch(v, s),
+      idle: () => { this.rest(); theatre(this.ui, 'Between two fights', 'The next one starts here by itself.', true, play); },
+      end: (why) => { if (this.tv !== v) return; if (why === 'left') off('That was it', 'The player has left or stopped sharing. Now it’s your turn.'); else if (why === 'full') off('Every seat is taken', 'Many people are watching this match already. Try again in a moment.', true); else if (why === 'blocked') off('No connection to the player', 'One of the two networks does not allow direct connections. Another network, such as a phone hotspot, may help.', true); else off('This live link has ended', 'The player is no longer sharing. Ask them for a new link.'); },
+    })); this.back = play.play;
+    theatre(this.ui, 'Joining the fight', 'Connecting you to the player.', true, play); void v.connect();
+  }
+  private unwatch(): void { this.tv?.close(); this.tv = null; this.strip?.close(); this.strip = null; document.querySelector('#app')!.classList.remove('tv'); history.replaceState(null, '', '/'); this.audio.play('ui'); this.title(); void this.show(); }
+  private async beginWatch(v: Viewer, s: Spec): Promise<void> {
+    const n = ++this.showing, live = () => this.tv === v && this.showing === n, mates = [s.c || null, s.d || null] as [FighterId | null, FighterId | null], sky = SKY[s.sky]; this.rest(); this.want++; this.ui.close();
+    const card = this.ui.versus(s.a, s.b, { duel: false, trial: false, place: PLACES[s.place][0], year: PLACES[s.place][1], tries: 0, mates, two: true });
+    try { await Promise.all([this.stage.fetch(s.a, s.b, ...mates), facesReady([s.a, s.b, s.c, s.d].filter((q) => q !== '')), new Promise((r) => setTimeout(r, 380))]); } catch { if (live()) { this.ui.toast('That scientist didn’t load. Check your connection.'); this.unwatch(); } return; }
+    if (!live()) return; this.stage.setVenue(s.place, sky); this.home = s.place; this.audio.theme(s.place); this.audio.room(ROOM[s.place]); this.stage.warmUp(s.a, s.b, ...mates); card.ready(); await card.go; if (!live()) return;
+    this.you = 0; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b, s.mods, mates); if (s.at) this.fight.restore(s.at);
+    this.mode = 'fight'; this.back = () => this.unwatch(); this.stage.menu = false; this.stage.setGravity(s.mods.gravity); this.stage.attach(this.fight, s.gold, s.aura);
+    this.coachStep = -1; this.acc = 0; this.scale = 1; this.endT = 0; this.readSaid = true; this.behind = false; this.stalled = 0; this.snap();
+    this.ui.close(); this.ui.begin(this.fight, 0, false); this.bossHud.begin(this.fight); this.strip?.names(s.a, s.b); this.ui.screen('fight'); this.audio.intensity(0.8);
+  }
+  private showing = 0;
+  /** How fast to play what arrives: half a second is kept in reserve, and a longer way behind is run through at once, unseen. */
+  private follow(v: Viewer, real: number): void {
+    const f = this.fight;
+    if (v.behind > 420 || this.behind) {
+      this.behind = true; const t = performance.now(); while (v.behind > 30 && f.phase !== 'over' && performance.now() - t < 12) { this.watchTick(v); f.drain(); }
+      this.snap(); if (v.behind > 30 && f.phase !== 'over') { this.ui.coach('Catching up with the fight'); return; } this.behind = false; this.ui.coach(null); this.bossHud.catchUp(f); this.acc = 0; return;
+    }
+    this.acc += real * (v.behind > 90 ? 1.6 : v.behind > 45 ? 1.08 : v.behind < 14 ? 0.92 : 1);
+  }
+  private watchTick(v: Viewer): boolean {
+    const f = this.fight, p = v.next(); if (!p) return false; f.step(...p);
+    if (!v.agrees(f.tick, () => checksum(f))) { v.close(); this.tv = null; this.ui.toast('The picture no longer matched the real fight. Joining again.'); const code = v.code; setTimeout(() => { if (!this.tv && this.strip) this.watch(code); }, 800); }
+    return true;
+  }
   /** say why nothing moves while the other computer is behind, paused or gone */
   private waiting(real: number): void {
+    if (this.tv) { if (this.stalled > 0 && this.fight.phase !== 'over') { this.stalled += real; if (this.stalled > 0.7) this.ui.coach(this.tv.paused ? 'The player paused the match' : 'Waiting for the player'); } return; }
     const v = this.vs; if (!v || this.fight.phase === 'over') return;
     if (this.stalled > 0) { this.stalled += real; if (this.stalled > 0.5) this.ui.coach(v.peerPaused ? 'The other player paused the match' : 'Waiting for the other player'); }
   }
 
   private finish(): void {
+    if (this.tv) { this.audio.intensity(0.3); this.audio.play('win'); this.ui.coach(`${NAME[this.fight.fighters[this.fight.winner!].id]} wins. The next fight starts here by itself.`); return; }
     if (this.vs) { this.finishTwo(this.vs); return; }
     const s = this.save, won = this.fight.winner === 0, foe = this.fight.fighters[1], wasDaily = this.daily && s.daily !== today(), at = this.chapter, me = this.side; s.run = null;
     const first = at !== null && won && !storyDone(s, me); if (at !== null && won) s.chapters[me] = Math.max(s.chapters[me] ?? 0, at + 1);
@@ -406,22 +476,22 @@ export class Game {
     requestAnimationFrame(this.loop);
     const ms = Math.max(0, t - this.last); this.last = t;
     const real = Math.min(ms / 1000, 0.05);
-    if (this.paused) { this.stage.render(this.fight, this.prev, 1, 0, ms); return; }
+    if (this.paused) { this.cast.pulse(t); this.stage.render(this.fight, this.prev, 1, 0, ms); return; }
     if (this.entry) { const en = this.entry; en.tick(real); if (en.done) this.endEntry(); else { this.stage.entering = en.t; this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
     if (this.film) { this.film.tick(real); if (this.film) { this.snap(); this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
     // Two computers must keep the same time. Slow motion would start on each at another moment, and time lost in a hiccup is made up for
     // within a few frames: whoever stayed behind would make the other one wait next.
     const online = !!this.vs && this.mode === 'fight' && !this.vs.settled(this.fight); this.slowT -= real;
-    const want = online ? 1 : this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale = online ? 1 : this.scale + (want - this.scale) * Math.min(1, real * 22);
-    this.vs?.pulse(t); this.ui.lag(this.vs && this.mode === 'fight' ? this.vs.ping : 0);
-    const dt = real * this.scale; this.acc += online ? Math.min(ms / 1000, 0.25) * this.vs!.pace : dt;
+    const seen = this.tv && this.mode === 'fight' ? this.tv : null, want = online || seen ? 1 : this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale = online || seen ? 1 : this.scale + (want - this.scale) * Math.min(1, real * 22);
+    this.cast.pulse(t); this.vs?.pulse(t); this.ui.lag(this.vs && this.mode === 'fight' ? this.vs.ping : 0);
+    const dt = real * this.scale; if (seen) this.follow(seen, real); else this.acc += online ? Math.min(ms / 1000, 0.25) * this.vs!.pace : dt;
     let n = 0;
     const most = online ? 4 : 5; while (this.acc >= DT && n++ < most) { if (!this.advance()) { this.acc = Math.min(this.acc, online ? 0.25 : DT); break; } this.acc -= DT; }
     if (n >= most && !online) this.acc = 0;
     if (this.mode === 'fight') {
       this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
-      this.study = this.combos.tick(this.fight, this.you, real, !this.vs && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
+      this.study = this.combos.tick(this.fight, this.you, real, !this.shared && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
       if (this.fight.phase === 'over' && this.endT === 0 && (!this.vs || this.vs.settled(this.fight))) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
     }
     this.stage.slip = this.vs?.slip ?? null; this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
@@ -436,30 +506,36 @@ export class Game {
       if (!this.vs.frame(f, this.line)) { this.stalled ||= 1e-6; return false; }
       if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
       return true;
-    } else { this.snap(); f.step(this.input(), this.vs ? { move: 0, guard: false } : this.bot.think(f)); }
+    }
+    const idle: Input = { move: 0, guard: false };
+    if (this.tv) {
+      if (this.behind) return false; this.snap(); if (f.phase === 'over') f.step(idle, idle); else if (!this.watchTick(this.tv)) { this.stalled ||= 1e-6; return false; } else if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
+    } else {
+      const a = this.input(), b = this.vs ? idle : this.bot.think(f), tell = !this.vs && f.phase !== 'over'; this.snap(); f.step(a, b); if (tell) { this.cast.press(a, b); if (f.tick % 300 === 0) this.cast.sum(f.tick, checksum(f)); }
+    }
     for (const e of f.drain()) this.relay(e);
     return true;
   }
   /** let everybody who shows or plays something know */
-  private relay(e: GameEvent): void { const f = this.fight; this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); }
+  private relay(e: GameEvent): void { const f = this.fight; this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, this.shared); this.combos.on(e, this.you, !this.shared); this.bossHud.on(e, f); }
   private line = { read: () => this.input(), show: (e: GameEvent) => this.relay(e), snap: () => this.snap() };
 
   /** Teaching slow-motion and answer hints fade out as the player ranks up. */
   private get hints(): boolean { return rankOf(this.save.rating) < 2; }
 
   private react(e: GameEvent): void {
-    const f = this.fight, A = this.audio, ui = this.ui, h = this.vs ? { ...this.save.habits } : this.save.habits, me = this.you;
+    const f = this.fight, A = this.audio, ui = this.ui, h = this.shared ? { ...this.save.habits } : this.save.habits, me = this.you;
     switch (e.type) {
-      case 'round': A.theme(this.home); A.room(ROOM[this.home]); this.snap(); if (!this.vs) this.mark(); this.focus = false; ui.threat(null); ui.clash(false); ui.announce(f.fighters.every((p) => p.wins === 1) ? 'Final proof' : `Round ${e.n}`, e.n === 1 && this.daily ? experimentFor().name : '', 1500); A.play('round'); break;
+      case 'round': A.theme(this.home); A.room(ROOM[this.home]); this.snap(); if (!this.shared) this.mark(); this.focus = false; ui.threat(null); ui.clash(false); ui.announce(f.fighters.every((p) => p.wins === 1) ? 'Final proof' : `Round ${e.n}`, e.n === 1 && this.daily ? experimentFor().name : '', 1500); A.play('round'); break;
       case 'fight': ui.announce('Prove it!', '', 800); A.play('counter');
-        if (!this.vs && this.bot.expected() && !this.readSaid) { this.readSaid = true; ui.caption(`${NAME[f.fighters[1].id]} has read your work`, `Expecting ${LAW_LABEL[this.bot.expected()!]}`, LAW_COLOR[this.bot.expected()!], 1); } break;
+        if (!this.shared && this.bot.expected() && !this.readSaid) { this.readSaid = true; ui.caption(`${NAME[f.fighters[1].id]} has read your work`, `Expecting ${LAW_LABEL[this.bot.expected()!]}`, LAW_COLOR[this.bot.expected()!], 1); } break;
       case 'cast': {
         const p = f.fighters[e.side], L = LAWS[`${p.id}.${e.law}`]; A.play(e.law, p.x); A.inhale(p.id, p.x);
         if (L.chant) { ui.verse(L.key, e.side); A.chant(L.chant.say, p.id); }
         if (!e.countering) ui.caption(L.shout, L.move, LAW_COLOR[e.law], e.side);
         if (e.side === me) h[e.law]++;
         // slowed time and answer hints would favour one of two human players, so they are for solo only
-        else if (!e.countering) { const hint = this.hints && !this.vs; ui.threat({ side: e.side, law: e.law, hint }); this.focus = hint && !this.stage.reduced; }
+        else if (!e.countering) { const hint = this.hints && !this.shared; ui.threat({ side: e.side, law: e.law, hint }); this.focus = hint && !this.stage.reduced; }
         break;
       }
       case 'release': if (e.side !== me) this.focus = false; { const v = VOICE[`${f.fighters[e.side].id}.${e.law}`]; if (v) A.play(v, f.fighters[e.side].x); } break;
@@ -475,7 +551,7 @@ export class Game {
       case 'hit': if (e.key === 'strike') A.strike(f.fighters[e.by].id, e.heavy, e.x); else A.play(/\.(ult|special)$/.test(e.key) ? 'boom' : e.heavy ? 'heavy' : 'hit', e.x);
         if (e.side !== me && e.key !== 'strike') this.landed[e.key] = (this.landed[e.key] ?? 0) + 1;
         if (e.side !== me && e.key === 'strike') this.strikes++;
-        if (e.side === me) { const l = e.key.split('.')[1] as Law; if (l in this.hurt) this.hurt[l] += e.dmg; navigator.vibrate?.(e.heavy ? 40 : 12); }
+        if (e.side === me) { const l = e.key.split('.')[1] as Law; if (l in this.hurt) this.hurt[l] += e.dmg; if (!this.tv) navigator.vibrate?.(e.heavy ? 40 : 12); }
         if (/\.(ult|special)$/.test(e.key) && !e.ko) this.slow(0.3, 0.75); else if (e.heavy && !e.ko) this.slow(0.4, 0.16); break;
       case 'block': A.play('block', e.x); break;
       case 'parry': A.play('parry', e.x); ui.caption('Third law!', 'Action and reaction', LAW_COLOR.ult, e.side); this.slow(0.35, 0.3); if (e.side === me) this.tally.parries++; break;
@@ -504,7 +580,7 @@ export class Game {
   /** The rival's personality shows in a line now and then: at the start, when the match leans to one side, and near the end. Solo only. */
   private moods = new Set<string>();
   private mood(): void {
-    const f = this.fight, [me, op] = f.fighters; if (this.vs || f.phase !== 'fight' || f.scene || f.clash || this.coachStep >= 0) return;
+    const f = this.fight, [me, op] = f.fighters; if (this.shared || f.phase !== 'fight' || f.scene || f.clash || this.coachStep >= 0) return;
     const say = (k: 'open' | 'ahead' | 'behind' | 'last') => { if (this.moods.has(k)) return; this.moods.add(k); this.ui.mood(op.id, NATURE[op.id][k]); };
     if (f.round === 1 && f.time < 58.4) say('open'); const gap = op.hp - me.hp;
     if (op.wins + me.wins === 2 && f.time < 56 || op.wins < me.wins && op.hp < 30) say('last'); else if (gap > 32) say('ahead'); else if (gap < -32) say('behind');

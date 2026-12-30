@@ -120,9 +120,9 @@ export function lobby(ui: UI, v: Versus, h: { back(): void }): void {
 
 /** in a two-player match the same wall of faces picks the fighter first and then the teammate */
 let second = false;
-export function select(ui: UI, v: Versus, h: { pick(id: FighterId): void; mate(id: FighterId | ''): void; ready(on: boolean): void; leave(): void; controls(): void }): void {
+export function select(ui: UI, v: Versus, h: { pick(id: FighterId): void; mate(id: FighterId | ''): void; ready(on: boolean): void; leave(): void; controls(): void; live(): void }): void {
   const me = v.side, mine = v.picks[me], theirs = v.picks[v.rival], set = v.ready[me], other = v.ready[v.rival], ally = v.mates[me]; if (!ui.layer.querySelector('.select')) second = false; const cur = second ? ally : mine;
-  const e = put(ui, 'select', `<header><h2>${second ? 'Choose your teammate' : 'Choose your fighter'}</h2><div class="icons">${v.match ? `<div class="tally">You ${v.score[me]} – ${v.score[v.rival]} Other player</div>` : ''}<button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="leave">Leave</button></div></header>
+  const e = put(ui, 'select', `<header><h2>${second ? 'Choose your teammate' : 'Choose your fighter'}</h2><div class="icons">${v.match ? `<div class="tally">You ${v.score[me]} – ${v.score[v.rival]} Other player</div>` : ''}<button class="ico" data-a="live">Share live</button><button class="ico keysbtn" data-a="controls">Controls</button><button class="ico" data-a="leave">Leave</button></div></header>
     <div class="board"><section class="hero"><div class="tabs" role="group" aria-label="What to choose"><button class="ico" data-a="one" aria-pressed="${!second}">Fighter: ${NAME[mine]}</button><button class="ico" data-a="two" aria-pressed="${second}">Teammate: ${ally ? NAME[ally] : 'nobody'}</button></div><div class="tag me" style="--c:var(--${cur || mine})"><b>${cur ? BIO[cur].full : 'Nobody'}</b><small>${cur ? `${BIO[cur].years}. ${BIO[cur].style}` : `${NAME[mine]} goes alone`}</small></div><div class="kit">${second ? favour(ally || null) : kit(mine)}</div></section>
     <section class="wall"><div class="roster scroll" role="group" aria-label="${second ? 'Teammates' : 'Fighters'}">${ROSTER.filter((id) => !second || id !== mine).map((id) => `<button class="tile own${!second && theirs === id ? ' foe' : ''}" data-a="t-${id}" style="--c:var(--${id})" aria-pressed="${cur === id}" aria-label="${BIO[id].full}" ${set ? 'disabled' : ''}>${face(id)}<span>${last(id)}</span></button>`).join('')}${second ? nobody(!ally) : SOON}</div></section></div>
     <div class="go"><div class="rival" style="--c:var(--${theirs})">${face(theirs)}<span><small>Other player</small><b>${NAME[theirs]}${v.mates[v.rival] ? ` and ${NAME[v.mates[v.rival] as FighterId]}` : ''}</b><em class="${other ? 'on' : ''}">${other ? 'Ready' : 'Choosing'}</em></span></div>
@@ -130,7 +130,7 @@ export function select(ui: UI, v: Versus, h: { pick(id: FighterId): void; mate(i
   e.classList.add('choose'); const grid = $('.roster', e); fit(grid, 0.95, 58); arrows(grid);
   for (const id of ROSTER) click(e, `t-${id}`, () => (second ? h.mate(id) : h.pick(id))); click(e, 't-none', () => h.mate(''));
   const turn = (on: boolean) => () => { second = on; select(ui, v, h); }; click(e, 'one', turn(false)); click(e, 'two', turn(true));
-  click(e, 'ready', () => h.ready(!set)); click(e, 'leave', h.leave); click(e, 'controls', h.controls);
+  click(e, 'ready', () => h.ready(!set)); click(e, 'leave', h.leave); click(e, 'controls', h.controls); click(e, 'live', h.live);
 }
 
 /** Where to fight. The arena itself is the backdrop; `choosing` is false for the player who only watches. */

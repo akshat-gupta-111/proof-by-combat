@@ -30,6 +30,15 @@ describe('matching service', () => {
   it('hands out a relay password that lapses, and only when a relay is set up', () => {
     expect(ice({})).toHaveLength(1); const [, r] = ice({ TURN_HOST: 'relay.test', TURN_SECRET: 's' }, 1e12); expect(r.username).toBe('1000010800:pbc'); expect(r.credential).toBe(createHmac('sha1', 's').update(r.username).digest('base64')); expect(r.urls[0]).toBe('turn:relay.test:3478?transport=udp');
   });
+  it('introduces viewers to whoever shares a match, many at once', async () => {
+    const s = site(), st = await s.ask({ do: 'stage' }), code = st.code; expect(code).toMatch(/^[A-Z]{8}$/); expect(await s.ask({ do: 'doors', ...st })).toEqual({ in: [] });
+    const one = await s.ask({ do: 'knock', code, sdp: SDP }, '2.2.2.2'), two = await s.ask({ do: 'knock', code, sdp: SDP }, '3.3.3.3'); expect(await s.ask({ do: 'seat', code, id: one.id })).toEqual({ wait: true });
+    expect((await s.ask({ do: 'doors', ...st })).in).toEqual([{ id: one.id, sdp: SDP }, { id: two.id, sdp: SDP }]); expect((await s.ask({ do: 'doors', ...st })).in).toEqual([]);
+    expect(await s.ask({ do: 'admit', code, key: 'guess', id: one.id, sdp: REPLY })).toEqual({ gone: true }); await s.ask({ do: 'admit', ...st, id: one.id, sdp: REPLY }); await s.ask({ do: 'admit', ...st, id: two.id, full: true });
+    expect(await s.ask({ do: 'seat', code, id: one.id })).toEqual({ sdp: REPLY }); expect(await s.ask({ do: 'seat', code, id: two.id })).toEqual({ no: 'full' });
+    expect((await s.ask({ do: 'doors', code, key: 'guess' })).in).toEqual([]); expect(await s.ask({ do: 'doors', code, key: 'guess', keep: true })).toEqual({ gone: true }); expect((await s.ask({ do: 'list' })).rooms).toEqual([]);
+    await s.ask({ do: 'unstage', code, key: 'guess' }); expect((await s.ask({ do: 'knock', code, sdp: SDP })).id).toBeTruthy(); await s.ask({ do: 'unstage', ...st }); expect(await s.ask({ do: 'knock', code, sdp: SDP })).toEqual({ no: 'missing' });
+  });
   it('drops a host who disappears, keeps one who is still waiting', async () => {
     const s = site(), a = await s.ask({ do: 'host', sdp: SDP }), b = await s.ask({ do: 'host', sdp: SDP }); for (let i = 0; i < 5; i++) { s.pass(10); await s.ask({ do: 'wait', ...a }); }
     expect((await s.ask({ do: 'list' })).rooms).toEqual([a.code]); expect(await s.ask({ do: 'wait', ...b })).toEqual({ gone: true });
