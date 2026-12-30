@@ -42,9 +42,9 @@ export function makeChair(): THREE.Group {
 export class ChairView {
   private rolls: THREE.Object3D[] = []; private casters: THREE.Object3D[] = []; private hover!: THREE.Object3D; private a = 0; private k = 0; private x = NaN; private back = 0; private o!: THREE.Object3D;
   static of(root: THREE.Object3D): ChairView | null { const o = root.getObjectByName('chair'); if (!o) return null; const v = new ChairView(); v.o = o; o.traverse((q) => { if (q.name === 'roll') v.rolls.push(q); if (q.name === 'caster') v.casters.push(q); if (q.name === 'hover') v.hover = q; }); return v; }
-  update(x: number, y: number, face: number, clock: number, dt: number, up = false): void {
+  update(x: number, y: number, face: number, clock: number, dt: number, up = false, gone = 0, yaw = 0): void {
     // he has stood up: it waits behind him
-    this.back += ((up ? 1 : 0) - this.back) * Math.min(1, dt * 9); this.o.position.z = -0.62 * this.back;
+    this.back += ((up ? 1 : 0) - this.back) * Math.min(1, dt * 9); const g = up ? gone : 0; this.o.position.set(-g * Math.cos(yaw), 0, -0.62 * this.back - g * Math.sin(yaw)); // it stays where it was when he leaps
     const dx = Number.isNaN(this.x) || Math.abs(x - this.x) > 1.2 ? 0 : (x - this.x) * face; this.x = x; if (y < 0.05) this.a += dx / WHEEL; else this.a += dt * 3;
     for (const r of this.rolls) r.rotation.x = this.a; for (const c of this.casters) c.rotation.x = this.a * (WHEEL / 0.115);
     this.k += ((y > 0.05 ? 1 : 0) - this.k) * Math.min(1, dt * 14); this.hover.scale.setScalar(Math.max(0.001, this.k * (1 + 0.08 * Math.sin(clock * 21)))); this.hover.rotation.y = clock * 4;

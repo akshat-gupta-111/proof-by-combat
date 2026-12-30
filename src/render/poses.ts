@@ -1,5 +1,5 @@
 import type { FighterId, Fighter } from '../sim/types';
-import { GIANT, GRIP, STRIKES } from '../sim/tuning';
+import { GIANT, GRIP, SLAM, STRIKES } from '../sim/tuning';
 import { SHOW } from '../boss/body';
 import type { BoneName } from './model';
 import { flexPose } from '../boss/emotes';
@@ -424,12 +424,17 @@ export function targetPose(f: Fighter, clock: number, last: string): Target {
 }
 /** when he gets up, on the clock of his film */
 export const STANDS = -2.05;
+/** how far he leaps for the slam */
+const LEAP = 3.25;
 /** the surprise: hands on the arm rests, up, and arms wide; later he throws the beginning of everything */
 function risen(t: number): Target {
   const legs: Pose = { thighL: [-4, 0, 7], shinL: [6, 0, 0], thighR: [5, 0, -7], shinR: [6, 0, 0], y: -0.01, tilt: 0, turn: 0, fwd: 0 };
   if (t < STANDS) return { rate: 12, pose: { ...SEATED(), spine: [22, 0, 0], chest: [10, 0, 0], head: [6, 0, 0], armR: [6, 0, -14], foreR: [-74, 0, 0], armL: [6, 0, 14], foreL: [-74, 0, 0] } };
   if (t < STANDS + 0.45) return { rate: 9, pose: { ...legs, spine: [12, 0, 0], chest: [4, 0, 0], head: [10, 0, 0], armR: [-14, 0, -16], foreR: [-30, 0, 0], armL: [-14, 0, 16], foreL: [-30, 0, 0], y: -0.05 } };
   if (t < 1.4) return { rate: 13, pose: { ...legs, spine: [-6, 0, 0], chest: [-8, 0, 0], neck: [-2, 0, 0], head: [-3, 0, 3], armR: [-34, 0, -66], foreR: [-34, 0, 0], handR: [-30, 0, 0], armL: [-34, 0, 66], foreL: [-34, 0, 0], handL: [-30, 0, 0] } };
+  // the slam: over to the rival in one leap with the beginning of everything held high, and down with it
+  if (t >= SLAM + 0.05) return { rate: 34, pose: { thighL: [-62, 0, 10], shinL: [78, 0, 0], thighR: [8, 0, -10], shinR: [58, 0, 0], y: -0.36, spine: [38, 0, 0], chest: [16, 0, 0], head: [-26, 0, 0], armR: [-62, 0, 8], foreR: [-12, 0, 0], armL: [-62, 0, -8], foreL: [-12, 0, 0], tilt: 0, turn: 0, fwd: LEAP } };
+  if (t >= SLAM - 0.42) return { rate: 11, pose: { thighL: [-70, 0, 8], shinL: [88, 0, 0], thighR: [-20, 0, -8], shinR: [70, 0, 0], y: 0.95, spine: [-16, 0, 0], chest: [-12, 0, 0], head: [10, 0, 0], armR: [-168, 0, 10], foreR: [-24, 0, 0], armL: [-168, 0, -10], foreL: [-24, 0, 0], tilt: 0, turn: 0, fwd: LEAP } };
   return { rate: 8, pose: { ...legs, spine: [-4, 0, 0], chest: [-6, 0, 0], head: [-10, 0, 0], armR: [-128, 0, -34], foreR: [-22, 0, 0], armL: [-128, 0, 34], foreL: [-22, 0, 0] } };
 }
 /** Hawking: whatever happens in a fight, he stays in his chair, and it stays upright. Only in his film he gets up. It rolls instead of walking, rises instead of jumping, and slides instead of falling. */

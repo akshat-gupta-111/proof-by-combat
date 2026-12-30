@@ -19,7 +19,7 @@ const GOLD = new THREE.Vector3(1, 0.78, 0.3), CYAN = new THREE.Vector3(0.35, 0.9
 export class FighterView {
   /** joint angles and their speeds: every joint is a spring that overshoots a little and settles */
   private cur = new Float32Array(NAMES.length * 3); private vel = new Float32Array(NAMES.length * 3);
-  private y = 0; private pitch = 0; private fwd = 0; private yaw = 0; private tilt = 0; private turn = 0; private chair: ChairView | null;
+  private y = 0; private pitch = 0; private fwd = 0; private yaw = 0; private tilt = 0; private turn = 0; private rose = false; private chair: ChairView | null;
   private garment: Garment | null = null; private coat = [0, 0, 0, 0]; private hair = [0, 0];
   private px = 0; private last = ''; private flash = 0; private shake = 0; private squash = 0;
   private lean = [0, 0]; private speed = 0; private gaze = 0; /** height of what this one looks at, and how far away it is */ private eye = [0, 9]; private flinch = [0, 0, 0, 0]; private kick: [number, number] | null = null;
@@ -58,7 +58,7 @@ export class FighterView {
     this.flash = Math.max(0, this.flash - dt * 7); this.shake *= Math.exp(-dt * 14); this.squash *= Math.exp(-dt * 11);
     const r = this.model.root, jitter = this.shake * Math.sin(clock * 90);
     r.rotation.set(0, this.yaw, f.tip > 0 && !limp ? Math.sin(clock * 6.5) * 0.13 * Math.min(1, f.tip * 2) : 0);
-    if (this.chair) { r.rotation.x = -this.tilt * D; r.rotation.y += this.turn * f.face * D; this.chair.update(x + f.face * this.fwd, y, f.face, clock, dt * slow, f.state === 'scene' && f.t > STANDS); }
+    if (this.chair) { r.rotation.x = -this.tilt * D; r.rotation.y += this.turn * f.face * D; const up = f.state === 'scene' && f.t > STANDS; if (this.rose && !up) this.fwd = 0; this.rose = up; this.chair.update(up ? x : x + f.face * this.fwd, y, f.face, clock, dt * slow, up, this.fwd * f.face, r.rotation.y); }
     r.position.set(x + jitter + f.face * this.fwd, y, 0);
     const vy = f.y > 0 ? Math.min(0.1, Math.abs(f.vy) * 0.008) : 0;
     if (limp) {

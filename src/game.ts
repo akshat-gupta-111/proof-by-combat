@@ -12,7 +12,7 @@ import { Fight } from './sim/fight';
 import { Broadcast, Viewer, type Spec } from './net/live';
 import { checksum } from './net/protocol';
 import { LiveButton, sharing, Strip, theatre } from './ui/live';
-import { DT, PRELUDE } from './sim/tuning';
+import { DT, PRELUDE, SLAM } from './sim/tuning';
 import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Side } from './sim/types';
 import { Talk } from './ui/talk';
 import { HELP } from './sim/home';
@@ -501,7 +501,7 @@ export class Game {
     const most = online ? 4 : 5; while (this.acc >= DT && n++ < most) { if (!this.advance()) { this.acc = Math.min(this.acc, online ? 0.25 : DT); break; } this.acc -= DT; }
     if (n >= most && !online) this.acc = 0;
     if (this.mode === 'fight') {
-      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.talk.tick(real, this.fight); if (this.gun > 0 && (this.gun -= real) <= 0 && this.fight.scene) { this.talk.shout(this.fight.scene.side, SURPRISE); this.audio.play('ult'); } this.mood();
+      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.talk.tick(real, this.fight); if (this.gun > 0 && (this.gun -= real) <= 0 && this.fight.scene) { this.talk.shout(this.fight.scene.side, SURPRISE); this.audio.play('ult'); } this.offer(); if (this.fight.scene?.who !== 'hawking') this.slammed = false; else if (!this.slammed && this.fight.scene.t >= SLAM) { this.slammed = true; this.audio.play('boom'); this.audio.play('smash'); } this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
       this.study = this.combos.tick(this.fight, this.you, real, !this.shared && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
       if (this.fight.phase === 'over' && this.endT === 0 && (!this.vs || this.vs.settled(this.fight))) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
@@ -551,7 +551,7 @@ export class Game {
         break;
       }
       case 'release': if (e.side !== me) this.focus = false; { const v = VOICE[`${f.fighters[e.side].id}.${e.law}`]; if (v) A.play(v, f.fighters[e.side].x); } break;
-      case 'specialcast': { const p = f.fighters[e.side], L = LAWS[`${p.id}.special`]; ui.caption(L.shout, L.move, LAW_COLOR.special, e.side); if (!this.stage.reduced) ui.cutin(p.id, e.side); this.focus = false; ui.threat(null); A.play('ult'); break; }
+      case 'specialcast': { const p = f.fighters[e.side], L = LAWS[`${p.id}.special`]; if (f.scene || PRELUDE[p.id]) { this.focus = false; ui.threat(null); break; } ui.caption(L.shout, L.move, LAW_COLOR.special, e.side); if (!this.stage.reduced) ui.cutin(p.id, e.side); this.focus = false; ui.threat(null); A.play('ult'); break; }
       case 'assist': { const p = f.fighters[e.side]; ui.caption(`${NAME[e.who]} joins in!`, LAWS[`${e.who}.special`].move, LAW_COLOR.special, e.side); if (!this.stage.reduced) ui.cutin(e.who, e.side); this.focus = false; ui.threat(null); A.play('ult', p.x); A.inhale(e.who, p.x); break; }
       case 'scene': { const who = e.who ?? f.fighters[e.side].id, L = LAWS[`${who}.special`]; this.slowT = 0; this.scale = 1; this.gun = 0; if (f.scene ? f.scene.t < 0 : PRELUDE[who]) { ui.film(who, true); A.play('round'); this.gun = 0.75; break; } ui.film(who); A.play('scene'); if (L.chant) A.chant(L.chant.say, who, 1.1); break; }
       case 'sceneGo': this.talk.hush(); ui.film(e.who); A.play('scene'); break;
@@ -605,6 +605,13 @@ export class Game {
     if (f.round === 1 && f.time < 54.5) say('open'); const gap = op.hp - me.hp;
     if (op.wins + me.wins === 2 && f.time < 56 || op.wins < me.wins && op.hp < 30) say('last'); else if (gap > 32) say('ahead'); else if (gap < -32) say('behind');
   }
+
+  /** The special is there for the first time in this match: say so, with the button. It is used once, so nobody should have to find it. */
+  private offer(): void {
+    const f = this.fight; if (this.offered === f || this.tv || f.phase !== 'fight' || f.scene || f.clash) return; const me = f.fighters[this.you]; if (me.special) { this.offered = f; return; } if (!f.canSpecial(me)) return;
+    this.offered = f; this.ui.caption('Special ready!', touch.matches ? 'Tap Special' : `Press ${keyName(this.save.keys.special[0])}`, LAW_COLOR.special, this.you); this.audio.play('right');
+  }
+  private offered: Fight | null = null; private slammed = false;
 
   /** First-match coaching: one instruction at a time, cleared by doing it. */
   private guide(real: number): void {

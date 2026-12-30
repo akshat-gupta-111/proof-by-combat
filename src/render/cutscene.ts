@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fight } from '../sim/fight';
-import { PRELUDE, SCENE_TIME } from '../sim/tuning';
+import { PRELUDE, SCENE_TIME, SLAM } from '../sim/tuning';
 import type { FighterId } from '../sim/types';
 import { SPECTRUM, type Emit, type Glsl } from './attacks';
 import { CHALK, HOLE } from './attacksCosmos';
@@ -198,7 +198,11 @@ const BUILD: Record<FighterId, Build> = {
       const b = seg(t, BANG + 0.15, BANG + 0.7) * (1 - hit); bm.visible = b > 0.01; bm.scale.setScalar(Math.max(0.01, b)); bm.rotation.y = c * 0.6; tk(bowl, c, b);
       if (t > 1.3 && t < 2.05) for (let i = 0; i < 5; i++) { const a = rand(0, 6.28), d = rand(3, 7); emit({ x: AT[0] + Math.cos(a) * d, y: AT[1] + Math.sin(a) * d * 0.6, z: AT[2], vx: -Math.cos(a) * d * 2.4, vy: -Math.sin(a) * d * 1.45, life: 0.38, s0: 0.14, s1: 0.03, str: 3 }, pick(HOLE)); }
       if (after > 0 && after < 0.5) for (let i = 0; i < 12; i++) { const a = rand(0, 6.28), v = rand(6, 20); emit({ x: AT[0], y: AT[1], z: rand(-4, 0), vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rand(0, 6), life: 0.7, s0: 0.3, s1: 0.03, str: 4 }, pick([0xffffff, 0xffc88a, 0xff7a4a, 0xc58bff])); }
-      if (hit > 0.1 && t < 4.1) for (let i = 0; i < 6; i++) emit({ x: VX + rand(-0.6, 0.4), y: rand(0.3, 2.3), z: 0.4, vx: rand(3, 13), vy: rand(-3, 6), life: 0.4, s0: 0.28, s1: 0.03, str: 5 }, pick(HOLE));
+      // he carries it over in both hands, and slams it down
+      if (t > STRIKE - 0.05) { const go = seg(t, STRIKE, SLAM - 0.08), down = seg(t, SLAM - 0.08, SLAM + 0.04), boom = Math.max(0, t - SLAM); pq.visible = boom < 0.6; pq.position.set(mix(mix(CX, VX - 0.75, go), VX - 0.1, down), mix(mix(2.6, 3.25, go), 0.95, down), 0.35); pq.scale.setScalar(boom > 0 ? 2 + boom * 24 : 1.9 + 0.3 * Math.sin(c * 40)); tk(spark, c, boom > 0 ? Math.max(0, 1.5 - boom * 2.6) : 1.3);
+        if (boom > 0) { wq.visible = true; wq.position.set(VX, 0.9, -0.5); wq.scale.setScalar(0.6 + boom * 15); tk(shell, c, Math.max(0, 1.5 - boom * 1.7)); } if (boom > 0 && boom < 0.3) for (let i = 0; i < 14; i++) { const a = rand(0, 3.14), v = rand(5, 17); emit({ x: VX, y: 0.4, z: rand(-0.4, 0.6), vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6, s0: 0.32, s1: 0.03, str: 4 }, pick([0xffffff, 0xffc88a, 0xff7a4a, 0xc58bff])); }
+      } else { pq.position.set(...AT); wq.position.set(AT[0], 2.4, -0.7); }
+      if (t > SLAM && t < 4.1) for (let i = 0; i < 6; i++) emit({ x: VX + rand(-0.6, 0.4), y: rand(0.3, 2.3), z: 0.4, vx: rand(3, 13), vy: rand(-3, 6), life: 0.4, s0: 0.28, s1: 0.03, str: 5 }, pick(HOLE));
     } };
   },
   /* the loop without an end: the rival's own blow runs round it and comes home, half as large every time */

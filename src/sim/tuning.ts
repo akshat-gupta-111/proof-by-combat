@@ -206,5 +206,9 @@ export const HOME = { first: 9, every: 15, warn: 1.15, wide: 0.8, dmg: 6, x: 2.6
 export const SCENE_TIME = 4.4;
 /** seconds before a cutscene for whoever has something to say first; the scene's clock starts below zero */
 export const PRELUDE: Partial<Record<FighterId, number>> = { hawking: 2.6 };
+/** Whoever has a prelude goes straight into the film when the button is pressed, with no dash that can miss. This is the damage to a rival who was holding guard at that moment. */
+export const PRELUDE_GUARDED = 13;
+/** in Hawking's film: when he comes down on the rival with the beginning of everything */
+export const SLAM = 3.62;
 /** fighters cannot drift further apart than this, which keeps both readable on a phone */
 export const MAX_SEP = 9.4;

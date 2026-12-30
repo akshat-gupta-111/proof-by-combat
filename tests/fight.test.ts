@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Fight } from '../src/sim/fight';
 import { answerTo, BEATS, ROSTER, type FighterId, type GameEvent, type Input, type Law } from '../src/sim/types';
-import { ASSIST, BEES, BURSTS, FRACTION, HORIZON, PAGES, SPECIAL_DMG, TAXICAB, VERBOX } from '../src/sim/tuning';
+import { ASSIST, BEES, BURSTS, FRACTION, HORIZON, PAGES, PRELUDE_GUARDED, SPECIAL_DMG, TAXICAB, VERBOX } from '../src/sim/tuning';
 import { match } from './match';
 
 const N: Input = { move: 0, guard: false };
@@ -125,6 +125,14 @@ describe('special moves', () => {
   });
   it('is stopped by a guard, with no cutscene', () => { const f = low('newton'); f.step(S, N); const ev = run(f, 200, N, { ...N, guard: true }); expect(ev.some((e) => e.type === 'block')).toBe(true); expect(ev.some((e) => e.type === 'scene')).toBe(false); });
   it('can be jumped over', () => { const f = low('newton'); f.step(S, N); run(f, 36); f.step(N, { ...N, jump: true }); expect(run(f, 200).some((e) => e.type === 'scene')).toBe(false); });
+  it('Hawking gets up at once, from any distance and through a guard, a jump or an attack', () => {
+    for (const how of ['far', 'guard', 'jump', 'cast'] as const) {
+      const f = low('hawking'), d = f.fighters[1]; if (how === 'far') { f.fighters[0].x = -7; d.x = 7; } const foe: Input = { ...N, guard: how === 'guard' };
+      if (how === 'guard') run(f, 12, N, foe); if (how === 'jump') { f.step(N, { ...N, jump: true }); run(f, 8); } if (how === 'cast') { f.step(N, { ...N, law: 'force' }); run(f, 4); } f.drain(); const hp = d.hp;
+      f.step(S, foe); expect(f.scene?.t).toBeLessThan(-2); expect(f.fighters[0].state).toBe('scene'); const ev = run(f, 600, N, foe);
+      expect(ev.filter((e) => e.type === 'scene' || e.type === 'sceneGo' || e.type === 'sceneEnd').map((e) => e.type)).toEqual(['scene', 'sceneGo', 'sceneEnd']); expect(hp - d.hp).toBeCloseTo(how === 'guard' ? PRELUDE_GUARDED : SPECIAL_DMG, 0);
+    }
+  });
   it('stops the clock and the controls while it plays', () => {
     const f = low('newton'); f.step(S, N); while (!f.scene) f.step(N, N); const t = f.time, x = f.fighters[1].x; run(f, 200, { ...N, move: 1, strike: true }, { ...N, move: 1, law: 'force' });
     expect(f.scene).not.toBeNull(); expect(f.time).toBe(t); expect(f.fighters[1].x).toBe(x);

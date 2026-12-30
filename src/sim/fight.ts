@@ -3,7 +3,7 @@ import { Home } from './home';
 import { done, LINK, open, type Btn, type Combo, OWN_DO } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { INTRO, PRELUDE, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
+import { INTRO, PRELUDE, PRELUDE_GUARDED, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -50,7 +50,7 @@ export class Fight {
   /** something from the arena hits a fighter. It does no more than it says: no launch, and it cannot be parried */
   struck(d: Fighter, dmg: number, from: number): void { this.hit(d, this.other(d), dmg, { kb: 3, key: 'strike', heavy: false, noParry: true, from }); }
   /** the running cutscene: whose special it is, and how far along */
-  scene: { side: Side; t: number; /** whose film it is: the fighter's own or their teammate's */ who: FighterId; mate: boolean } | null = null;
+  scene: { side: Side; t: number; /** whose film it is: the fighter's own or their teammate's */ who: FighterId; mate: boolean; /** the rival had the guard up when it began */ soft?: boolean } | null = null;
   /** teammates who have been called and are running in */
   aids: [Aid | null, Aid | null] = [null, null];
   tick = 0;
@@ -413,6 +413,8 @@ export class Fight {
       if (!this.canSpecial(f)) { this.events.push({ type: 'nope', side: f.side, why: f.special ? 'spent' : 'special' }); return; }
       f.special = true; f.law = null; f.power = 1; f.root = 0; f.castId++;
       f.face = o.x >= f.x ? 1 : -1;
+      // a surprise cannot miss: he gets up at once, and the film follows
+      if (PRELUDE[f.id] && o.state !== 'spcast' && o.state !== 'spdash') { const soft = o.state === 'guard'; this.events.push({ type: 'specialcast', side: f.side }); this.film(f, o, f.id, false); this.scene!.soft = soft; return; }
       this.set(f, 'spcast', SPECIAL_WINDUP); f.invuln = SPECIAL_WINDUP;
       this.hitstop = SPECIAL_FREEZE;
       this.events.push({ type: 'specialcast', side: f.side });
@@ -1224,7 +1226,7 @@ export class Fight {
     const a = this.fighters[s.side], d = this.other(a);
     this.set(a, 'recover', 0.7); this.set(d, 'idle'); d.invuln = 0;
     this.events.push({ type: 'sceneEnd', side: s.side });
-    this.hit(d, a, s.mate ? ASSIST.dmg : SPECIAL_DMG, { kb: 12, key: `${s.who}.special`, heavy: true, launch: 7.5, unblockable: true, flat: true });
+    this.hit(d, a, s.mate ? ASSIST.dmg : s.soft ? PRELUDE_GUARDED : SPECIAL_DMG, { kb: 12, key: `${s.who}.special`, heavy: true, launch: 7.5, unblockable: true, flat: true });
   }
 
   /* ------------------------------------------------------------ clash */
