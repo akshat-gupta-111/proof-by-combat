@@ -16,6 +16,10 @@ export interface Aid { who: FighterId; x: number; face: 1 | -1; t: number }
 export interface Checkpoint { round: number; spirit: [number, number]; who: [Carry, Carry] }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+/** a copy of plain data: numbers, strings, lists and simple objects, which is all a fight is made of */
+const copy = <T>(v: T): T => { if (v === null || typeof v !== 'object') return v; if (Array.isArray(v)) return v.map(copy) as T; const o: Record<string, unknown> = {}; for (const k in v) o[k] = copy(v[k]); return o as T; };
+/** a whole fight at one moment. Two-player matches go back to one of these when the other player did something unexpected. */
+export type Snapshot = Pick<Fight, 'phase' | 'phaseT' | 'round' | 'time' | 'hitstop' | 'tick' | 'winner' | 'fighters' | 'entities' | 'events' | 'clash' | 'scene' | 'aids'> & { nextId: number; buf: [Buffer, Buffer]; spirit: object; boss: object };
 const NEUTRAL: ReadonlySet<State> = new Set(['idle', 'move', 'guard']);
 /** the final boss cannot take hold of someone in these states */
 const UNHELD: ReadonlySet<State> = new Set(['down', 'getup', 'dead', 'ultcast', 'spcast', 'spdash']);
@@ -62,6 +66,16 @@ export class Fight {
   restore(c: Checkpoint): void {
     this.round = c.round; this.fighters.forEach((f, i) => Object.assign(f, c.who[i])); this.spirit.full[0] = c.spirit[0]; this.spirit.full[1] = c.spirit[1];
     this.events = [{ type: 'round', n: c.round }];
+  }
+
+  /** Everything a later tick depends on. A new field of this class belongs here too; a test compares the two. */
+  save(): Snapshot {
+    const { phase, phaseT, round, time, hitstop, tick, winner, fighters, entities, events, clash, scene, aids, nextId, buf, spirit, boss } = this;
+    return copy({ phase, phaseT, round, time, hitstop, tick, winner, fighters, entities, events, clash, scene, aids, nextId, buf, spirit, boss });
+  }
+  /** Go back to a saved moment. The fighters stay the same objects, because the picture holds on to them. */
+  load(s: Snapshot): void {
+    const { fighters, spirit, boss, ...rest } = copy(s); Object.assign(this, rest); this.fighters.forEach((f, i) => Object.assign(f, fighters[i])); Object.assign(this.spirit, spirit); Object.assign(this.boss, boss);
   }
 
   other(f: Fighter): Fighter { return this.fighters[f.side === 0 ? 1 : 0]; }

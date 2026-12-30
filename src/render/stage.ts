@@ -211,14 +211,17 @@ export class Stage {
   onBlow: (big: boolean) => void = () => {};
   private punch(c: number, a: number): void { if (this.reduced) a *= 0.25; this.flashColor.set(c); this.flash = a; }
 
+  /** two-player matches: how far a correction moved the fighters. It fades within a tenth of a second, so nobody jumps on screen. */
+  slip: [number, number, number, number] | null = null;
   render(f: Fight, prev: [number, number, number, number], alpha: number, dt: number, realMs: number): void {
     this.clock += dt; const c = this.clock, v = this.vfx, held = f.hitstop > 0;
     if (this.gov.sample(realMs)) { this.configure(); this.resize(); }
     f.fighters.forEach((p, i) => {
-      const x = Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha, y = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha;
+      const s = this.slip, x = (Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha) + (s ? s[i * 2] : 0), y0 = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha, y = s ? Math.max(0, y0 + s[i * 2 + 1]) : y0;
       const foe = f.fighters[1 - i]; this.views[i].watch(foe.y - p.y, Math.abs(foe.x - p.x)); this.views[i].update(p, x, y, dt, c, held);
       if (dt > 0) this.ambient(p, this.views[i]);
     });
+    if (this.slip) { const k = Math.exp(-realMs / 45); for (let i = 0; i < 4; i++) this.slip[i] *= k; }
     this.company(f, dt, c, held);
     detail.uClock.value = c; if (f.fighters.some((p) => p.id === 'gupta' || p.mate === 'gupta')) this.kit.update(f, this.views, f.scene ? (f.scene.mate ? this.mates[f.scene.side]?.v : this.views[f.scene.side]) : undefined, c, dt, this.blow);
     if (this.playing) this.arms.clear(); else this.arms.update(f, this.views, dt);

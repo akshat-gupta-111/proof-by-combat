@@ -1,7 +1,9 @@
 import { ROSTER, type FighterId, type Input, type Law } from '../sim/types';
 import type { PlaceId } from '../meta/places';
-import type { Fight } from '../sim/fight';
+import type { Fight, Snapshot } from '../sim/fight';
 
+/** Controls for ticks `n` onwards, everything the other side has not confirmed yet, so a lost message costs nothing. `a`: ticks of yours that arrived; `f`: the tick we are at; `d`: how far ahead of you we think we are. */
+export interface Controls { n: number; v: number[]; a: number; f: number; d: number }
 /** What the two players' browsers say to each other. `m` is the match number, so late messages from an old match are ignored. */
 export type PeerMsg =
   | { t: 'pick'; id: FighterId }
@@ -12,7 +14,8 @@ export type PeerMsg =
   | { t: 'place'; id: PlaceId }
   | { t: 'start'; m: number; a: FighterId; b: FighterId; /** their teammates */ c: FighterId | ''; d: FighterId | ''; place: PlaceId; sky: number }
   | { t: 'loaded'; m: number }
-  | { t: 'in'; m: number; n: number; v: number }
+  | ({ t: 'in'; m: number } & Controls)
+  | { t: 'ping' | 'pong'; s: number }
   | { t: 'sum'; m: number; n: number; h: number }
   | { t: 'pause'; on: boolean }
   | { t: 'again'; m: number }
@@ -41,7 +44,8 @@ export function parse(raw: string): PeerMsg | null {
       case 'ready': case 'pause': return typeof d.on === 'boolean';
       case 'start': return int(d.m) && who(d.a) && who(d.b) && anyone(d.c) && anyone(d.d) && who(d.place) && int(d.sky, 2);
       case 'loaded': case 'again': case 'select': return int(d.m);
-      case 'in': return int(d.m) && int(d.n) && int(d.v, 2047);
+      case 'in': return int(d.m) && int(d.n) && Array.isArray(d.v) && d.v.length <= 60 && d.v.every((q) => int(q, 2047)) && int(d.a) && int(d.f) && Number.isInteger(d.d) && Math.abs(d.d as number) < 1000;
+      case 'ping': case 'pong': return int(d.s);
       case 'sum': return int(d.m) && int(d.n) && int(d.h);
       default: return false;
     }
@@ -50,7 +54,7 @@ export function parse(raw: string): PeerMsg | null {
 }
 
 /** fingerprint of a fight: equal on both computers as long as they agree on everything that matters */
-export function checksum(f: Fight): number {
+export function checksum(f: Fight | Snapshot): number {
   let h = 2166136261;
   const s = [f.phase, f.time, f.hitstop, f.entities.length, f.scene?.t ?? -1, ...f.aids.map((a) => a?.x ?? 99), ...f.fighters.flatMap((p) => [p.x, p.y, p.vx, p.hp, p.energy, p.ult, p.state, p.t])].join();
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);

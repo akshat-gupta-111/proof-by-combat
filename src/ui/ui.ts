@@ -167,6 +167,9 @@ export class UI {
     e.animate([{ opacity: 0, transform: 'translateX(26px)' }, { opacity: 1, transform: 'none', offset: 0.07 }, { opacity: 1, transform: 'none', offset: 0.92 }, { opacity: 0, transform: 'translateX(10px)' }], { duration: 3400, easing: 'ease-out' });
   }
   clash(on: boolean): void { this.clashEl.hidden = !on; if (on) { $('b', this.clashEl).textContent = touch.matches ? 'Mash strike!' : `Mash ${this.strikeKey}!`; this.seen.bal = 9; } }
+  /** how long a message takes to the other player and back, small under the clock; rounded, so that it hardly ever changes */
+  lag(ms: number): void { const v = ms ? Math.max(5, Math.round(ms / 5) * 5) : 0; if (v === this.ping) return; this.ping = v; if (!this.lineEl) { this.lineEl = document.createElement('div'); this.lineEl.className = 'line'; $('.hud').append(this.lineEl); } this.lineEl.hidden = !v; this.lineEl.textContent = v ? `${v} ms` : ''; this.lineEl.classList.toggle('slow', v > 180); }
+  private ping = 0; private lineEl: HTMLElement | null = null;
   coach(html: string | null): void { this.coachEl.hidden = !html; if (html && this.coachEl.dataset.h !== html) { this.coachEl.innerHTML = html; } this.coachEl.dataset.h = html ?? ''; }
 
   /* ---------- screens ---------- */

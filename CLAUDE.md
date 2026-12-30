@@ -1,6 +1,6 @@
 # Proof by Combat: developer guide
 
-A 3D browser fighting game where the attacks are laws of physics. One developer, twelve scientists and a final boss, fourteen arenas, solo against the CPU or two players on one network, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
+A 3D browser fighting game where the attacks are laws of physics. One developer, twelve scientists and a final boss, fourteen arenas, solo against the CPU or two players online, no login. The only backend is a small matching function for two-player games. Live at https://qed.akshatcodes.me.
 
 Stack: Vite, TypeScript (strict), three.js, cannon-es (loose props only), Vitest. No UI framework. Everything visual or audible is made in code: models are sculpted by a script, textures and sounds are generated at runtime.
 
@@ -56,7 +56,7 @@ input -> Game (src/game.ts) -> Fight.step() at a fixed 60 Hz -> GameEvents -> St
 | `src/ai/bot.ts` | CPU player. Produces the same `Input` as a human |
 | `src/game.ts` | Input, menus, match flow, duels, slow motion, sounds, coaching |
 | `src/meta/` | `roster.ts` (bios), `laws.ts` (law texts, quiz), `save.ts` (ranks, unlocks, daily, localStorage), `places.ts` (names of the fight locations), `controls.ts` (actions and their keys) |
-| `src/net/` | Two-player matches. `lockstep.ts` (exchanging controls), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages), `meet.ts` (WebRTC connection for the website) |
+| `src/net/` | Two-player matches. `rollback.ts` (predicting and correcting), `versus.ts` (lobby, picks, rematch), `protocol.ts` (messages), `meet.ts` (WebRTC connection for the website) |
 | `api/meet.mjs`, `server/meet.mjs` | The website's matching service: a Vercel function with a Redis store. Swaps one offer and one answer, never carries a fight |
 | `src/meta/stats.ts`, `server/stats.mjs`, `api/pulse.mjs` | Anonymous statistics: what the game sends, and how it is counted in Redis |
 | `admin.html`, `src/admin/`, `api/stats.mjs` | The owner's statistics page at `/admin` |
@@ -129,7 +129,13 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 7. **Colour is never the only signal.** Each law family also has its own shape.
 
 ### Two-player matches
-- Both browsers run the same `Fight` and send each other only controls, `DELAY` ticks ahead. Any difference between the two sims breaks the match, so in `src/sim` use `trig.ts` instead of `Math.sin`, `Math.cos`, `Math.pow` or `**`: browsers may round those differently.
+- **Rollback** (`src/net/rollback.ts`), as in Street Fighter 6 and Tekken 8. Both browsers run the same `Fight` and send each other only controls. Our own act after `delayFor(ping)` ticks (1 to 4); the other player's are guessed: walking and guarding go on, nothing new is pressed. When the real ones differ, `Fight.load()` goes back to that tick and the fight is played again up to now, in the same frame (8 ticks take about 0.2 ms). After `WINDOW` ticks without news it waits.
+- **A new field of `Fight` belongs in `save()` and `load()`** (fields of `Fighter`, `spirit` and `boss` are copied by themselves). Keep state plain data: no classes, functions or shared objects. A test compares a replayed fight with the original.
+- Events are shown at once and never twice. Those in `CERTAIN` (round, ko, over, scenes, clashes) wait until they cannot change; add an event there if showing it wrongly would be worse than a few frames late. A correction moves fighters by `slip`, which `Stage.render` fades out.
+- Any difference between the two sims breaks the match, so in `src/sim` use `trig.ts` instead of `Math.sin`, `Math.cos`, `Math.pow` or `**`: browsers may round those differently.
+- Controls go through a second data channel that may lose messages; every message repeats what is not yet confirmed. Whoever is ahead runs up to 4% slower (`pace`).
+- **Quick match** is `do: 'find'` in `server/meet.mjs`: one open line for everybody. Codes work from anywhere; the list shows only games on the same network.
+- **Relay**, optional: with `TURN_HOST` and `TURN_SECRET` set in Vercel, `do: 'ice'` hands out passwords for it that lapse after three hours. `tools/relay.sh` makes one on Azure and costs money while it exists, so ask the owner first.
 - The host decides when both players move on: `Versus.phase` goes `select`, `place`, `load`, `fight`, `result`. Only the host can choose the place or start.
 - A cutscene is part of the sim (`fight.scene`, `SCENE_TIME`), so both computers play it in step. Neither player can skip it.
 - Checksums are compared once a second. A mismatch stops the match and returns both players to character select.

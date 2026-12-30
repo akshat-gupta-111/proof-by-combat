@@ -304,7 +304,7 @@ export class Game {
     this.lobby();
   }
   private lobby(): void {
-    this.you = 0; this.posed = ''; this.back = () => { this.audio.play('ui'); if (this.vs?.code || this.vs?.linking) { this.vs.leave(); this.lobby(); } else this.modes(); };
+    this.you = 0; this.posed = ''; this.back = () => { this.audio.play('ui'); if (this.vs?.code || this.vs?.linking || this.vs?.seeking) { this.vs.leave(); this.lobby(); } else this.modes(); };
     screens.lobby(this.ui, this.vs!, { back: () => this.back?.() });
   }
   private leave(): void { this.vs?.leave(); this.audio.play('ui'); this.rest(); this.lobby(); }
@@ -411,7 +411,8 @@ export class Game {
     if (this.film) { this.film.tick(real); if (this.film) { this.snap(); this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
     this.slowT -= real;
     const want = this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
-    const dt = real * this.scale; this.acc += dt;
+    this.vs?.pulse(t); this.ui.lag(this.vs && this.mode === 'fight' ? this.vs.ping : 0);
+    const dt = real * this.scale; this.acc += this.vs && this.mode === 'fight' ? dt * this.vs.pace : dt;
     let n = 0;
     while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
     if (n >= 5) this.acc = 0;
@@ -419,9 +420,9 @@ export class Game {
       this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
       this.study = this.combos.tick(this.fight, this.you, real, !this.vs && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
-      if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
+      if (this.fight.phase === 'over' && this.endT === 0 && (!this.vs || this.vs.settled(this.fight))) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
     }
-    this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
+    this.stage.slip = this.vs?.slip ?? null; this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
     this.ui.letterbox(this.mode === 'fight' && this.fight.phase !== 'over' && (this.stage.director.letterbox || !!this.fight.scene));
   };
 
@@ -429,14 +430,17 @@ export class Game {
   private advance(): boolean {
     const f = this.fight;
     if (this.mode === 'menu') { this.snap(); for (const p of f.fighters) p.t += DT; return true; }
-    if (this.vs && f.phase !== 'over') {
-      const both = this.vs.next(() => this.input()); if (!both) { this.stalled ||= 1e-6; return false; }
+    if (this.vs && !this.vs.settled(f)) {
+      if (!this.vs.frame(f, this.line)) { this.stalled ||= 1e-6; return false; }
       if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
-      this.snap(); f.step(...both); this.vs.verify(f);
+      return true;
     } else { this.snap(); f.step(this.input(), this.vs ? { move: 0, guard: false } : this.bot.think(f)); }
-    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); }
+    for (const e of f.drain()) this.relay(e);
     return true;
   }
+  /** let everybody who shows or plays something know */
+  private relay(e: GameEvent): void { const f = this.fight; this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); }
+  private line = { read: () => this.input(), show: (e: GameEvent) => this.relay(e), snap: () => this.snap() };
 
   /** Teaching slow-motion and answer hints fade out as the player ranks up. */
   private get hints(): boolean { return rankOf(this.save.rating) < 2; }

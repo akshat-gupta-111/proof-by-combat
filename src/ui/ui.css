@@ -320,3 +320,6 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .mood { position: absolute; right: 16px; top: 118px; display: flex; align-items: center; gap: 9px; max-width: min(360px, 62vw); padding: 3px 14px 3px 4px; background: rgba(26, 18, 38, .9); border-right: 6px solid var(--c); font-size: 16px; font-weight: 600; line-height: 1.25; opacity: 0; pointer-events: none; } .mood i { flex: none; width: 36px; height: 36px; background-size: cover; background-position: center 20%; background-color: var(--c); }
 #app.filming .mood { visibility: hidden; } .trait { margin-top: 8px; padding-top: 7px; border-top: 2px solid rgba(26, 18, 38, .18); font-size: 16px; } .trait b { font: 400 17px var(--shout); padding: 0 8px 1px; background: var(--c); margin-right: 4px; }
 @media (max-width: 700px) { .mood { top: 86px; right: 8px; font-size: 14px; } .mood i { width: 30px; height: 30px; } .trait { font-size: 14.5px; } } @media (max-height: 480px) { .mood { top: 76px; font-size: 14px; } .trait { margin-top: 3px; padding-top: 3px; font-size: 14px; } }
+/* two players: the length of the line */
+.hud .line { position: absolute; right: 10px; bottom: 4px; font: 700 12px/1 var(--mono, monospace); color: #fffaf0; opacity: 0.6; text-shadow: 0 1px 2px #000; pointer-events: none; } .hud .line.slow { color: #ffb02a; opacity: 1; }
+.lobby .panels { overflow-y: auto; }
