@@ -204,5 +204,7 @@ export const INTRO = { round: 1.9, talk: 4.7, each: 2 } as const;
 export const HOME = { first: 9, every: 15, warn: 1.15, wide: 0.8, dmg: 6, x: 2.6, reach: 0.75, hold: 0.45, open: 5, heal: 7, energy: 35, ult: 14, slow: 1.5 } as const;
 /** length of the cutscene. Part of the sim, so two linked computers stay in step through it */
 export const SCENE_TIME = 4.4;
+/** seconds before a cutscene for whoever has something to say first; the scene's clock starts below zero */
+export const PRELUDE: Partial<Record<FighterId, number>> = { hawking: 2.6 };
 /** fighters cannot drift further apart than this, which keeps both readable on a phone */
 export const MAX_SEP = 9.4;

@@ -212,6 +212,8 @@ export class Vfx {
   sync(es: Entity[], clock: number, dt: number): void {
     for (const e of es) {
       let p = this.live.get(e.id);
+      // a two-player match was corrected, and this number now belongs to something else
+      if (p && p.kind !== e.kind) { p.o.visible = false; p.free = true; p = undefined; }
       if (!p) { p = this.take(e.kind); this.live.set(e.id, p); }
       p.o.visible = true; p.o.position.x = e.x; p.o.scale.setScalar(1); p.tick(e, clock, dt);
     }

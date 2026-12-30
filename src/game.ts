@@ -9,7 +9,7 @@ import { botLevel, dailyRival, experimentFor, loadSave, owned, owns, rankOf, set
 import type { Stage } from './render/stage';
 import type { Sky } from './render/arena';
 import { Fight } from './sim/fight';
-import { DT } from './sim/tuning';
+import { DT, PRELUDE } from './sim/tuning';
 import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Side } from './sim/types';
 import { Talk } from './ui/talk';
 import { HELP } from './sim/home';
@@ -44,6 +44,8 @@ const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', 
 /** how much each place echoes: open air a little, halls and cities a lot */
 const ROOM: Record<FighterId, number> = { gupta: 0.6, newton: 0.12, einstein: 0.3, galileo: 0.3, raman: 0.1, archimedes: 0.4, curie: 0.6, tesla: 0.7, noether: 1, aryabhata: 0.4, bhaskara: 0.35, sushruta: 0.15, patanjali: 0.75, hawking: 0.65, ramanujan: 0.25, ravan: 0.9 };
 
+/** what Hawking says as he gets up. A joke of this game, not a quotation */
+const SURPRISE = 'Surprise Mother Fu*ker!';
 /** the sound of the last joke */
 const BANG: Partial<Record<FighterId, Sound>> = { newton: 'hit', galileo: 'clang', tesla: 'zap', einstein: 'whoosh', curie: 'geiger', archimedes: 'splash', noether: 'heavy', gupta: 'nope', bhaskara: 'bees', patanjali: 'bell', hawking: 'win', ravan: 'laugh', ramanujan: 'whoosh', raman: 'prism' };
 export class Game {
@@ -310,7 +312,7 @@ export class Game {
     this.lobby();
   }
   private lobby(): void {
-    this.you = 0; this.posed = ''; this.back = () => { this.audio.play('ui'); if (this.vs?.code || this.vs?.linking) { this.vs.leave(); this.lobby(); } else this.modes(); };
+    this.you = 0; this.posed = ''; this.back = () => { this.audio.play('ui'); if (this.vs?.code || this.vs?.linking || this.vs?.seeking) { this.vs.leave(); this.lobby(); } else this.modes(); };
     screens.lobby(this.ui, this.vs!, { back: () => this.back?.() });
   }
   private leave(): void { this.vs?.leave(); this.audio.play('ui'); this.rest(); this.lobby(); }
@@ -421,17 +423,18 @@ export class Game {
     if (this.film) { this.film.tick(real); if (this.film) { this.snap(); this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
     this.slowT -= real;
     const want = this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
-    const dt = real * this.scale; this.acc += dt;
+    this.vs?.pulse(t); this.ui.lag(this.vs && this.mode === 'fight' ? this.vs.ping : 0);
+    const dt = real * this.scale; this.acc += this.vs && this.mode === 'fight' ? dt * this.vs.pace : dt;
     let n = 0;
     while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
     if (n >= 5) this.acc = 0;
     if (this.mode === 'fight') {
-      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.talk.tick(real, this.fight); this.mood();
+      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.talk.tick(real, this.fight); if (this.gun > 0 && (this.gun -= real) <= 0 && this.fight.scene) { this.talk.shout(this.fight.scene.side, SURPRISE); this.audio.play('ult'); } this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
       this.study = this.combos.tick(this.fight, this.you, real, !this.vs && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
-      if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
+      if (this.fight.phase === 'over' && this.endT === 0 && (!this.vs || this.vs.settled(this.fight))) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
     }
-    this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
+    this.stage.slip = this.vs?.slip ?? null; this.stage.render(this.fight, this.prev, Math.min(1, this.acc / DT), dt, ms);
     this.ui.letterbox(this.mode === 'fight' && this.fight.phase !== 'over' && (this.stage.director.letterbox || !!this.fight.scene));
   };
 
@@ -439,14 +442,17 @@ export class Game {
   private advance(): boolean {
     const f = this.fight;
     if (this.mode === 'menu') { this.snap(); for (const p of f.fighters) p.t += DT; return true; }
-    if (this.vs && f.phase !== 'over') {
-      const both = this.vs.next(() => this.input()); if (!both) { this.stalled ||= 1e-6; return false; }
+    if (this.vs && !this.vs.settled(f)) {
+      if (!this.vs.frame(f, this.line)) { this.stalled ||= 1e-6; return false; }
       if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
-      this.snap(); f.step(...both); this.vs.verify(f);
+      return true;
     } else { this.snap(); f.step(this.input(), this.vs ? { move: 0, guard: false } : this.bot.think(f)); }
-    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); this.talk.on(e, f); }
+    for (const e of f.drain()) this.relay(e);
     return true;
   }
+  /** let everybody who shows or plays something know */
+  private relay(e: GameEvent): void { const f = this.fight; this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); this.talk.on(e, f); }
+  private line = { read: () => this.input(), show: (e: GameEvent) => this.relay(e), snap: () => this.snap() };
 
   /** Teaching slow-motion and answer hints fade out as the player ranks up. */
   private get hints(): boolean { return rankOf(this.save.rating) < 2; }
@@ -469,7 +475,8 @@ export class Game {
       case 'release': if (e.side !== me) this.focus = false; { const v = VOICE[`${f.fighters[e.side].id}.${e.law}`]; if (v) A.play(v, f.fighters[e.side].x); } break;
       case 'specialcast': { const p = f.fighters[e.side], L = LAWS[`${p.id}.special`]; ui.caption(L.shout, L.move, LAW_COLOR.special, e.side); if (!this.stage.reduced) ui.cutin(p.id, e.side); this.focus = false; ui.threat(null); A.play('ult'); break; }
       case 'assist': { const p = f.fighters[e.side]; ui.caption(`${NAME[e.who]} joins in!`, LAWS[`${e.who}.special`].move, LAW_COLOR.special, e.side); if (!this.stage.reduced) ui.cutin(e.who, e.side); this.focus = false; ui.threat(null); A.play('ult', p.x); A.inhale(e.who, p.x); break; }
-      case 'scene': { const who = e.who ?? f.fighters[e.side].id, L = LAWS[`${who}.special`]; this.slowT = 0; this.scale = 1; ui.film(who); A.play('scene'); if (L.chant) A.chant(L.chant.say, who, 1.1); break; }
+      case 'scene': { const who = e.who ?? f.fighters[e.side].id, L = LAWS[`${who}.special`]; this.slowT = 0; this.scale = 1; this.gun = 0; if (f.scene ? f.scene.t < 0 : PRELUDE[who]) { ui.film(who, true); A.play('round'); this.gun = 0.75; break; } ui.film(who); A.play('scene'); if (L.chant) A.chant(L.chant.say, who, 1.1); break; }
+      case 'sceneGo': this.talk.hush(); ui.film(e.who); A.play('scene'); break;
       case 'sceneEnd': ui.film(null); break;
       case 'heal': break;
       case 'ultcast': { const L = LAWS[`${f.fighters[e.side].id}.ult`]; if (L.chant) { ui.verse(L.key, e.side); A.chant(L.chant.say, f.fighters[e.side].id); } ui.caption(L.shout, L.move, LAW_COLOR.ult, e.side); if (!this.stage.reduced) ui.cutin(f.fighters[e.side].id, e.side); A.play('ult'); break; }
@@ -513,7 +520,7 @@ export class Game {
   }
 
   /** The rival's personality shows in a line now and then: at the start, when the match leans to one side, and near the end. Solo only. */
-  private moods = new Set<string>(); private talk: Talk; private told = 0;
+  private moods = new Set<string>(); private talk: Talk; private told = 0; /** seconds until the line before a film */ private gun = 0;
   private mood(): void {
     const f = this.fight, [me, op] = f.fighters; if (this.vs || f.phase !== 'fight' || f.scene || f.clash || this.coachStep >= 0) return;
     const say = (k: 'open' | 'ahead' | 'behind' | 'last') => { if (this.moods.has(k)) return; this.moods.add(k); this.ui.mood(op.id, NATURE[op.id][k]); this.talk.hold(3.6); };

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '../api/meet.mjs';
-import { meet, memory, network, redis, respond } from '../server/meet.mjs';
+import { createHmac } from 'node:crypto';
+import { ice, meet, memory, network, redis, respond } from '../server/meet.mjs';
 
 const SDP = 'v=0\r\noffer', REPLY = 'v=0\r\nanswer';
 function site() { let now = 1e6; const run = memory(() => now); return { ask: (o, ip = '9.9.9.9') => meet(o, ip, run, now), pass: (s) => { now += s * 1000; }, run }; }
@@ -15,6 +16,19 @@ describe('matching service', () => {
   });
   it('lists games only on the same network, but a typed code works anywhere', async () => {
     const s = site(), h = await s.ask({ do: 'host', sdp: SDP }, '1.1.1.1'); expect((await s.ask({ do: 'list' }, '2.2.2.2')).rooms).toEqual([]); expect((await s.ask({ do: 'join', code: h.code }, '2.2.2.2')).sdp).toBe(SDP);
+  });
+  it('quick match pairs strangers on different networks, first come first served, and lists nobody', async () => {
+    const s = site(); expect(await s.ask({ do: 'find' }, '1.1.1.1')).toEqual({ none: true }); const h = await s.ask({ do: 'host', sdp: SDP, open: true }, '1.1.1.1'); expect((await s.ask({ do: 'list' }, '1.1.1.1')).rooms).toEqual([]);
+    const j = await s.ask({ do: 'find' }, '2.2.2.2'); expect(j).toMatchObject({ code: h.code, sdp: SDP }); expect(await s.ask({ do: 'find' }, '3.3.3.3')).toEqual({ none: true });
+    await s.ask({ do: 'answer', code: j.code, ticket: j.ticket, sdp: REPLY }, '2.2.2.2'); expect(await s.ask({ do: 'wait', ...h }, '1.1.1.1')).toEqual({ sdp: REPLY });
+  });
+  it('two players who began to wait at the same moment still meet, and only one of them moves', async () => {
+    const s = site(), a = await s.ask({ do: 'host', sdp: SDP, open: true }, '1.1.1.1'), b = await s.ask({ do: 'host', sdp: SDP, open: true }, '2.2.2.2'), [lo, hi] = a.code < b.code ? [a, b] : [b, a];
+    expect(await s.ask({ do: 'find', ...lo })).toEqual({ none: true }); expect(await s.ask({ do: 'find', code: hi.code, key: 'guess' })).toEqual({ gone: true }); expect(await s.ask({ do: 'find', ...hi })).toMatchObject({ code: lo.code, sdp: SDP }); expect(await s.ask({ do: 'join', code: hi.code })).toEqual({ no: 'taken' });
+  });
+  it('does not leave its own game while somebody is joining it', async () => { const s = site(), a = await s.ask({ do: 'host', sdp: SDP, open: true }), b = await s.ask({ do: 'host', sdp: SDP, open: true }), hi = a.code > b.code ? a : b; await s.ask({ do: 'join', code: hi.code }); expect(await s.ask({ do: 'find', ...hi })).toEqual({ none: true }); });
+  it('hands out a relay password that lapses, and only when a relay is set up', () => {
+    expect(ice({})).toHaveLength(1); const [, r] = ice({ TURN_HOST: 'relay.test', TURN_SECRET: 's' }, 1e12); expect(r.username).toBe('1000010800:pbc'); expect(r.credential).toBe(createHmac('sha1', 's').update(r.username).digest('base64')); expect(r.urls[0]).toBe('turn:relay.test:3478?transport=udp');
   });
   it('drops a host who disappears, keeps one who is still waiting', async () => {
     const s = site(), a = await s.ask({ do: 'host', sdp: SDP }), b = await s.ask({ do: 'host', sdp: SDP }); for (let i = 0; i < 5; i++) { s.pass(10); await s.ask({ do: 'wait', ...a }); }

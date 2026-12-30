@@ -2,8 +2,8 @@ import './combos.css';
 import type { Audio } from '../audio/audio';
 import { COMBO_INFO } from '../meta/combos';
 import type { Fight } from '../sim/fight';
-import { COMBOS, open, type Btn, type Combo, type ComboId } from '../sim/combos';
-import type { GameEvent, Side } from '../sim/types';
+import { ALL, open, type Btn, type Combo, type ComboId } from '../sim/combos';
+import type { FighterId, GameEvent, Side } from '../sim/types';
 import { touch, type UI } from '../ui/ui';
 
 /** how often each combo has been finished; a combo counts as learned after LEARN times */
@@ -28,12 +28,12 @@ export class ComboHud {
   }
 
   /** the combo to teach: one that still fits, the least practised first */
-  private aim(chain: readonly Btn[], energy: number): Combo | null { const l = this.learned(); return open(chain).filter((c) => energy >= c.cost - 10).sort((a, b) => (l[a.id] ?? 0) - (l[b.id] ?? 0) || COMBOS.indexOf(a) - COMBOS.indexOf(b))[0] ?? null; }
+  private aim(chain: readonly Btn[], energy: number, id: FighterId): Combo | null { const l = this.learned(); return open(chain, id).filter((c) => energy >= c.cost - 10).sort((a, b) => (l[a.id] ?? 0) - (l[b.id] ?? 0) || ALL.indexOf(a) - ALL.indexOf(b))[0] ?? null; }
 
   /** Called every frame. Returns true while time should crawl. */
   tick(f: Fight, you: Side, real: number, teach: boolean): boolean {
     const me = f.fighters[you], live = f.phase === 'fight' && !f.clash && !f.scene, linked = live && me.link > 0 && me.landed && me.chain.length > 0;
-    const c = linked ? this.aim(me.chain, me.energy) : null, step = c ? c.id + me.chain.length + ':' + me.castId : '';
+    const c = linked ? this.aim(me.chain, me.energy, me.id) : null, step = c ? c.id + me.chain.length + ':' + me.castId : '';
     this.rest = Math.max(0, this.rest - real); this.showT = Math.max(0, this.showT - real);
     if (c) this.draw(c, me.chain.length); else if (this.showT <= 0) this.hide();
     if (!c || !teach || known(this.learned(), c.id) || this.rest > 0) { if (this.held > 0 && !linked) this.miss(me.chain.length); this.step = step; return false; }

@@ -124,6 +124,7 @@ export type GameEvent =
   /** the special connected: both computers play the cutscene for SCENE_TIME while the fight stands still */
   | { type: 'scene'; side: Side; /** the teammate, when it is their film */ who?: FighterId }
   | { type: 'assist'; side: Side; who: FighterId }
+  | { type: 'sceneGo'; side: Side; /** the prelude is over */ who: FighterId }
   | { type: 'sceneEnd'; side: Side }
   | { type: 'heal'; side: Side; amount: number }
   | { type: 'hit'; side: Side; by: Side; dmg: number; x: number; y: number; heavy: boolean; key: LawKey | 'strike'; dir: number; ko: boolean }

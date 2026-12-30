@@ -2,7 +2,7 @@ import { answerTo, type Input, type Law } from '../sim/types';
 import type { Fight } from '../sim/fight';
 import { bossWants } from './boss';
 import { SpiritSense } from './spirit';
-import { COMBOS, type Combo } from '../sim/combos';
+import { combosOf, type Combo } from '../sim/combos';
 import { PLAIN, type Temper } from '../meta/nature';
 import { BRAIN, DT, GIANT, GRIP, MOVES, PULSES, VERBOX, WALL } from '../sim/tuning';
 
@@ -183,7 +183,7 @@ export class Bot {
           // lower levels drop their combos
           if (me.state === 'strike') { if (me.struck && this.combo > 0) { this.combo--; inp.strike = true; } }
           else {
-            inp.strike = true; const can = COMBOS.filter((c) => me.energy >= c.cost); this.recipe = null; this.want = this.level >= 2 && can.length && p() < this.level * 0.05 ? can[Math.floor(p() * can.length)] : null;
+            inp.strike = true; const can = combosOf(me.id).filter((c) => me.energy >= c.cost); this.recipe = null; this.want = this.level >= 2 && can.length && p() < this.level * 0.05 ? can[Math.floor(p() * can.length)] : null;
             this.combo = p() < 0.25 + this.level * 0.09 ? 2 : p() < 0.5 ? 1 : 0; if (p() > 0.55) this.planT = 0; }
         }
         if (me.state === 'strike' && this.want) { this.recipe = this.want; this.want = null; }

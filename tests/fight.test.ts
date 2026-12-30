@@ -114,7 +114,7 @@ describe('special moves', () => {
   const S: Input = { ...N, special: true };
   const low = (id: FighterId, foe: FighterId = 'newton') => { const f = ready(id, foe); f.fighters[0].hp = 40; return f; };
   for (const id of ROSTER) it(`${id} special plays its cutscene and always does the same damage`, () => {
-    const f = low(id, id === 'newton' ? 'einstein' : 'newton'); f.step(S, N); const ev = run(f, 400);
+    const f = low(id, id === 'newton' ? 'einstein' : 'newton'); f.step(S, N); const ev = run(f, 600);
     expect(ev.filter((e) => e.type === 'scene')).toEqual([{ type: 'scene', side: 0 }]);
     expect(ev.flatMap((e) => (e.type === 'hit' && e.key !== 'strike' ? [[e.key, e.dmg]] : []))).toEqual([[`${id}.special`, SPECIAL_DMG]]);
   });
@@ -135,7 +135,7 @@ describe('the teammate', () => {
   const C: Input = { ...N, assist: true };
   const pair = (mate: FighterId | null = 'tesla', foe: FighterId | null = null) => { const f = new Fight('newton', 'einstein', undefined, [mate, foe]); while (f.phase !== 'fight') f.step(N, N); f.drain(); return f; };
   for (const id of ROSTER.filter((q) => q !== 'newton')) it(`${id} comes when called, plays their own film and deals the same as anybody`, () => {
-    const f = pair(id); f.step(C, N); const ev = run(f, 400);
+    const f = pair(id); f.step(C, N); const ev = run(f, 600);
     expect(ev.filter((e) => e.type === 'scene')).toEqual([{ type: 'scene', side: 0, who: id }]);
     expect(ev.flatMap((e) => (e.type === 'hit' ? [[e.key, e.dmg]] : []))).toEqual([[`${id}.special`, ASSIST.dmg]]);
   });

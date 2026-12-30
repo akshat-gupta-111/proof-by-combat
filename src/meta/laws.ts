@@ -101,7 +101,7 @@ export const LAWS: Record<LawKey, LawInfo> = {
   'hawking.special': {
     key: 'hawking.special', law: null, shout: 'Big Bang!', move: 'The beginning', formula: 'no boundary', name: 'The no-boundary proposal', year: '1983', short: 'Special',
     plain: 'About 13.8 billion years ago the universe was tiny, hot and dense, and it has been expanding ever since.',
-    inGame: 'His chair rolls to the very first moment, and everything there is comes out of one point.',
+    inGame: 'He gets up, to everybody’s surprise, and everything there is comes out of one point.',
     real: 'James Hartle and Stephen Hawking proposed that time has no first edge. Asking what came before would be like asking what lies south of the South Pole.',
   },
   'ramanujan.force': {

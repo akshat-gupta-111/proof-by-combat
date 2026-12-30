@@ -104,7 +104,7 @@ export class Stage {
     // the programs for reflections and glow too, even if this tier does without them: a later tier may not
     this.warming = true; if (!this.gov.now.mirror) this.mirror.configure(0.1, this.w, this.h); if (!this.post.on) { this.post.on = true; this.post.resize(64, 64); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
-    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
+    const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas(ids)));
     this.arms.prewarm(ids, (id) => this.models.get(id)![0], () => this.draw()); this.film.prewarm(ids, () => this.draw()); if (ids.includes('ravan')) { this.entrance.prewarm(() => this.draw()); this.mantra.prewarm(() => this.draw()); } if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
     this.helper.prewarm(this.arena.home, () => this.draw()); tex.push(...this.finisher.prewarm(ids, () => this.draw()));
     if (!this.reduced) for (const w of ['KRAK!', 'BAM!', 'WHAM!']) for (const c of ['#ff5a36', LAW_COLOR.force, LAW_COLOR.field, LAW_COLOR.frame]) tex.push(this.vfx.lettering(w, c));
@@ -227,14 +227,17 @@ export class Stage {
   onBlow: (big: boolean) => void = () => {};
   private punch(c: number, a: number): void { if (this.reduced) a *= 0.25; this.flashColor.set(c); this.flash = a; }
 
+  /** two-player matches: how far a correction moved the fighters. It fades within a tenth of a second, so nobody jumps on screen. */
+  slip: [number, number, number, number] | null = null;
   render(f: Fight, prev: [number, number, number, number], alpha: number, dt: number, realMs: number): void {
     this.clock += dt; const c = this.clock, v = this.vfx, held = f.hitstop > 0;
     if (this.gov.sample(realMs, !held && !f.scene && !f.clash && !f.entities.length && f.fighters.every((p) => CALM.has(p.state)))) { this.configure(); this.resize(); }
     f.fighters.forEach((p, i) => {
-      const x = Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha, y = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha;
+      const s = this.slip, x = (Math.abs(p.x - prev[i * 2]) > 1.2 ? p.x : prev[i * 2] + (p.x - prev[i * 2]) * alpha) + (s ? s[i * 2] : 0), y0 = prev[i * 2 + 1] + (p.y - prev[i * 2 + 1]) * alpha, y = s ? Math.max(0, y0 + s[i * 2 + 1]) : y0;
       const foe = f.fighters[1 - i]; this.views[i].watch(foe.y - p.y, Math.abs(foe.x - p.x)); this.views[i].update(p, x, y, dt, c, held);
       if (dt > 0) this.ambient(p, this.views[i]);
     });
+    if (this.slip) { const k = Math.exp(-realMs / 45); for (let i = 0; i < 4; i++) this.slip[i] *= k; }
     this.company(f, dt, c, held);
     detail.uClock.value = c; if (f.fighters.some((p) => p.id === 'gupta' || p.mate === 'gupta')) this.kit.update(f, this.views, f.scene ? (f.scene.mate ? this.mates[f.scene.side]?.v : this.views[f.scene.side]) : undefined, c, dt, this.blow);
     if (this.playing) this.arms.clear(); else this.arms.update(f, this.views, dt);

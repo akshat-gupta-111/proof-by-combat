@@ -1,6 +1,6 @@
 # Proof by Combat
 
-A 3D browser fighter where the laws of physics are the attacks. One developer, fourteen scientists, a final boss, sixteen arenas, solo against the CPU or two players on the same network, no login.
+A 3D browser fighter where the laws of physics are the attacks. One developer, fourteen scientists, a final boss, sixteen arenas, solo against the CPU or two players online, no login.
 
 Live at https://qed.akshatcodes.me. Every push to `main` deploys there. Developers: read [CLAUDE.md](CLAUDE.md) for the architecture and step-by-step guides.
 
@@ -12,8 +12,12 @@ Live at https://qed.akshatcodes.me. Every push to `main` deploys there. Develope
 
 `/model.html` (dev server only) is a model turntable; add `?face` for close-ups.
 
-## Two players on one network
-Both players open the site and choose **Two players**. One presses **Host**; the game appears on the other computer by itself, ready to join. Nothing to install or run. The two browsers then talk to each other directly, so both computers must be on a network that lets devices reach each other. Some public and campus Wi-Fi does not; a phone hotspot works instead.
+## Two players, anywhere
+Both players open the site and choose **Two players**. **Quick match** pairs you with whoever else is looking. To play a friend, press **Host** and send them the code; on the same network your game also shows up on their screen by itself. Nothing to install or run.
+
+The two browsers talk to each other directly and use rollback, as modern fighting games do: your own buttons act at once, the other player's are guessed for a few frames, and a wrong guess is corrected before the next picture. The small number at the edge of a fight is the length of the line in milliseconds. A direct connection means that the other computer can see your internet address, as in most peer-to-peer games.
+
+A few routers and mobile networks block direct connections. `tools/relay.sh` sets up an optional relay on Azure for those players; it costs money while it runs.
 
 **One-time setup on Vercel** (project owner): in the project, open **Storage**, create an **Upstash Redis** database (the free plan is enough), connect it to the project, and deploy again. That provides `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Until then the site offers solo play only.
 
@@ -25,7 +29,7 @@ Both players open the site and choose **Two players**. One presses **Host**; the
 | `src/ai` | CPU player. Uses the same `Input` as a human; level changes only reaction time and decisions. |
 | `src/render` | Reads the sim and draws it. Never writes game state. |
 | `src/meta` | Law texts, quiz, ranks, mastery, daily experiment, localStorage save. |
-| `src/net` | Two-player matches: lockstep, lobby session, direct browser connection. |
+| `src/net` | Two-player matches: rollback, lobby session, direct browser connection. |
 | `api`, `server` | The matching service that introduces two browsers on the website. |
 | `tools/lan.mjs` | The same for `npm run lan`, without internet. |
 | `src/ui`, `src/audio` | HUD, menus, touch controls; fully synthesised sound. |

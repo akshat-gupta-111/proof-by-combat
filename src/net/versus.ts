@@ -1,14 +1,14 @@
 import type { PlaceId } from '../meta/places';
 import type { Fight } from '../sim/fight';
-import type { FighterId, Input, Side } from '../sim/types';
-import { Lockstep } from './lockstep';
+import type { FighterId, Side } from '../sim/types';
+import { delayFor, Rollback, type Hooks } from './rollback';
 import { MeetWire } from './meet';
-import { checksum, parse, type PeerMsg } from './protocol';
+import { parse, type PeerMsg } from './protocol';
 
 export type Start = Extract<PeerMsg, { t: 'start' }>;
 export type Phase = 'lobby' | 'select' | 'place' | 'load' | 'fight' | 'result';
 /** the part of a WebSocket this needs, so tests can supply their own */
-export interface Wire { send(s: string): void; close(): void; onopen: (() => void) | null; onclose: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null }
+export interface Wire { /** `fast`: may be lost or overtaken, but never waits for an older message */ send(s: string, fast?: boolean): void; close(): void; onopen: (() => void) | null; onclose: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null }
 export interface VersusHooks {
   /** something on the lobby or selection screen changed */
   change(): void;
@@ -35,6 +35,8 @@ export class Versus {
   kind: 'web' | 'lan' = 'lan';
   /** the other player has been found and the two computers are connecting */
   linking = false;
+  /** we asked for a quick match, and wait for anybody */
+  seeking = false;
   /** the code of our own game while we wait for somebody to join */
   code = '';
   side: Side = 0; picks: [FighterId, FighterId] = ['newton', 'einstein']; ready: [boolean, boolean] = [false, false];
@@ -43,7 +45,11 @@ export class Versus {
   match = 0; score: [number, number] = [0, 0]; again: [boolean, boolean] = [false, false]; peerPaused = false;
   /** where the next match is fought. The host chooses; empty until they first do. */
   place: PlaceId | null = null;
-  private lock: Lockstep | null = null; private wire!: Wire; private loaded = [-1, -1]; private go: (() => void) | null = null;
+  private roll: Rollback | null = null; private beat = 0;
+  /** milliseconds to the other player and back, 0 until measured */
+  ping = 0;
+  /** the shortest time measured: what the line can do when neither computer is busy loading */
+  private best = 0; private wire!: Wire; private loaded = [-1, -1]; private go: (() => void) | null = null;
   private sums = new Map<number, number>(); private closed = false;
 
   constructor(private on: VersusHooks, private favourite: FighterId, private wanted: string | null = null, private connect: () => Wire = dial) { this.open(); }
@@ -57,8 +63,10 @@ export class Versus {
     w.onmessage = (e) => { if (!this.closed && typeof e.data === 'string') { if (e.data[0] === '>') { const m = parse(e.data.slice(1)); if (m) this.peer(m); } else this.server(e.data); } };
   }
   /** drop everything; this object is finished afterwards */
-  close(): void { this.closed = true; this.lock = null; this.wire.close(); }
+  close(): void { this.closed = true; this.roll = null; this.wire.close(); }
   host(): void { this.say({ t: 'host' }); }
+  /** play against anybody who is looking for a match right now */
+  quick(): void { this.say({ t: 'quick' }); }
   join(code: string): void { this.say({ t: 'join', code }); }
   /** back to the list of games, from any point */
   leave(): void { this.say({ t: 'leave' }); this.reset(); }
@@ -82,26 +90,34 @@ export class Versus {
     this.loaded[this.side] = this.match; this.tell({ t: 'loaded', m: this.match });
     return new Promise((done) => { this.go = () => { this.phase = 'fight'; done(); }; this.maybeGo(); });
   }
-  /** Controls for the next tick, or null while waiting for the other computer. */
-  next(read: () => Input): [Input, Input] | null { return this.lock?.next(read) ?? null; }
-  /** After every tick: once a second, check that both computers still agree. */
-  verify(f: Fight): void { if (f.tick % 60 === 0) { const h = checksum(f); this.tell({ t: 'sum', m: this.match, n: f.tick, h }); this.compare(f.tick, h); } }
+  /** Play the next tick of the match. False while the other computer is too far behind. */
+  frame(f: Fight, h: Hooks): boolean { return this.roll?.frame(f, h) ?? false; }
+  /** Call once per drawn frame: measures the line, and repeats controls that may have been lost. */
+  pulse(now = performance.now()): void { this.roll?.pulse(); if (this.phase !== 'lobby' && now - this.beat > 1000) { this.beat = now; this.tell({ t: 'ping', s: Math.round(now) }, true); } }
+  /** the match is over, and nothing can change that any more */
+  settled(f: Fight): boolean { return f.phase === 'over' && (!this.roll || this.roll.over); }
+  /** how fast our clock should run, so that neither player gets ahead */
+  get pace(): number { return this.roll?.pace ?? 1; }
+  /** where a correction moved the fighters, to be faded out by the picture */
+  get slip(): Rollback['slip'] | null { return this.roll?.slip ?? null; }
+  get corrections(): number { return this.roll?.corrections ?? 0; }
   finish(winner: Side): void { this.phase = 'result'; this.score[winner]++; this.again = [false, false]; }
 
   private say(o: object): void { if (this.net === 'open') this.wire.send(JSON.stringify(o)); }
-  private tell(m: PeerMsg): void { if (this.net === 'open') this.wire.send('>' + JSON.stringify(m)); }
-  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = false; this.lock = null; this.go = null; this.match = 0; this.score = [0, 0]; this.place = null; this.peerPaused = false; }
-  private choose(why: 'paired' | 'back' | 'desync'): void { this.phase = 'select'; this.lock = null; this.go = null; this.ready = [false, false]; this.peerPaused = false; this.on.select(why); }
+  private tell(m: PeerMsg, fast = false): void { if (this.net === 'open') this.wire.send('>' + JSON.stringify(m), fast); }
+  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = this.seeking = false; this.roll = null; this.go = null; this.ping = this.best = 0; this.match = 0; this.score = [0, 0]; this.place = null; this.peerPaused = false; }
+  private choose(why: 'paired' | 'back' | 'desync'): void { this.phase = 'select'; this.roll = null; this.go = null; this.ready = [false, false]; this.peerPaused = false; this.on.select(why); }
 
   private server(raw: string): void {
     let d: { t?: string; [k: string]: unknown }; try { d = JSON.parse(raw); } catch { return; }
     if (d.t === 'hello') { this.net = 'open'; this.kind = d.kind === 'web' ? 'web' : 'lan'; this.ips = d.ips as string[]; this.reachable = d.reachable === true; if (this.wanted) { this.join(this.wanted); this.wanted = null; } this.on.change(); }
     else if (d.t === 'rooms') { const next = d.rooms as string[], same = next.join() === this.rooms.join(); this.rooms = next; if (this.phase === 'lobby' && !same) this.on.change(); }
+    else if (d.t === 'seeking') { this.seeking = true; this.on.change(); }
     else if (d.t === 'linking') { this.linking = true; this.on.change(); }
     else if (d.t === 'hosting') { this.code = d.code as string; this.on.change(); }
     else if (d.t === 'paired') { this.reset(); this.side = d.side === 1 ? 1 : 0; this.picks = ['newton', 'einstein']; this.mates = ['', '']; this.choose('paired'); this.pick(this.favourite); }
     else if (d.t === 'gone') { this.reset(); this.on.gone('left'); }
-    else if (d.t === 'no') { this.code = ''; this.linking = false; if (this.phase === 'lobby') this.on.change(); this.on.refused(String(d.why)); }
+    else if (d.t === 'no') { this.code = ''; this.linking = this.seeking = false; if (this.phase === 'lobby') this.on.change(); this.on.refused(String(d.why)); }
   }
   private peer(m: PeerMsg): void {
     switch (m.t) {
@@ -116,8 +132,10 @@ export class Versus {
       case 'select': if (m.m === this.match && this.phase !== 'select' && this.phase !== 'lobby') this.choose('back'); break;
       case 'start': if (this.side === 1 && m.m === this.match + 1) this.begin(m); break;
       case 'loaded': this.loaded[this.rival] = m.m; this.maybeGo(); break;
-      case 'in': if (m.m === this.match) this.lock?.receive(m.n, m.v); break;
-      case 'sum': if (m.m === this.match && this.lock) this.compare(m.n, m.h); break;
+      case 'in': if (m.m === this.match) this.roll?.receive(m); break;
+      case 'ping': this.tell({ t: 'pong', s: m.s }, true); break;
+      case 'pong': { const d = Math.max(1, Math.round(performance.now()) - m.s); if (d < 5000) { this.best = this.best ? Math.min(this.best, d) : d; this.ping = Math.round(this.ping ? this.ping + (d - this.ping) * 0.3 : d); } break; }
+      case 'sum': if (m.m === this.match && this.roll) this.compare(m.n, m.h); break;
       case 'pause': this.peerPaused = m.on; break;
     }
   }
@@ -138,7 +156,7 @@ export class Versus {
   }
   private begin(s: Start): void {
     this.phase = 'load'; this.match = s.m; this.picks = [s.a, s.b]; this.mates = [s.c, s.d]; this.place = s.place; this.peerPaused = false; this.sums.clear();
-    this.lock = new Lockstep(this.side, (n, v) => this.tell({ t: 'in', m: s.m, n, v })); this.on.start(s);
+    this.roll = new Rollback(this.side, delayFor(this.best), (c) => this.tell({ t: 'in', m: s.m, ...c }, true), (n, h) => { this.tell({ t: 'sum', m: s.m, n, h }); this.compare(n, h); }); this.on.start(s);
   }
   private maybeGo(): void { if (this.go && this.loaded.every((m) => m === this.match)) { const g = this.go; this.go = null; g(); } }
   private compare(n: number, h: number): void {

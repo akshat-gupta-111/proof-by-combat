@@ -44,9 +44,11 @@ export class Talk {
   }
   private say(side: Side, line: string): void { this.quiet = REST; this.show(side, line); }
   private show(side: Side, line: string): void {
-    const b = this.box[side], from = side ? 24 : -24; b.textContent = line; b.classList.remove('near'); for (const a of b.getAnimations()) a.cancel();
+    const b = this.box[side], from = side ? 24 : -24; b.textContent = line; b.classList.remove('near', 'loud'); for (const a of b.getAnimations()) a.cancel();
     b.animate([{ opacity: 0, transform: `translateX(${from}px) scale(.8)` }, { opacity: 1, transform: 'scale(1.04)', offset: 0.05 }, { opacity: 1, transform: 'none', offset: 0.09 }, { opacity: 1, transform: 'none', offset: 0.93 }, { opacity: 0, transform: 'scale(.95)' }], { duration: STAY * 1000, easing: 'ease-out' });
   }
+  /** a line in a film, for everybody to hear: large, in the middle */
+  shout(side: Side, line: string): void { this.hush(); this.quiet = REST; this.show(side, line); this.box[side].classList.add('loud'); }
   /** the last word on the result sheet: the winner's, and the loser's answer */
   last(winner: FighterId, loser: FighterId): string { const w = this.deck.next(`${winner}.win`, LINES[winner].win); return `<div class="lastword"><p style="--c:var(--${winner})"><b>${NAME[winner]}</b>${w}</p><p style="--c:var(--${loser})"><b>${NAME[loser]}</b>${LINES[loser].lose}</p></div>`; }
 }

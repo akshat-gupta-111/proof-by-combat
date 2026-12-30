@@ -2,17 +2,19 @@
  * How two browsers find each other on the website. Nothing here carries the fight: the browsers
  * swap one connection offer and one answer through this, then talk to each other directly.
  *
- * Open games are listed only to visitors who reach the site from the same network (the same public
- * address). A game can also be joined by typing its code. Everything expires within seconds of a
+ * Hosted games are listed only to visitors who reach the site from the same network (the same public
+ * address), and can be joined from anywhere by typing the code. Whoever asks for a quick match waits
+ * in one line that is open to everybody (`pbc:open`), and is paired with the next one who asks. Everything expires within seconds of a
  * player leaving, and addresses are stored only as hashes.
  *
  * The store takes Redis commands in batches, so the website can use a Redis database and
  * development can use the small in-memory stand-in below.
  */
-import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', TTL = 20, MAX_PER_NET = 40, MAX_SDP = 8000;
 const room = (c) => `pbc:room:${c}`, claim = (c) => `pbc:claim:${c}`, answer = (c) => `pbc:answer:${c}`, net = (h) => `pbc:net:${h}`;
+const OPEN = 'pbc:open';
 const isCode = (c) => typeof c === 'string' && /^[A-Z]{4}$/.test(c), isSdp = (s) => typeof s === 'string' && s.startsWith('v=0') && s.length <= MAX_SDP;
 const secret = () => randomBytes(12).toString('hex');
 
@@ -23,19 +25,34 @@ export function network(ip) {
   return createHash('sha256').update(a).digest('hex').slice(0, 24);
 }
 
+/**
+ * The addresses a browser may use to reach the other one. A relay (TURN) helps the few whose routers or
+ * mobile networks block direct connections; its password is made here and works for three hours.
+ */
+export function ice(env, now = Date.now()) {
+  const out = [{ urls: 'stun:stun.cloudflare.com:3478' }]; if (!env?.TURN_HOST || !env.TURN_SECRET) return out;
+  const username = `${Math.floor(now / 1000) + 3 * 3600}:pbc`, credential = createHmac('sha1', env.TURN_SECRET).update(username).digest('base64');
+  return [...out, { urls: [`turn:${env.TURN_HOST}:3478?transport=udp`, `turn:${env.TURN_HOST}:3478?transport=tcp`], username, credential }];
+}
+
 /** One request. `run` executes a batch of Redis commands and returns their results in order. */
 export async function meet(body, ip, run, now = Date.now()) {
   const b = body && typeof body === 'object' ? body : {}, home = network(ip), until = now + TTL * 1000;
   const load = (raw) => { try { return raw ? JSON.parse(raw) : null; } catch { return null; } };
+  const lineOf = (r) => (r.open ? OPEN : net(r.home));
+  const take = async (code) => {
+    const [raw] = await run([['GET', room(code)]]), r = load(raw); if (!r) return { no: 'missing' };
+    const ticket = secret(), [ok] = await run([['SET', claim(code), ticket, 'EX', TTL, 'NX'], ['ZREM', lineOf(r), code]]); return ok ? { sdp: r.sdp, ticket } : { no: 'taken' };
+  };
   switch (b.do) {
     case 'list': { const [codes] = await run([['ZRANGEBYSCORE', net(home), now, '+inf']]); return { rooms: codes.slice(0, MAX_PER_NET) }; }
     case 'host': {
       if (!isSdp(b.sdp)) return null;
-      const [, open] = await run([['ZREMRANGEBYSCORE', net(home), '-inf', now], ['ZCARD', net(home)]]); if (open >= MAX_PER_NET) return { no: 'full' };
-      const key = secret(), value = JSON.stringify({ home, key, sdp: b.sdp });
+      const line = b.open === true ? OPEN : net(home), [, open] = await run([['ZREMRANGEBYSCORE', line, '-inf', now], ['ZCARD', net(home)]]); if (open >= MAX_PER_NET) return { no: 'full' };
+      const key = secret(), value = JSON.stringify({ home, key, sdp: b.sdp, ...(b.open === true ? { open: true } : {}) });
       for (let i = 0; i < 5; i++) {
         const code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''), [ok] = await run([['SET', room(code), value, 'EX', TTL, 'NX']]);
-        if (ok) { await run([['DEL', claim(code), answer(code)], ['ZADD', net(home), until, code], ['EXPIRE', net(home), TTL * 3]]); return { code, key }; }
+        if (ok) { await run([['DEL', claim(code), answer(code)], ['ZADD', line, until, code], ['EXPIRE', line, TTL * 3]]); return { code, key }; }
       }
       return { no: 'full' };
     }
@@ -43,14 +60,23 @@ export async function meet(body, ip, run, now = Date.now()) {
     case 'wait': {
       if (!isCode(b.code)) return null;
       const [raw, reply, taken] = await run([['GET', room(b.code)], ['GET', answer(b.code)], ['EXISTS', claim(b.code)]]), r = load(raw); if (!r || r.key !== b.key) return { gone: true };
-      if (reply) { await run([['DEL', room(b.code), answer(b.code)], ['ZREM', net(r.home), b.code]]); return { sdp: reply }; }
-      await run([['EXPIRE', room(b.code), TTL], ...(taken ? [] : [['ZADD', net(r.home), until, b.code], ['EXPIRE', net(r.home), TTL * 3]])]); return { taken: !!taken };
+      if (reply) { await run([['DEL', room(b.code), answer(b.code)], ['ZREM', lineOf(r), b.code]]); return { sdp: reply }; }
+      await run([['EXPIRE', room(b.code), TTL], ...(taken ? [] : [['ZADD', lineOf(r), until, b.code], ['EXPIRE', lineOf(r), TTL * 3]])]); return { taken: !!taken };
+    }
+    // Quick match: take somebody who is waiting. Two who began to wait at the same moment would never meet, so whoever
+    // waits asks again, and only the later code looks for earlier ones: never both ways at once.
+    case 'find': {
+      const own = b.code === undefined ? null : b.code; if (own !== null && !isCode(own)) return null;
+      const [codes] = await run([['ZRANGEBYSCORE', OPEN, now, '+inf']]), others = codes.filter((c) => (own === null ? true : c < own)).slice(0, 5); if (!others.length) return { none: true };
+      // nobody may join our own game from here on
+      if (own !== null) { const [raw] = await run([['GET', room(own)]]); if (load(raw)?.key !== b.key) return { gone: true }; const [ok] = await run([['SET', claim(own), secret(), 'EX', TTL, 'NX']]); if (!ok) return { none: true }; }
+      for (const code of others) { const got = await take(code); if (got.sdp) return { code, ...got }; }
+      if (own !== null) await run([['DEL', claim(own)]]); return { none: true };
     }
     // only one player can hold the claim; it lapses if they never answer
     case 'join': {
       if (!isCode(b.code)) return { no: 'missing' };
-      const [raw] = await run([['GET', room(b.code)]]), r = load(raw); if (!r) return { no: 'missing' };
-      const ticket = secret(), [ok] = await run([['SET', claim(b.code), ticket, 'EX', TTL, 'NX'], ['ZREM', net(r.home), b.code]]); return ok ? { sdp: r.sdp, ticket } : { no: 'taken' };
+      return take(b.code);
     }
     case 'answer': {
       if (!isCode(b.code) || !isSdp(b.sdp)) return null;
@@ -59,14 +85,14 @@ export async function meet(body, ip, run, now = Date.now()) {
     }
     case 'close': {
       if (!isCode(b.code)) return null;
-      const [raw] = await run([['GET', room(b.code)]]), r = load(raw); if (r && r.key === b.key) await run([['DEL', room(b.code), answer(b.code)], ['ZREM', net(r.home), b.code]]); return { ok: true };
+      const [raw] = await run([['GET', room(b.code)]]), r = load(raw); if (r && r.key === b.key) await run([['DEL', room(b.code), answer(b.code)], ['ZREM', lineOf(r), b.code]]); return { ok: true };
     }
     default: return null;
   }
 }
 
 /** Web-standard request handler around `meet`. Without a store it reports that matching is not set up. */
-export async function respond(request, ip, run) {
+export async function respond(request, ip, run, env = {}) {
   const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   // only this site's own pages may use it
   let from; try { from = new URL(request.headers.get('origin') ?? '').host; } catch { /* none */ }
@@ -74,6 +100,7 @@ export async function respond(request, ip, run) {
   if (!run) return json({ error: 'not set up' }, 503);
   const text = await request.text(); if (text.length > MAX_SDP * 2) return json({ error: 'too large' }, 413);
   let body; try { body = JSON.parse(text); } catch { return json({ error: 'bad request' }, 400); }
+  if (body?.do === 'ice') return json({ ice: ice(env) });
   try { const out = await meet(body, ip, run); return out ? json(out) : json({ error: 'bad request' }, 400); } catch (e) { console.error('meet:', e?.message); return json({ error: 'unavailable' }, 502); }
 }
 

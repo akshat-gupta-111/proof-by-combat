@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Fight } from '../sim/fight';
-import { SCENE_TIME } from '../sim/tuning';
+import { PRELUDE, SCENE_TIME } from '../sim/tuning';
 import type { FighterId } from '../sim/types';
 import { SPECTRUM, type Emit, type Glsl } from './attacks';
 import { CHALK, HOLE } from './attacksCosmos';
@@ -281,8 +281,10 @@ export class Cutscene {
     this.dir = me.x <= foe.x ? 1 : -1; this.mid = (me.x + foe.x) / 2; this.group.position.x = this.mid; s.o.scale.x = this.dir; this.back.uniforms.t.value = clock; tk(this.pad, clock, 0.5 + 0.3 * seg(t, STRIKE, END));
     if (dt > 0 || t < 0.05) s.tick(t, clock, dt > 0 ? this.relay : () => {});
     const far = cam.aspect < 1 ? 1.75 : cam.aspect < 1.4 ? 1.2 : 1; let v: View;
-    if (reduced) v = s.view?.(0.5) ?? [0, 1.9, 9.4, 0, 2.5, -2, 48];
-    else if (t < SHOW) { const u = ease(t / SHOW), H = sc.who === 'patanjali' ? -0.3 : sc.who === 'hawking' ? -0.38 : 0; v = [CX + mix(1.25, 1.9, u), mix(1.72, 0.75, u) + H, mix(1.35, 4.1, u), CX + mix(0, 0.3, u), mix(1.66, 1.55, u) + H, 0, mix(26, 44, u)]; }
+    // before it begins: he gets up, and the camera with him
+    if (t < 0) { const u = ease((t + (PRELUDE[sc.who] ?? 1)) / 1.5); v = [CX + mix(1.5, 2.3, u), mix(1.0, 1.25, u), mix(3.4, 3.9, u), CX + mix(0, 0.5, u), mix(0.95, 1.3, u), 0, 38]; }
+    else if (reduced) v = s.view?.(0.5) ?? [0, 1.9, 9.4, 0, 2.5, -2, 48];
+    else if (t < SHOW) { const u = ease(t / SHOW), H = sc.who === 'patanjali' ? -0.3 : 0; v = [CX + mix(1.25, 1.9, u), mix(1.72, 0.75, u) + H, mix(1.35, 4.1, u), CX + mix(0, 0.3, u), mix(1.66, 1.55, u) + H, 0, mix(26, 44, u)]; }
     else if (t < STRIKE) { const u = ease((t - SHOW) / (STRIKE - SHOW)); v = s.view?.(u) ?? [-1.4 + u * 1.8, 1.5 + u * 0.4, 9.2 - u * 0.5, 0, 2.7, -2, 48]; }
     else { const u = (t - STRIKE) / (END - STRIKE), q = u * u * 0.09; v = [mix(0.5, 0.9, u) + Math.sin(clock * 61) * q, mix(1.0, 0.75, u) + Math.sin(clock * 53) * q, mix(6.4, 4.9, u), VX - 0.35, 1.65, -0.3, mix(50, 44, u)]; }
     const [px, py, pz, lx, ly, lz, fov] = v; cam.position.set(this.mid + (lx + (px - lx) * far) * this.dir, ly + (py - ly) * far, lz + (pz - lz) * far); cam.position.y = Math.max(0.3, cam.position.y); cam.lookAt(this.mid + lx * this.dir, ly, lz); cam.fov = fov; cam.updateProjectionMatrix(); return true;
