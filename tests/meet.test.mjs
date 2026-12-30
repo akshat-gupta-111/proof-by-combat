@@ -27,6 +27,12 @@ describe('matching service', () => {
     expect(await s.ask({ do: 'find', ...lo })).toEqual({ none: true }); expect(await s.ask({ do: 'find', code: hi.code, key: 'guess' })).toEqual({ gone: true }); expect(await s.ask({ do: 'find', ...hi })).toMatchObject({ code: lo.code, sdp: SDP }); expect(await s.ask({ do: 'join', code: hi.code })).toEqual({ no: 'taken' });
   });
   it('does not leave its own game while somebody is joining it', async () => { const s = site(), a = await s.ask({ do: 'host', sdp: SDP, open: true }), b = await s.ask({ do: 'host', sdp: SDP, open: true }), hi = a.code > b.code ? a : b; await s.ask({ do: 'join', code: hi.code }); expect(await s.ask({ do: 'find', ...hi })).toEqual({ none: true }); });
+  it('brings two players together again after their line broke, by the key only they know', async () => {
+    const s = site(), key = 'a'.repeat(24), id = 'b'.repeat(24), mend = (o) => s.ask({ do: 'mend', key, ...o }); expect(await mend({ side: 1 })).toEqual({ wait: true });
+    expect(await mend({ side: 0, id, sdp: SDP })).toEqual({ wait: true }); expect(await mend({ side: 1 }, '9.9.9.9')).toEqual({ id, sdp: SDP }); await mend({ side: 1, id, sdp: REPLY }); expect(await mend({ side: 0 })).toEqual({ id, sdp: REPLY });
+    expect(await s.ask({ do: 'mend', key: 'c'.repeat(24), side: 1 })).toEqual({ wait: true }); expect(await s.ask({ do: 'mend', key: 'short', side: 1 })).toBeNull(); expect(await mend({ side: 2 })).toBeNull();
+    await mend({ side: 0, over: true }); expect(await mend({ side: 1 })).toEqual({ gone: true });
+  });
   it('hands out a relay password that lapses, and only when a relay is set up', () => {
     expect(ice({})).toHaveLength(1); const [, r] = ice({ TURN_HOST: 'relay.test', TURN_SECRET: 's' }, 1e12); expect(r.username).toBe('1000010800:pbc'); expect(r.credential).toBe(createHmac('sha1', 's').update(r.username).digest('base64')); expect(r.urls[0]).toBe('turn:relay.test:3478?transport=udp');
   });

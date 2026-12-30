@@ -319,9 +319,10 @@ export class Game {
       change: () => { if (this.vs !== v) return; if (v.phase === 'lobby') this.lobby(); else if (v.phase === 'select') this.choose(); else if (v.phase === 'place') this.locateTwo(); else if (v.phase === 'result') screens.verdictState(this.ui, v); },
       select: (why) => { this.rest(); this.audio.play('ui'); this.choose(); if (why === 'desync') this.ui.toast('The two computers fell out of step, so that match was stopped.'); },
       start: (s) => void this.beginTwo(v, s),
-      gone: (why) => { this.rest(); this.lobby(); this.ui.toast(why === 'left' ? 'The other player left.' : 'The connection to the game server was lost.'); },
+      gone: (why) => { this.rest(); this.lobby(); this.ui.toast(why === 'left' ? 'The other player left.' : why === 'cut' ? 'The connection to the other player broke and could not be restored.' : 'The connection to the game server was lost.'); },
       live: (on) => { if (on !== this.theirs) { this.theirs = on; this.ui.toast(on ? 'The other player is sharing this match live.' : 'The other player stopped sharing the match.'); } },
-      refused: (why) => this.ui.toast(why === 'taken' ? 'Somebody else already joined that game.' : why === 'full' ? 'There are too many open games right now.' : why === 'missing' ? 'That game is no longer open.' : why === 'blocked' ? 'The two computers could not reach each other. This network may keep devices apart; a phone hotspot usually works.' : 'Something went wrong while connecting. Try again.'),
+      line: (up) => { if (this.mode === 'fight') { if (up) this.ui.coach(null); } else this.ui.toast(up ? 'Connected again.' : 'Connection lost. Reconnecting…'); },
+      refused: (why) => this.ui.toast(why === 'version' ? 'You two have different versions of the game. Both of you: reload the page, then try again.' : why === 'taken' ? 'Somebody else already joined that game.' : why === 'full' ? 'There are too many open games right now.' : why === 'missing' ? 'That game is no longer open.' : why === 'blocked' ? 'The two computers could not reach each other. This network may keep devices apart; a phone hotspot usually works.' : 'Something went wrong while connecting. Try again.'),
     }, this.save.side, code));
     this.lobby();
   }
@@ -387,7 +388,7 @@ export class Game {
     const v = (this.tv = new Viewer(code, {
       match: (s) => void this.beginWatch(v, s),
       idle: () => { this.rest(); theatre(this.ui, 'Between two fights', 'The next one starts here by itself.', true, play); },
-      end: (why) => { if (this.tv !== v) return; if (why === 'left') off('That was it', 'The player has left or stopped sharing. Now it’s your turn.'); else if (why === 'full') off('Every seat is taken', 'Many people are watching this match already. Try again in a moment.', true); else if (why === 'blocked') off('No connection to the player', 'One of the two networks does not allow direct connections. Another network, such as a phone hotspot, may help.', true); else off('This live link has ended', 'The player is no longer sharing. Ask them for a new link.'); },
+      end: (why) => { if (this.tv !== v) return; if (why === 'left') off('That was it', 'The player has left or stopped sharing. Now it’s your turn.'); else if (why === 'full') off('Every seat is taken', 'Many people are watching this match already. Try again in a moment.', true); else if (why === 'blocked') off('No connection to the player', 'One of the two networks does not allow direct connections. Another network, such as a phone hotspot, may help.', true); else if (why === 'version') off('Different versions', 'The player’s page or yours is from before an update. Reload both, then share a new link.'); else off('This live link has ended', 'The player is no longer sharing. Ask them for a new link.'); },
     })); this.back = play.play;
     theatre(this.ui, 'Joining the fight', 'Connecting you to the player.', true, play); void v.connect();
   }
@@ -421,7 +422,7 @@ export class Game {
   private waiting(real: number): void {
     if (this.tv) { if (this.stalled > 0 && this.fight.phase !== 'over') { this.stalled += real; if (this.stalled > 0.7) this.ui.coach(this.tv.paused ? 'The player paused the match' : 'Waiting for the player'); } return; }
     const v = this.vs; if (!v || this.fight.phase === 'over') return;
-    if (this.stalled > 0) { this.stalled += real; if (this.stalled > 0.5) this.ui.coach(v.peerPaused ? 'The other player paused the match' : 'Waiting for the other player'); }
+    if (this.stalled > 0) { this.stalled += real; if (this.stalled > 0.5) this.ui.coach(v.broken ? 'Connection lost. Reconnecting…' : v.peerPaused ? 'The other player paused the match' : 'Waiting for the other player'); }
   }
 
   /** the last word, from whoever won */
