@@ -45,7 +45,7 @@ export class Bot {
   private combo = 0;
   private swapped = 0;
   private beat = -1; private inTime = false;
-  private dive = -1; private pressT = 0; private wave = 0; private hop = false;
+  private dive = -1; private pressT = 0; private wave = 0; private hop = false; private offer = 0; private heed = false;
   private recipe: Combo | null = null; private want: Combo | null = null;
 
   constructor(readonly side: 0 | 1, readonly level: number, readonly habits: Habits, private rng: () => number = Math.random, /** the rival's personality; none, and it plays by the book */ readonly temper: Temper = PLAIN) {
@@ -159,6 +159,13 @@ export class Bot {
       if (p() < (open ? 0.004 + this.level * 0.006 : 0.0015)) { inp.special = true; return inp; }
     }
 
+    /* --- the arena: off the mark when something comes down, and onto the spot that helps --- */
+    const h = s.home.now;
+    if (h) {
+      if (this.offer !== h.id) { this.offer = h.id; this.heed = h.kind === 'down' ? p() < k.dodge : p() < 0.45 + this.level * 0.05; }
+      if (this.heed && h.kind === 'down' && h.at[this.side] && h.t > k.reaction && Math.abs(me.x - h.x[this.side]) < 1) { const away = Math.sign(me.x - h.x[this.side]) || -to; inp.move = Math.abs(h.x[this.side]) > WALL - 1.3 ? -Math.sign(me.x) : away; return inp; }
+      if (this.heed && h.kind === 'spot' && s.home.helps(me) && h.t > k.reaction && dist > 1.3 && me.y <= 0) { const d = h.x[0] - me.x; inp.move = Math.abs(d) > 0.35 ? Math.sign(d) : 0; return inp; }
+    }
     /* --- neutral game --- */
     this.planT -= DT;
     if (this.planT <= 0) this.choose(s, dist);

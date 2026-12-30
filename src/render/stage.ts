@@ -14,6 +14,8 @@ import { Mirror } from './mirror';
 import { BIG, Director } from './director';
 import { Entrance } from '../boss/entrance';
 import { Mantra, SHOW } from '../boss/body';
+import { Finisher, GAG_START } from './finisher';
+import { Helper } from './helper';
 import { Cutscene } from './cutscene';
 import { GuptaKit } from './gupta';
 import { Arms } from './arms';
@@ -33,7 +35,7 @@ const GLOW: Partial<Record<EntityKind, number>> = { search: 0x4ab8ff, singularit
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
-  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Set<FighterId>();
+  private arena: Arena; private vfx: Vfx; private film: Cutscene; private entrance: Entrance; private mantra: Mantra; private helper: Helper; readonly finisher: Finisher; /** seconds into the final boss's arrival, or null */ entering: number | null = null; private filming = false; private kit = new GuptaKit(); private arms!: Arms; private glow = 0; private models = new Map<FighterId, FighterModel[]>(); private warm = new Set<FighterId>();
   private views: FighterView[] = [];
   /** the teammates, out of sight until they are called; `out` is the time left to get away after a blocked blow */
   private mates: ({ v: FighterView; p: Fighter; out: number } | null)[] = [null, null];
@@ -53,7 +55,7 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     const gl = this.renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info'); this.gov = new Governor(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
     const sm = this.renderer.shadowMap; sm.enabled = true; sm.type = THREE.PCFShadowMap; sm.autoUpdate = false;
-    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit); this.mantra = new Mantra(this.scene);
+    this.arena = new Arena(this.scene, this.mirror); this.vfx = new Vfx(this.scene, this.bodies); this.film = new Cutscene(this.scene, glsl, this.vfx.emit); this.entrance = new Entrance(this.scene, glsl, this.vfx.emit); this.mantra = new Mantra(this.scene); this.helper = new Helper(this.scene); this.finisher = new Finisher(this.scene, this.vfx.emit);
     this.bodies.onBreak = (x, y) => { this.vfx.dust(x, 9, 4, y); this.vfx.sparks(x, y, 8, 6, [0xe0a060, 0xb87838, 0xffe0a8]); this.onSmash(); };
     const tri = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.overlay = new THREE.Mesh(tri, new THREE.ShaderMaterial({
@@ -97,13 +99,14 @@ export class Stage {
   ready(...who: (FighterId | null)[]): boolean { return who.every((id) => id === null || this.warm.has(id)); }
   /** Draw everything the match can show once, behind the versus card, so nothing is first used mid-fight. */
   warmUp(...who: (FighterId | null)[]): void {
-    const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && !this.warm.has(id)); if (!ids.length) return;
+    this.helper.build(this.arena.home); const ids = [...new Set(who)].filter((id): id is FighterId => id !== null && !this.warm.has(id)); if (!ids.length) return;
     for (const id of ids) { this.models.get(id)![0].root.visible = true; this.warm.add(id); }
     // the programs for reflections and glow too, even if this tier does without them: a later tier may not
     this.warming = true; if (!this.gov.now.mirror) this.mirror.configure(0.1, this.w, this.h); if (!this.post.on) { this.post.on = true; this.post.resize(64, 64); }
     this.invert.visible = this.overlay.visible = true; this.arena.dim = 0.5;
     const tex = this.vfx.prewarm(ids, () => this.draw(), (['force', 'field', 'frame', 'ult', 'special'] as const).flatMap((l) => ids.map((id): [string, string] => [LAWS[`${id}.${l}`].formula, LAW_COLOR[l]])).concat(comboFormulas()));
     this.arms.prewarm(ids, (id) => this.models.get(id)![0], () => this.draw()); this.film.prewarm(ids, () => this.draw()); if (ids.includes('ravan')) { this.entrance.prewarm(() => this.draw()); this.mantra.prewarm(() => this.draw()); } if (ids.includes('gupta')) this.kit.prewarm(this.models.get('gupta')![0], () => this.draw());
+    this.helper.prewarm(this.arena.home, () => this.draw()); tex.push(...this.finisher.prewarm(ids, () => this.draw()));
     if (!this.reduced) for (const w of ['KRAK!', 'BAM!', 'WHAM!']) for (const c of ['#ff5a36', LAW_COLOR.force, LAW_COLOR.field, LAW_COLOR.frame]) tex.push(this.vfx.lettering(w, c));
     if (!this.reduced) tex.push(this.vfx.lettering('BOOM!', LAW_COLOR.ult), this.vfx.lettering('BOOM!', LAW_COLOR.special));
     for (const t of tex) this.renderer.initTexture(t);
@@ -128,7 +131,7 @@ export class Stage {
       if (!p.mate) return null; const m = next(p.mate), v = new FighterView(m), q = new Fight(p.mate, p.mate).fighters[p.side]; m.cel.userData.gold.value = m.cel.userData.aura.value = 0; v.reset(q); return { v, p: q, out: 0 };
     });
     this.bodies.reset();
-    this.vfx.clear(); this.mantra.hide(); this.director.reset(); this.lines = this.flash = 0;
+    this.vfx.clear(); this.helper.clear(); this.finisher.clear(); this.mantra.hide(); this.director.reset(); this.lines = this.flash = 0;
   }
 
   private resize(): void {
@@ -209,7 +212,13 @@ export class Stage {
       case 'absorb': v.ring(e.x, e.y, 1.7, 0xffe08a, { face: true, life: 0.35 }); v.charge(f.fighters[e.side].x, 1.2, HUES.noether, 16); break;
       case 'clash': v.hush(); this.lines = 1; break;
       case 'clashEnd': this.punch(0xffffff, 0.9); { const m = (f.fighters[0].x + f.fighters[1].x) / 2; v.ring(m, 1.3, 5, 0xffffff, { face: true, life: 0.5 }); v.debrisBurst(m, 24, 9); this.bodies.blast(m, 0.8, 15, 8); v.dust(m, 20, 8); } break;
-      case 'round': this.views.forEach((q, i) => q.reset(f.fighters[i])); v.clear(); this.bodies.reset(); break;
+      case 'home': {
+        if (e.what === 'land' || e.what === 'take' || e.what === 'gone') this.helper.done(e.what, e.side);
+        if (e.what === 'land') { v.dust(e.x, 12, 5); v.crack(e.x, 2.2); v.ring(e.x, 0, 2.2, 0xffb050, { life: 0.4 }); this.bodies.blast(e.x, 0.3, 8, 5); this.director.shake(0.35); } else if (e.what === 'take') { v.ring(e.x, 0, 2.4, 0x7affc8, { life: 0.5 }); v.sparks(e.x, 1.1, 20, 7, [0xffffff, 0x7affc8, 0xffe08a]); } else if (e.what !== 'gone') v.ring(e.x, 0, 1.8, e.what === 'warn' ? 0xff4a32 : 0x7affc8, { life: 0.5 });
+        break;
+      }
+      case 'ko': { const w = f.fighters[e.loser ? 0 : 1]; if (w.wins >= 2) this.last = { by: w.id, side: e.loser }; break; }
+      case 'round': this.last = null; this.finisher.clear(); this.helper.clear(); this.views.forEach((q, i) => q.reset(f.fighters[i])); v.clear(); this.bodies.reset(); break;
       default: break;
     }
   }
@@ -237,6 +246,8 @@ export class Stage {
     if (!loco) this.bodies.loco(null);
     if (dt > 0 && !f.scene) this.weather(dt);
     v.sync(f.entities, c, dt); v.update(dt, this.cam);
+    this.helper.group.visible = !this.filming && !this.playing; this.helper.update(f.scene || this.filming || this.playing ? null : f.home.place, f.scene ? null : f.home.now, c, dt);
+    if (this.last && f.phase === 'ko' && f.phaseT > GAG_START) { const l = this.last; this.last = null; this.finisher.start(l.by, f.fighters[l.side].id, this.views[l.side], l.side); } this.finisher.update(dt, c);
     this.arena.update(c, f.time);
     this.views.forEach((w, i) => { w.model.bones.head.getWorldPosition(this.director.heads[i]); this.director.heads[i].y += 0.1; });
     this.director.tall = Math.max(this.views[0].size, this.views[1].size); this.director.update(f, c, realMs / 1000);
@@ -289,7 +300,7 @@ export class Stage {
     while (this.burst < at.length && t >= at[this.burst]) { const n = this.burst++, big = n === 4; if (big || !n) v.ring(p.x, big ? 0 : 1.3, big ? 7 : 1.6, big ? 0xff5a2a : 0xffc23a, { face: !big, life: 0.4 }); v.sparks(p.x, 1.5, big ? 60 : 9, big ? 15 : 6, HUES.ravan); this.director.shake(big ? 1 : 0.4); if (big) this.lines = 1.1; if (big) { v.crack(p.x, 6); v.debrisBurst(p.x, 30, 11); this.punch(0xffa050, 0.7); this.bodies.blast(p.x, 0.3, 18, 9); } }
   }
   /** petals, embers or snow, a handful at a time across the picture */
-  private airT = 0;
+  private airT = 0; /** a decided match, waiting for its last joke */ private last: { by: FighterId; side: Side } | null = null;
   private weather(dt: number): void {
     const a = this.arena.venue.air; if (!a || this.reduced || this.gov.tier === 0) return; this.airT += dt;
     while (this.airT > 0.07) { this.airT -= 0.07; const x = this.cam.position.x + (Math.random() - 0.5) * 17, up = a.fall < 0, z = 1.5 - Math.random() * 7; this.vfx.emit({ x, y: up ? Math.random() * 2 : 1 + Math.random() * 5.5, z, vx: (Math.random() - 0.35) * 0.7, vy: -a.fall * (0.6 + Math.random() * 0.8), vz: 0, life: 3.2, s0: a.size * (0.7 + Math.random() * 0.8), s1: a.size * 0.5, str: up ? 1 : 1.7, a: 0.95, add: up ? 0.8 : 0 }, a.colors[(Math.random() * a.colors.length) | 0]); }

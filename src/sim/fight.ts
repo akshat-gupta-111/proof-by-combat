@@ -1,8 +1,9 @@
 import { Boss } from './boss';
+import { Home } from './home';
 import { done, LINK, open, type Btn, type Combo } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
+import { INTRO, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -40,6 +41,10 @@ export class Fight {
   /** pride, seals and second life of the final boss; only used when `mods.boss` is on */
   readonly boss = new Boss();
   say(e: GameEvent): void { this.events.push(e); }
+  /** what this place does for whoever lives here */
+  readonly home: Home;
+  /** something from the arena hits a fighter. It does no more than it says: no launch, and it cannot be parried */
+  struck(d: Fighter, dmg: number, from: number): void { this.hit(d, this.other(d), dmg, { kb: 3, key: 'strike', heavy: false, noParry: true, from }); }
   /** the running cutscene: whose special it is, and how far along */
   scene: { side: Side; t: number; /** whose film it is: the fighter's own or their teammate's */ who: FighterId; mate: boolean } | null = null;
   /** teammates who have been called and are running in */
@@ -50,6 +55,7 @@ export class Fight {
   private nextId = 1;
 
   constructor(a: FighterId, b: FighterId, readonly mods: Mods = NO_MODS, mates: readonly [FighterId | null, FighterId | null] = [null, null]) {
+    this.home = new Home(mods.home ?? null, !!mods.shared);
     this.fighters = [spawn(a, 0), spawn(b, 1)]; this.fighters.forEach((f, i) => { f.mate = mates[i]; });
     this.events.push({ type: 'round', n: 1 });
   }
@@ -98,7 +104,8 @@ export class Fight {
     for (const q of this.buf) { q.ttl -= DT; if (q.ttl <= 0) q.action = null; if (!q.action && q.next.length) { q.action = q.next.shift()!; q.ttl = 0.25; } }
 
     if (this.phase === 'intro') {
-      if (this.phaseT > 1.9) { this.phase = 'fight'; this.phaseT = 0; this.events.push({ type: 'fight' }); }
+      const talk = this.mods.talk && this.round === 1; if (talk && this.phaseT > 0.4 && this.phaseT < INTRO.talk - 0.5 && this.buf.some((q) => q.action === 'strike')) this.phaseT = INTRO.talk - 0.5;
+      if (this.phaseT > (talk ? INTRO.talk : INTRO.round)) { this.phase = 'fight'; this.phaseT = 0; this.events.push({ type: 'fight' }); }
       this.buf[0].action = this.buf[1].action = null;
       for (const f of this.fighters) f.t += DT;
       return;
@@ -127,6 +134,7 @@ export class Fight {
     this.separate();
     this.stepAids();
     if (!this.scene) this.stepEntities(false);
+    if (!this.scene && !this.clash) this.home.step(this);
 
     if (this.phase === 'fight' && this.time <= 0) {
       const [p, q] = this.fighters;
@@ -1247,7 +1255,7 @@ export class Fight {
   private nextRound(): void {
     const w = this.fighters.find((f) => f.wins >= 2);
     if (w) { this.phase = 'over'; this.phaseT = 0; this.winner = w.side; this.events.push({ type: 'over', winner: w.side }); return; }
-    this.round++; this.boss.round(); this.phase = 'intro'; this.phaseT = 0; this.time = ROUND_TIME; this.entities = []; this.hitstop = 0;
+    this.round++; this.boss.round(); this.home.round(); this.phase = 'intro'; this.phaseT = 0; this.time = ROUND_TIME; this.entities = []; this.hitstop = 0;
     this.fighters = this.fighters.map((f) => ({ ...spawn(f.id, f.side), wins: f.wins, ult: f.ult, special: f.special, mate: f.mate, called: f.called, energy: Math.max(40, f.energy * 0.5), castId: f.castId })) as [Fighter, Fighter];
     this.buf = [{ action: null, ttl: 0, next: [] }, { action: null, ttl: 0, next: [] }];
     this.events.push({ type: 'round', n: this.round });

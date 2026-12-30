@@ -1,5 +1,5 @@
 import { ROSTER, type FighterId } from '../sim/types';
-import { PLACES, type PlaceId } from '../meta/places';
+import { HELPS, PLACES, type PlaceId } from '../meta/places';
 import { BIO, NAME } from '../meta/roster';
 import { RANKS, rankOf, type Save } from '../meta/save';
 import { LAWS } from '../meta/laws';
@@ -136,7 +136,7 @@ export function select(ui: UI, v: Versus, h: { pick(id: FighterId): void; mate(i
 export function places(ui: UI, o: { picked: PlaceId; choosing: boolean; title: string; go: string; back: string; note: string }, h: { pick(id: PlaceId): void; go(): void; back(): void }): void {
   const first = !ui.layer.querySelector('.places'), [name, year] = PLACES[o.picked];
   const e = put(ui, 'places', `<header><h2>${o.title}${o.choosing ? '' : '<span class="dots"></span>'}</h2></header>
-    <div class="spot" role="status" style="--c:var(--${o.picked})"><b>${name}</b><small>${year}. Home ground of ${BIO[o.picked].full}</small></div>
+    <div class="spot" role="status" style="--c:var(--${o.picked})"><b>${name}</b><small>${year}. Home ground of ${BIO[o.picked].full}</small><small class="helps">${HELPS[o.picked].how}</small></div>
     <section class="wall"><div class="lands scroll" role="group" aria-label="Fight locations">${ROSTER.map((id) => `<button class="land" data-a="p-${id}" style="--c:var(--${id})" aria-pressed="${o.picked === id}" aria-label="${PLACES[id].join(', ')}" ${o.choosing ? '' : 'disabled'}><i style="background-image:url(/places/${id}.webp)"></i><span>${PLACES[id][0].split(',')[0]}</span></button>`).join('')}</div></section>
     <div class="go"><button class="ico" data-a="back">${o.back}</button>${o.choosing ? `<button class="btn" data-a="go">${o.go}</button>` : '<span></span>'}<p class="note2">${o.note}</p></div>`);
   const grid = $('.lands', e); fit(grid, 1.6, 120, 300); arrows(grid);
@@ -145,9 +145,9 @@ export function places(ui: UI, o: { picked: PlaceId; choosing: boolean; title: s
   click(e, 'go', h.go); click(e, 'back', h.back); if (first && o.choosing) $(`[data-a="p-${o.picked}"]`, e).focus({ preventScroll: true });
 }
 
-export function verdict(ui: UI, v: Versus, o: { won: boolean; rounds: [number, number] }, h: { again(): void; select(): void; leave(): void }): void {
+export function verdict(ui: UI, v: Versus, o: { won: boolean; rounds: [number, number]; words: string }, h: { again(): void; select(): void; leave(): void }): void {
   const me = v.side, foe = NAME[v.picks[v.rival]], mirror = v.picks[0] === v.picks[1];
-  const s = ui.sheet('Result', `<h2>${o.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${o.won ? `You beat ${mirror ? `the other ${foe}` : foe}` : `${mirror ? `The other ${foe}` : foe} beat you`}, ${Math.max(...o.rounds)} rounds to ${Math.min(...o.rounds)}.</p>
+  const s = ui.sheet('Result', `<h2>${o.won ? 'Q.E.D.' : 'Refuted'}</h2><p class="sub">${o.won ? `You beat ${mirror ? `the other ${foe}` : foe}` : `${mirror ? `The other ${foe}` : foe} beat you`}, ${Math.max(...o.rounds)} rounds to ${Math.min(...o.rounds)}.</p>${o.words}
     <div class="score"><div style="--c:var(--${v.picks[me]})">${face(v.picks[me])}<b>${v.score[me]}</b><small>You</small></div><span>matches</span><div style="--c:var(--${v.picks[v.rival]})">${face(v.picks[v.rival])}<b>${v.score[v.rival]}</b><small>Other player</small></div></div>
     <p class="sub asked" role="status"></p><div class="acts"><button class="btn" data-a="again">Rematch</button><button class="btn alt" data-a="select">Change scientists</button><button class="btn alt" data-a="leave">Leave</button></div>`);
   s.classList.add('verdict'); click(s, 'again', h.again); click(s, 'select', h.select); click(s, 'leave', h.leave); $('[data-a=again]', s).focus({ preventScroll: true }); verdictState(ui, v);

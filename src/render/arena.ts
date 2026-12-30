@@ -100,6 +100,8 @@ export class Arena {
   }
 
   get venue(): Venue { return this.now.v; }
+  /** whose home ground this is */
+  get home(): FighterId { return this.id ?? 'newton'; }
 
   private build(id: FighterId): Built {
     const v = VENUES[id](), group = new THREE.Group(), L = LOOK[id], light: FloorLight = { uGloss: { value: L.gloss }, uWet: { value: L.wet }, tGlow: { value: null }, uGlow: { value: 0 } };

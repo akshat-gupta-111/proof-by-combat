@@ -2,7 +2,7 @@ import { Bot } from './ai/bot';
 import { Audio, type Sound } from './audio/audio';
 import { LAW_COLOR, LAW_LABEL, LAWS } from './meta/laws';
 import { keyName, lookup, readLayout, type Action } from './meta/controls';
-import { PLACES, type PlaceId } from './meta/places';
+import { HELPS, PLACES, type PlaceId } from './meta/places';
 import { NAME } from './meta/roster';
 import { NATURE } from './meta/nature';
 import { botLevel, dailyRival, experimentFor, loadSave, owned, owns, rankOf, settle, skiesFor, store, storyLevel, teammates, today, trialFor, usualMate, type Run, type Save } from './meta/save';
@@ -11,8 +11,11 @@ import type { Sky } from './render/arena';
 import { Fight } from './sim/fight';
 import { DT } from './sim/tuning';
 import { answerTo, NO_MODS, ROSTER, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Side } from './sim/types';
+import { Talk } from './ui/talk';
+import { HELP } from './sim/home';
 import { touch, UI, type MenuHooks, type PadKey } from './ui/ui';
 import { BIG } from './render/director';
+import { GAGS } from './render/finisher';
 import { Versus, type Start } from './net/versus';
 import { matchEnded, matchStarted, startStats } from './meta/stats';
 import { SpiritHud } from './spirit/hud';
@@ -41,6 +44,8 @@ const LANDS: Partial<Record<string, Sound>> = { water: 'splash', sea: 'splash', 
 /** how much each place echoes: open air a little, halls and cities a lot */
 const ROOM: Record<FighterId, number> = { gupta: 0.6, newton: 0.12, einstein: 0.3, galileo: 0.3, raman: 0.1, archimedes: 0.4, curie: 0.6, tesla: 0.7, noether: 1, aryabhata: 0.4, bhaskara: 0.35, sushruta: 0.15, patanjali: 0.75, hawking: 0.65, ramanujan: 0.25, ravan: 0.9 };
 
+/** the sound of the last joke */
+const BANG: Partial<Record<FighterId, Sound>> = { newton: 'hit', galileo: 'clang', tesla: 'zap', einstein: 'whoosh', curie: 'geiger', archimedes: 'splash', noether: 'heavy', gupta: 'nope', bhaskara: 'bees', patanjali: 'bell', hawking: 'win', ravan: 'laugh', ramanujan: 'whoosh', raman: 'prism' };
 export class Game {
   readonly save = loadSave();
   readonly audio = new Audio(this.save.sound);
@@ -66,13 +71,14 @@ export class Game {
   private get foe(): Side { return this.you === 0 ? 1 : 0; }
 
   constructor(private stage: Stage) {
+    stage.finisher.onLand = (by, x) => { const G = GAGS[by]; this.ui.caption(G.sub, G.title, LAW_COLOR.ult, null, true); this.audio.play(BANG[by] ?? 'chime', x); };
     this.side = this.save.side;
     // a challenge link picks the rival, even one this player has not met yet
     const q = new URLSearchParams(location.search), vs = q.get('vs') as FighterId | null, as = q.get('as') as FighterId | null;
     if (import.meta.env.DEV && as && ROSTER.includes(as)) this.side = as;
     if (vs && ROSTER.includes(vs)) { this.rival = vs; this.guest = true; } else this.rival = this.nextRival();
     stage.onSmash = () => this.audio.play('smash'); stage.onBlow = (big) => this.audio.play(big ? 'boom' : 'heavy');
-    this.ui = new UI((k, d) => this.press(k, d), () => this.pause()); this.ui.keys(this.save.keys); void readLayout().then(() => this.ui.keys(this.save.keys));
+    this.ui = new UI((k, d) => this.press(k, d), () => this.pause()); this.talk = new Talk(document.querySelector('.mood')!.parentElement!); this.ui.keys(this.save.keys); void readLayout().then(() => this.ui.keys(this.save.keys));
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.mode === 'fight') { this.paused ? this.resume() : this.pause(); return; }
       if (e.code === 'Escape' && this.mode === 'menu' && !this.ui.open && this.back) { this.back(); return; }
@@ -274,12 +280,12 @@ export class Game {
     this.busy = false; this.last2 = key; this.duel = duel; this.daily = daily;
     if (this.trial) { s.trial = today(); store(s); }
     if (!run) matchStarted(daily ? 'daily' : duel ? 'duel' : this.trial ? 'trial' : 'solo', me, foe);
-    const lvl = run?.level ?? (!daily && this.chapter !== null ? storyLevel(s, this.chapter, foe) : botLevel(s)), exp = owns(s, me) ? expOf(s, me) : 0, mods = { ...(daily ? experimentFor().mods : NO_MODS), edge: edgeOf(exp), boss: foe === 'ravan' && !daily };
-    this.fight = new Fight(me, foe, mods, [mate, null]); if (run) this.fight.restore(run.at); this.bot = new Bot(1, lvl, s.habits, Math.random, NATURE[foe].bot); this.moods.clear(); this.level = lvl; this.skyNow = sky;
+    const lvl = run?.level ?? (!daily && this.chapter !== null ? storyLevel(s, this.chapter, foe) : botLevel(s)), exp = owns(s, me) ? expOf(s, me) : 0, mods = { ...(daily ? experimentFor().mods : NO_MODS), edge: edgeOf(exp), boss: foe === 'ravan' && !daily, home, talk: true };
+    this.fight = new Fight(me, foe, mods, [mate, null]); if (run) this.fight.restore(run.at); this.bot = new Bot(1, lvl, s.habits, Math.random, NATURE[foe].bot); this.moods.clear(); this.told = 0; this.level = lvl; this.skyNow = sky;
     this.mode = 'fight'; this.home = home; this.stage.menu = false; this.stage.setVenue(home, sky); this.stage.setGravity(mods.gravity); this.stage.attach(this.fight, this.golden, stageOf(exp));
     this.tally = run ? { ...run.tally } : { counters: 0, parries: 0, perfect: false }; this.landed = { ...run?.landed }; this.hurt = run ? { ...run.hurt } : { force: 0, field: 0, frame: 0 }; this.lawsBefore = { ...s.laws }; this.coachStep = s.coached ? -1 : 0; this.strikes = 0; this.coachHold = 0; this.readSaid = false;
     this.paused = false; this.acc = 0; this.slowT = 0; this.scale = 1; this.endT = 0; this.focus = false; this.edge = {}; this.held.clear(); this.snap();
-    this.ui.close(); this.ui.begin(this.fight, 0, false, owns(s, me) ? levelOf(exp) : 0); this.ui.screen('fight'); this.audio.intensity(0.8); this.bossHud.begin(this.fight);
+    this.ui.close(); this.ui.begin(this.fight, 0, false, owns(s, me) ? levelOf(exp) : 0); this.ui.screen('fight'); this.audio.intensity(0.8); this.bossHud.begin(this.fight); this.stage.director.first = this.talk.begin(this.fight);
     if (this.wantEntry) { this.stage.entering = 0; this.entry = new Entry(this.audio); }
     if (document.hidden) this.pause();
   }
@@ -330,15 +336,15 @@ export class Game {
     try { await Promise.all([this.stage.fetch(s.a, s.b, s.c || null, s.d || null), facesReady([s.a, s.b, s.c, s.d].filter((q) => q !== '')), new Promise((r) => setTimeout(r, 380))]); } catch { if (live()) { this.leave(); this.ui.toast('That scientist didn’t load. Check your connection and try again.'); } return; }
     if (!live()) return; this.stage.setVenue(home, sky); this.home = home; this.audio.theme(home); this.stage.warmUp(s.a, s.b, s.c || null, s.d || null); card.ready(); await card.go;
     if (!live()) return; await v.whenLoaded(); if (!live()) return;
-    this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b, NO_MODS, [s.c || null, s.d || null]); matchStarted('two', s.a, s.b, v.side === 0);
+    this.you = v.side; this.daily = this.duel = this.trial = false; this.last2 = ''; this.fight = new Fight(s.a, s.b, { ...NO_MODS, home, shared: true, talk: true }, [s.c || null, s.d || null]); matchStarted('two', s.a, s.b, v.side === 0);
     this.mode = 'fight'; this.back = null; this.stage.menu = false; this.stage.setGravity(1); this.stage.attach(this.fight, false);
     this.coachStep = -1; this.acc = 0; this.scale = 1; this.endT = 0; this.readSaid = true; this.edge = {}; this.held.clear(); this.snap();
-    this.ui.close(); this.ui.begin(this.fight, this.you, true); this.bossHud.begin(this.fight); this.ui.screen('fight'); this.audio.intensity(0.8);
+    this.ui.close(); this.ui.begin(this.fight, this.you, true); this.bossHud.begin(this.fight); this.stage.director.first = this.talk.begin(this.fight); this.ui.screen('fight'); this.audio.intensity(0.8);
     if (document.hidden) this.pause();
   }
   private finishTwo(v: Versus): void {
     const w = this.fight.winner!, won = w === this.you; v.finish(w); matchEnded(won); this.audio.intensity(0.15); this.audio.play(won ? 'win' : 'lose');
-    screens.verdict(this.ui, v, { won, rounds: [this.fight.fighters[0].wins, this.fight.fighters[1].wins] }, { again: () => { this.audio.play('ui'); v.rematch(); }, select: () => v.backToSelect(), leave: () => this.leave() });
+    screens.verdict(this.ui, v, { won, rounds: [this.fight.fighters[0].wins, this.fight.fighters[1].wins], words: this.words() }, { again: () => { this.audio.play('ui'); v.rematch(); }, select: () => v.backToSelect(), leave: () => this.leave() });
     v.catchUp();
   }
   /** say why nothing moves while the other computer is behind, paused or gone */
@@ -347,7 +353,11 @@ export class Game {
     if (this.stalled > 0) { this.stalled += real; if (this.stalled > 0.5) this.ui.coach(v.peerPaused ? 'The other player paused the match' : 'Waiting for the other player'); }
   }
 
+  /** the last word, from whoever won */
+  private words(): string { const [a, b] = this.fight.fighters, w = this.lastWin; this.talk.hush(); return this.talk.last(w ? b.id : a.id, w ? a.id : b.id); }
+  private lastWin: Side = 0;
   private finish(): void {
+    this.lastWin = this.fight.winner!;
     if (this.vs) { this.finishTwo(this.vs); return; }
     const s = this.save, won = this.fight.winner === 0, foe = this.fight.fighters[1], wasDaily = this.daily && s.daily !== today(), at = this.chapter, me = this.side; s.run = null;
     const first = at !== null && won && !storyDone(s, me); if (at !== null && won) s.chapters[me] = Math.max(s.chapters[me] ?? 0, at + 1);
@@ -362,7 +372,7 @@ export class Game {
     // what happens on the big button: the next chapter, a new rival after a win, or a rematch
     const wasGuest = this.guest, wasTrial = this.trial, rematch = !won && !(this.trial && trialFor(s) === null && !owns(s, this.side)); this.guest = false; this.trial = false;
     const { next, primary, go, other, stay } = this.plan(s, { won, rematch, unlocked, foe: foe.id, wasGuest, wasTrial });
-    const sheet = () => this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary, exp, other: other ?? '' }, {
+    const sheet = () => this.ui.result({ won, me: this.side, foe: foe.id, foeHp: foe.hp, before: r.before, after: r.after, streak: s.streak, best: s.best, tip, learned, question, eased: s.lossRun === 2 && rankOf(s.rating) > 0 && !this.duel, unlocked, gold, next, primary, exp, other: other ?? '', words: this.words() }, {
       again: go, other: () => stay?.(), menu: () => { this.audio.play('ui'); this.menu(); },
       answer: (ok) => { s.asked++; if (ok) { s.right++; s.rating += 10; } store(s); this.audio.play(ok ? 'right' : 'wrong'); return s.rating; },
       share: (b) => void this.share(b, won, foe.id),
@@ -416,7 +426,7 @@ export class Game {
     while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
     if (n >= 5) this.acc = 0;
     if (this.mode === 'fight') {
-      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.mood();
+      this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.talk.tick(real, this.fight); this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson
       this.study = this.combos.tick(this.fight, this.you, real, !this.vs && (this.coachStep < 0 || this.coachStep === 3)); this.waiting(real);
       if (this.fight.phase === 'over' && this.endT === 0) { this.endT = 1; this.ui.threat(null); this.ui.coach(null); this.finish(); }
@@ -434,7 +444,7 @@ export class Game {
       if (this.stalled) { this.stalled = 0; this.ui.coach(null); }
       this.snap(); f.step(...both); this.vs.verify(f);
     } else { this.snap(); f.step(this.input(), this.vs ? { move: 0, guard: false } : this.bot.think(f)); }
-    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); }
+    for (const e of f.drain()) { this.stage.onEvent(e, f); this.react(e); this.spirit.on(e, this.you, !!this.vs); this.combos.on(e, this.you, !this.vs); this.bossHud.on(e, f); this.talk.on(e, f); }
     return true;
   }
 
@@ -490,17 +500,24 @@ export class Game {
       case 'clashEnd': ui.clash(false); A.play('boom'); break;
       case 'ko': this.focus = false; ui.threat(null); ui.clash(false); this.slow(0.2, 1.25); A.play('ko'); if (e.loser !== me && e.perfect) this.tally.perfect = true;
         ui.announce(e.time ? 'Time' : 'Q.E.D.', e.perfect ? 'Flawless proof' : e.time ? `${NAME[f.other(f.fighters[e.loser]).id]} had more health` : `${NAME[f.other(f.fighters[e.loser]).id]} takes the round`, 2100); break;
+      case 'home': {
+        const T = HELPS[f.home.place!], down = HELP[f.home.place!].kind === 'down', c = down ? LAW_COLOR.force : LAW_COLOR.frame;
+        // told in full the first two times, then the mark on the floor is enough
+        if ((e.what === 'warn' || e.what === 'open') && this.told++ < 2) ui.caption(T.sub, T.call, c, null, true);
+        if (e.what === 'warn') A.play('tick', e.x); else if (e.what === 'open') A.play('chime', e.x); else if (e.what === 'land') A.play(({ newton: 'hit', galileo: 'clang', tesla: 'zap', archimedes: 'ray', raman: 'splash', hawking: 'smash' } as Partial<Record<FighterId, Sound>>)[f.home.place!] ?? 'heavy', e.x); else if (e.what === 'take') A.play('right', e.x);
+        break;
+      }
       default: break;
     }
     if (f.threat(f.fighters[this.foe]) === null) { this.focus = false; ui.threat(null); }
   }
 
   /** The rival's personality shows in a line now and then: at the start, when the match leans to one side, and near the end. Solo only. */
-  private moods = new Set<string>();
+  private moods = new Set<string>(); private talk: Talk; private told = 0;
   private mood(): void {
     const f = this.fight, [me, op] = f.fighters; if (this.vs || f.phase !== 'fight' || f.scene || f.clash || this.coachStep >= 0) return;
-    const say = (k: 'open' | 'ahead' | 'behind' | 'last') => { if (this.moods.has(k)) return; this.moods.add(k); this.ui.mood(op.id, NATURE[op.id][k]); };
-    if (f.round === 1 && f.time < 58.4) say('open'); const gap = op.hp - me.hp;
+    const say = (k: 'open' | 'ahead' | 'behind' | 'last') => { if (this.moods.has(k)) return; this.moods.add(k); this.ui.mood(op.id, NATURE[op.id][k]); this.talk.hold(3.6); };
+    if (f.round === 1 && f.time < 54.5) say('open'); const gap = op.hp - me.hp;
     if (op.wins + me.wins === 2 && f.time < 56 || op.wins < me.wins && op.hp < 30) say('last'); else if (gap > 32) say('ahead'); else if (gap < -32) say('behind');
   }
 
