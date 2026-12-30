@@ -421,13 +421,15 @@ export class Game {
     if (this.paused) { this.stage.render(this.fight, this.prev, 1, 0, ms); return; }
     if (this.entry) { const en = this.entry; en.tick(real); if (en.done) this.endEntry(); else { this.stage.entering = en.t; this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
     if (this.film) { this.film.tick(real); if (this.film) { this.snap(); this.stage.render(this.fight, this.prev, 1, real, ms); this.ui.letterbox(true); return; } }
-    this.slowT -= real;
-    const want = this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale += (want - this.scale) * Math.min(1, real * 22);
+    // Two computers must keep the same time. Slow motion would start on each at another moment, and time lost in a hiccup is made up for
+    // within a few frames: whoever stayed behind would make the other one wait next.
+    const online = !!this.vs && this.mode === 'fight' && !this.vs.settled(this.fight); this.slowT -= real;
+    const want = online ? 1 : this.study ? 0.13 : this.slowT > 0 ? this.slowK : this.focus ? 0.34 : 1; this.scale = online ? 1 : this.scale + (want - this.scale) * Math.min(1, real * 22);
     this.vs?.pulse(t); this.ui.lag(this.vs && this.mode === 'fight' ? this.vs.ping : 0);
-    const dt = real * this.scale; this.acc += this.vs && this.mode === 'fight' ? dt * this.vs.pace : dt;
+    const dt = real * this.scale; this.acc += online ? Math.min(ms / 1000, 0.25) * this.vs!.pace : dt;
     let n = 0;
-    while (this.acc >= DT && n++ < 5) { if (!this.advance()) { this.acc = Math.min(this.acc, DT); break; } this.acc -= DT; }
-    if (n >= 5) this.acc = 0;
+    const most = online ? 4 : 5; while (this.acc >= DT && n++ < most) { if (!this.advance()) { this.acc = Math.min(this.acc, online ? 0.25 : DT); break; } this.acc -= DT; }
+    if (n >= most && !online) this.acc = 0;
     if (this.mode === 'fight') {
       this.ui.tick(this.fight); this.spirit.tick(this.fight, this.you); this.bossHud.tick(this.fight); this.guide(real); this.talk.tick(real, this.fight); if (this.gun > 0 && (this.gun -= real) <= 0 && this.fight.scene) { this.talk.shout(this.fight.scene.side, SURPRISE); this.audio.play('ult'); } this.mood();
       // slow motion to read the next button of a combo: solo only, and not on top of the first lesson

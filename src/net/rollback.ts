@@ -2,14 +2,15 @@ import type { Fight, Snapshot } from '../sim/fight';
 import type { GameEvent, Input, Side } from '../sim/types';
 import { checksum, pack, unpack, type Controls } from './protocol';
 
-/** How many ticks the fight may run ahead of the other player's last known controls (133 ms). Beyond that it waits. */
-export const WINDOW = 8;
+/** How many ticks the fight may run ahead of the other player's last known controls (a quarter of a second, enough for the other side of the world with a hiccup on top). Beyond that it waits. */
+export const WINDOW = 15;
 const IDLE = pack({ move: 0, guard: false }), HELD = 7;
 /** What decides a match is shown only once it is certain. Everything else is shown at once, on the best guess. */
 const CERTAIN: ReadonlySet<GameEvent['type']> = new Set(['round', 'fight', 'ko', 'over', 'scene', 'sceneGo', 'sceneEnd', 'clash', 'clashEnd', 'home']);
 
-/** Our own controls act this many ticks after they are pressed: a little more on a long line, which means fewer corrections. */
-export const delayFor = (ping: number): number => (ping < 90 ? 1 : ping < 160 ? 2 : ping < 240 ? 3 : 4);
+/** Our own controls act this many ticks after they are pressed: one more on a long line, which means fewer corrections.
+ *  Never more than two: late buttons are felt at once, a corrected rival hardly. */
+export const delayFor = (ping: number): number => (ping < 90 ? 1 : 2);
 
 export interface Hooks { read(): Input; show(e: GameEvent): void; /** remember the positions before a step, for drawing between two */ snap(): void }
 
@@ -56,7 +57,7 @@ export class Rollback {
   /** the match has ended, on controls that both players really gave */
   over = false;
   /** Speed of our clock. Whoever is ahead slows down a little, so that both players share the guessing equally. */
-  get pace(): number { return Math.min(1.04, Math.max(0.96, 1 - (this.lead - this.theirLead) * 0.005)); }
+  get pace(): number { return Math.min(1.05, Math.max(0.94, 1 - (this.lead - this.theirLead) * 0.01)); }
 
   private post(): void {
     const v: number[] = []; for (let t = this.acked; t < this.wrote && v.length < 60; t++) v.push(this.mine.get(t)!);
@@ -88,6 +89,6 @@ export class Rollback {
       this.later.delete(t); this.used.delete(t); this.snaps.delete(t); this.theirs.delete(t - 1);
     }
     for (const t of this.mine.keys()) { if (t >= Math.min(this.acked, this.final)) break; this.mine.delete(t); }
-    while (this.shown.length && this.shown[0].n < this.tick - 20) this.shown.shift(); while (this.pool.length && this.pool[0].n < this.tick - 20) this.pool.shift();
+    while (this.shown.length && this.shown[0].n < this.tick - 2 * WINDOW) this.shown.shift(); while (this.pool.length && this.pool[0].n < this.tick - 2 * WINDOW) this.pool.shift();
   }
 }

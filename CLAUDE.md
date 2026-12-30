@@ -135,11 +135,12 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 7. **Colour is never the only signal.** Each law family also has its own shape.
 
 ### Two-player matches
-- **Rollback** (`src/net/rollback.ts`), as in Street Fighter 6 and Tekken 8. Both browsers run the same `Fight` and send each other only controls. Our own act after `delayFor(ping)` ticks (1 to 4); the other player's are guessed: walking and guarding go on, nothing new is pressed. When the real ones differ, `Fight.load()` goes back to that tick and the fight is played again up to now, in the same frame (8 ticks take about 0.2 ms). After `WINDOW` ticks without news it waits.
+- **Rollback** (`src/net/rollback.ts`), as in Street Fighter 6 and Tekken 8. Both browsers run the same `Fight` and send each other only controls. Our own act after `delayFor(ping)` ticks (1 or 2); the other player's are guessed: walking and guarding go on, nothing new is pressed. When the real ones differ, `Fight.load()` goes back to that tick and the fight is played again up to now, in the same frame (8 ticks take about 0.2 ms on a laptop). After `WINDOW` ticks without news it waits.
 - **A new field of `Fight` belongs in `save()` and `load()`** (fields of `Fighter`, `spirit` and `boss` are copied by themselves). Keep state plain data: no classes, functions or shared objects. A test compares a replayed fight with the original.
 - Events are shown at once and never twice. Those in `CERTAIN` (round, ko, over, scenes, clashes) wait until they cannot change; add an event there if showing it wrongly would be worse than a few frames late. A correction moves fighters by `slip`, which `Stage.render` fades out.
 - Any difference between the two sims breaks the match, so in `src/sim` use `trig.ts` instead of `Math.sin`, `Math.cos`, `Math.pow` or `**`: browsers may round those differently.
-- Controls go through a second data channel that may lose messages; every message repeats what is not yet confirmed. Whoever is ahead runs up to 4% slower (`pace`).
+- Controls go through a second data channel that may lose messages; every message repeats what is not yet confirmed. Whoever is ahead runs up to 6% slower (`pace`).
+- **Both clocks must keep real time**, or a far-away player freezes: no slow motion during an online round (`online` in `Game.loop`), and time lost in a hiccup or while waiting is made up for within a few frames.
 - **Quick match** is `do: 'find'` in `server/meet.mjs`: one open line for everybody. Codes work from anywhere; the list shows only games on the same network.
 - **Relay**, optional: with `TURN_HOST` and `TURN_SECRET` set in Vercel, `do: 'ice'` hands out passwords for it that lapse after three hours. `tools/relay.sh` makes one on Azure and costs money while it exists, so ask the owner first.
 - The host decides when both players move on: `Versus.phase` goes `select`, `place`, `load`, `fight`, `result`. Only the host can choose the place or start.
@@ -161,6 +162,7 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - CSS animations may use only `transform` and `opacity`.
 - Static arena geometry is merged into a few meshes. Add detail to the `S`, `C` or `E` arrays, not as separate meshes.
 - Anything first drawn mid-fight causes a stutter. `Stage.warmUp` draws all effects behind the versus card; list new effect kinds in `KINDS` so they are included.
+- Never compile a shader during a fight, also not when quality changes: use a uniform instead of a define. Shadows go and come through `shadow.intensity`, never `castShadow`, and `Stage.warmUp` builds the programs of every tier behind the versus card. Online, a stall on one computer freezes the other as well.
 - Only the two fighters in a match are downloaded. The last three arenas stay in memory.
 
 ### Light, fog and cloth
