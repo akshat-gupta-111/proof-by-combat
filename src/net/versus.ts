@@ -14,11 +14,13 @@ export interface VersusHooks {
   change(): void;
   select(why: 'paired' | 'back' | 'desync'): void;
   start(s: Start): void;
-  /** the other player left, or the connection dropped */
-  gone(why: 'left' | 'lost'): void;
+  /** the other player left, the matching service or relay is out of reach, or the line to the other player could not be mended */
+  gone(why: 'left' | 'lost' | 'cut'): void;
   refused(why: string): void;
   /** the other player shares this match with viewers, or stopped */
   live?(on: boolean): void;
+  /** the line to the other player broke, or works again */
+  line?(up: boolean): void;
 }
 export const LAN_PATH = '/lan';
 /** Is this page served by one of the players' own computers (`npm run lan`) rather than the website? */
@@ -45,6 +47,8 @@ export class Versus {
   /** the teammate each of them takes along; empty for nobody */
   mates: [FighterId | '', FighterId | ''] = ['', ''];
   match = 0; score: [number, number] = [0, 0]; again: [boolean, boolean] = [false, false]; peerPaused = false;
+  /** the line to the other player is down and being mended */
+  broken = false;
   /** where the next match is fought. The host chooses; empty until they first do. */
   place: PlaceId | null = null;
   private roll: Rollback | null = null; private beat = 0;
@@ -110,7 +114,7 @@ export class Versus {
 
   private say(o: object): void { if (this.net === 'open') this.wire.send(JSON.stringify(o)); }
   private tell(m: PeerMsg, fast = false): void { if (this.net === 'open') this.wire.send('>' + JSON.stringify(m), fast); }
-  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = this.seeking = false; this.roll = null; this.go = null; this.ping = this.best = 0; this.match = 0; this.score = [0, 0]; this.place = null; this.peerPaused = false; }
+  private reset(): void { this.phase = 'lobby'; this.code = ''; this.linking = this.seeking = false; this.roll = null; this.go = null; this.ping = this.best = 0; this.match = 0; this.score = [0, 0]; this.place = null; this.peerPaused = this.broken = false; }
   private choose(why: 'paired' | 'back' | 'desync'): void { this.phase = 'select'; this.roll = null; this.go = null; this.ready = [false, false]; this.peerPaused = false; this.on.select(why); }
 
   private server(raw: string): void {
@@ -121,7 +125,8 @@ export class Versus {
     else if (d.t === 'linking') { this.linking = true; this.on.change(); }
     else if (d.t === 'hosting') { this.code = d.code as string; this.on.change(); }
     else if (d.t === 'paired') { this.reset(); this.side = d.side === 1 ? 1 : 0; this.picks = ['newton', 'einstein']; this.mates = ['', '']; this.choose('paired'); this.pick(this.favourite); }
-    else if (d.t === 'gone') { this.reset(); this.on.gone('left'); }
+    else if (d.t === 'line') { this.broken = d.up !== true; this.on.line?.(!this.broken); }
+    else if (d.t === 'gone') { this.reset(); this.on.gone(d.why === 'cut' ? 'cut' : 'left'); }
     else if (d.t === 'no') { this.code = ''; this.linking = this.seeking = false; if (this.phase === 'lobby') this.on.change(); this.on.refused(String(d.why)); }
   }
   private peer(m: PeerMsg): void {

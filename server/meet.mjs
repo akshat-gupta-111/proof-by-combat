@@ -16,7 +16,7 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', TTL = 20, MAX_PER_NET = 40, MAX_SDP 
 const room = (c) => `pbc:room:${c}`, claim = (c) => `pbc:claim:${c}`, answer = (c) => `pbc:answer:${c}`, net = (h) => `pbc:net:${h}`;
 const OPEN = 'pbc:open';
 const stage = (c) => `pbc:stage:${c}`, knocks = (h) => `pbc:knock:${h}`, seat = (c, id) => `pbc:seat:${c}:${id}`, hashed = (k) => createHash('sha256').update(String(k)).digest('hex').slice(0, 24);
-const STAGE_TTL = 60, isStage = (c) => typeof c === 'string' && /^[A-Z]{8}$/.test(c), isId = (s) => typeof s === 'string' && /^[0-9a-f]{24}$/.test(s);
+const MEND_TTL = 90, STAGE_TTL = 60, isStage = (c) => typeof c === 'string' && /^[A-Z]{8}$/.test(c), isId = (s) => typeof s === 'string' && /^[0-9a-f]{24}$/.test(s);
 const isCode = (c) => typeof c === 'string' && /^[A-Z]{4}$/.test(c), isSdp = (s) => typeof s === 'string' && s.startsWith('v=0') && s.length <= MAX_SDP;
 const secret = () => randomBytes(12).toString('hex');
 
@@ -88,6 +88,14 @@ export async function meet(body, ip, run, now = Date.now()) {
     case 'close': {
       if (!isCode(b.code)) return null;
       const [raw] = await run([['GET', room(b.code)]]), r = load(raw); if (r && r.key === b.key) await run([['DEL', room(b.code), answer(b.code)], ['ZREM', lineOf(r), b.code]]); return { ok: true };
+    }
+    // Two players who lost each other during a match. Both know a key that they exchanged while connected; side 0 leaves offers
+    // under it and side 1 answers, each naming the attempt. One request leaves something and looks at the other side.
+    case 'mend': {
+      if (!isId(b.key) || (b.side !== 0 && b.side !== 1)) return null; const at = (s) => `pbc:mend:${b.key}:${s}`;
+      if (b.over === true) { await run([['SET', at(b.side), 'over', 'EX', MEND_TTL]]); return { ok: true }; }
+      const put = isId(b.id) && isSdp(b.sdp) ? [['SET', at(b.side), JSON.stringify({ id: b.id, sdp: b.sdp }), 'EX', MEND_TTL]] : [], got = (await run([...put, ['GET', at(1 - b.side)]])).at(-1);
+      return got === 'over' ? { gone: true } : load(got) ?? { wait: true };
     }
     // Watching live. The player opens a stage and asks who knocked; a viewer leaves an offer there and picks up the answer.
     // The code is long because it is the only thing that keeps strangers out, and it is listed nowhere.

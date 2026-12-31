@@ -143,6 +143,8 @@ An AI that has read every mantra and took the body of Ravan. Try him at once wit
 - Controls go through a second data channel that may lose messages; every message repeats what is not yet confirmed. Whoever is ahead runs up to 6% slower (`pace`).
 - **Both clocks must keep real time**, or a far-away player freezes: no slow motion during an online round (`online` in `Game.loop`), and time lost in a hiccup or while waiting is made up for within a few frames.
 - **Quick match** is `do: 'find'` in `server/meet.mjs`: one open line for everybody. Codes work from anywhere; the list shows only games on the same network.
+- **Both players need the same version.** `__RULES__` (`vite.config.ts`) is a fingerprint of `src/sim` and the connection code; browsers compare it when they connect and refuse a match if it differs. A tab left open during a deploy is the usual cause.
+- **A broken line is mended** (`MeetWire.mend`): both browsers meet again through `do: 'mend'` with a key they share, for up to a minute, while the match waits. Numbered messages are sent again, so nothing is lost. Only `#bye` or a closed page ends a match at once.
 - **Relay**, optional: with `TURN_HOST` and `TURN_SECRET` set in Vercel, `do: 'ice'` hands out passwords for it that lapse after three hours. `tools/relay.sh` makes one on Azure and costs money while it exists, so ask the owner first.
 - The host decides when both players move on: `Versus.phase` goes `select`, `place`, `load`, `fight`, `result`. Only the host can choose the place or start.
 - A cutscene is part of the sim (`fight.scene`, `SCENE_TIME`), so both computers play it in step. Neither player can skip it.

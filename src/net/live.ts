@@ -11,7 +11,7 @@ import { pack, unpack } from './protocol';
  */
 export interface Spec { a: FighterId; b: FighterId; c: FighterId | ''; d: FighterId | ''; place: PlaceId; sky: number; mods: Mods; at: Checkpoint | null; gold: boolean; aura: number; two: boolean }
 export type LiveMsg =
-  | { t: 'match'; s: Spec }
+  | { t: 'match'; s: Spec; /** the player's rules (`__RULES__`) */ v?: string }
   /** both players' buttons, as pairs: value, and for how many ticks in a row */
   | { t: 'in'; r: number[] }
   | { t: 'sum'; n: number; h: number }
@@ -41,7 +41,7 @@ export function parseLive(raw: string): LiveMsg | null {
       if (!m || ![m.gravity, m.energy, m.damage, m.clocks, m.edge].every((q) => num(q, 0.05, 20))) return null; const at = s.at === null ? null : tidyAt(s.at); if (s.at !== null && !at) return null;
       // `Required`, so that a new modifier cannot be forgotten here
       const mods: Required<Mods> = { gravity: m.gravity, energy: m.energy, damage: m.damage, clocks: m.clocks, edge: m.edge, boss: m.boss === true, home: who(m.home) ? m.home : null, shared: m.shared === true, talk: m.talk === true };
-      return { t: 'match', s: { a: s.a, b: s.b, c: s.c, d: s.d, place: s.place, sky: s.sky, aura: s.aura, gold: s.gold === true, two: s.two === true, at, mods } };
+      return { t: 'match', v: typeof d.v === 'string' ? d.v : undefined, s: { a: s.a, b: s.b, c: s.c, d: s.d, place: s.place, sky: s.sky, aura: s.aura, gold: s.gold === true, two: s.two === true, at, mods } };
     }
     case 'in': { const r = d.r; return Array.isArray(r) && r.length % 2 === 0 && r.length <= CHUNK * 2 && r.every((q, i) => (i % 2 ? int(q, MAX_TICKS, 1) : int(q, (1 << 24) - 1))) ? { t: 'in', r: r as number[] } : null; }
     case 'sum': return int(d.n, MAX_TICKS) && int(d.h, 0xffffffff, -0xffffffff) ? { t: 'sum', n: d.n, h: d.h } : null;
@@ -74,7 +74,7 @@ export class Broadcast {
   get link(): string { return `${location.origin}/?watch=${this.code}`; }
 
   /* the match, whether shared or not */
-  begin(s: Spec): void { this.flush(); this.held = false; this.tape.begin(s); this.used = performance.now(); this.tell({ t: 'match', s }); }
+  begin(s: Spec): void { this.flush(); this.held = false; this.tape.begin(s); this.used = performance.now(); this.tell({ t: 'match', s, v: __RULES__ }); }
   add(a: number, b: number): void { this.tape.add(a, b); }
   press(a: Input, b: Input): void { this.tape.press(a, b); }
   sum(n: number, h: number): void { if (this.seats.size && n % 300 === 0) { this.flush(); this.tell({ t: 'sum', n, h }); } }
@@ -110,7 +110,7 @@ export class Broadcast {
     dc.onopen = () => {
       if (open) return; open = true; this.coming--; clearTimeout(wait); if (!this.on) { pc.close(); return; }
       // the others first get what is new, so that the whole tape fits exactly before whatever comes next
-      this.flush(); const say = (m: LiveMsg) => dc.send(JSON.stringify(m)); if (this.tape.spec) { say({ t: 'match', s: this.tape.spec }); for (const r of this.tape.all()) say({ t: 'in', r }); if (this.held) say({ t: 'pause', on: true }); } else say({ t: 'idle' });
+      this.flush(); const say = (m: LiveMsg) => dc.send(JSON.stringify(m)); if (this.tape.spec) { say({ t: 'match', s: this.tape.spec, v: __RULES__ }); for (const r of this.tape.all()) say({ t: 'in', r }); if (this.held) say({ t: 'pause', on: true }); } else say({ t: 'idle' });
       this.seats.set(dc, pc); this.changed();
     };
     dc.onclose = leave; pc.onconnectionstatechange = () => { clearTimeout(lost); if (pc.connectionState === 'failed') leave(); else if (pc.connectionState === 'disconnected') lost = window.setTimeout(leave, 8000); };
@@ -123,7 +123,7 @@ export interface Seat {
   /** no fight at the moment */
   idle(): void;
   /** it is over for good, or could not be reached */
-  end(why: 'left' | 'missing' | 'full' | 'blocked'): void;
+  end(why: 'left' | 'missing' | 'full' | 'blocked' | 'version'): void;
 }
 /** The viewer's end: buttons come in, `next()` hands them out one tick at a time. */
 export class Viewer {
@@ -148,13 +148,13 @@ export class Viewer {
   agrees(n: number, hash: () => number): boolean { const h = this.sums.get(n); if (h === undefined) return true; this.sums.delete(n); return h === hash(); }
 
   close(): void { this.closed = true; this.pc?.close(); this.pc = null; }
-  private finish(why: 'left' | 'missing' | 'full' | 'blocked'): void { if (this.closed) return; this.close(); this.on.end(why); }
+  private finish(why: 'left' | 'missing' | 'full' | 'blocked' | 'version'): void { if (this.closed) return; this.close(); this.on.end(why); }
   /** knock, wait for the answer, connect. A dropped line is tried again; the match is then sent from its start. */
   async connect(): Promise<void> {
     const pc = (this.pc = new RTCPeerConnection({ iceServers: await helpers() })), mine = () => !this.closed && this.pc === pc; let up = false, lost = 0;
     const dc = pc.createDataChannel('watch', { negotiated: true, id: 0 }), again = () => { clearTimeout(lost); if (!mine()) return; this.pc = null; pc.close(); if (up) void this.connect(); else this.finish(this.seen ? 'left' : 'blocked'); };
     const wait = window.setTimeout(again, 30_000);
-    dc.onopen = () => { up = this.seen = true; clearTimeout(wait); }; dc.onmessage = (e) => { if (!mine() || typeof e.data !== 'string' || e.data.length > 60_000) return; const m = parseLive(e.data); if (m) this.take(m); };
+    dc.onopen = () => { up = this.seen = true; clearTimeout(wait); }; dc.onmessage = (e) => { if (!mine() || typeof e.data !== 'string' || e.data.length > 60_000) return; const m = parseLive(e.data); if (m?.t === 'match' && m.v !== __RULES__) this.finish('version'); else if (m) this.take(m); };
     dc.onclose = again; pc.onconnectionstatechange = () => { clearTimeout(lost); if (pc.connectionState === 'failed') again(); else if (pc.connectionState === 'disconnected') lost = window.setTimeout(again, 6000); };
     try {
       const sdp = await describe(pc), k = await introduce({ do: 'knock', code: this.code, sdp }); if (!mine()) return; if (!k.id) { this.finish(k.no === 'full' ? 'full' : this.seen ? 'left' : 'missing'); return; }
