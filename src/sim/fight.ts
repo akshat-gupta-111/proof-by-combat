@@ -3,7 +3,7 @@ import { Home } from './home';
 import { done, LINK, open, type Btn, type Combo, OWN_DO } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { INTRO, PRELUDE, PRELUDE_DMG, PRELUDE_GUARDED, ASSIST, BURSTS, EVAPORATION, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
+import { INTRO, PRELUDE, PRELUDE_DMG, PRELUDE_GUARDED, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -1012,7 +1012,7 @@ export class Fight {
           if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.42)) { d.loopX = d.x; d.loopT = 1.3; }
           break;
         case 'bees': // 1/5 + 1/3 + three times the difference + 1 = 15 bees
-          if (!inert && e.hits < BEES.length && e.t > 0.5 + e.hits * 0.28) { const n = BEES[e.hits++]; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, (n / 15) * EVAPORATION, e.hits === BEES.length ? 12 : 1.5); }
+          if (!inert && e.hits < BEES.length && e.t > 0.5 + e.hits * 0.28) { const n = BEES[e.hits++]; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, n / 15, e.hits === BEES.length ? 12 : 1.5); }
           break;
 
         /* ---- Sushruta ---- */
@@ -1084,7 +1084,7 @@ export class Fight {
           if (this.touch(e, d, inert) && this.frameHit(e, d, a, 0.62)) { this.behind(a, d); d.drift = Math.sign(a.x - d.x) * 1.5; d.driftT = 0.4; }
           break;
         case 'evaporate': // the smaller the hole, the hotter: bursts that come ever faster and ever harder
-          if (!inert && e.hits < BURSTS.length && e.t > BURSTS[e.hits][0]) { const n = BURSTS[e.hits++][1]; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, (n / 15) * EVAPORATION, e.hits === BURSTS.length ? 12 : 1.5); }
+          if (!inert && e.hits < BURSTS.length && e.t > BURSTS[e.hits][0]) { const n = BURSTS[e.hits++][1]; if (Math.abs(d.x - e.x) < 4.4) this.ultHit(e, d, a, n / 15, e.hits === BURSTS.length ? 12 : 1.5); }
           break;
 
         /* ---- Ramanujan ---- */
