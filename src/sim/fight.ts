@@ -3,7 +3,7 @@ import { Home } from './home';
 import { done, LINK, open, type Btn, type Combo, OWN_DO } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { INTRO, PRELUDE, PRELUDE_DMG, PRELUDE_GUARDED, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
+import { PATIENCE, INTRO, PRELUDE, PRELUDE_DMG, PRELUDE_GUARDED, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -111,7 +111,8 @@ export class Fight {
       const act: Action | null = p.special ? 'special' : p.assist ? 'assist' : p.ult ? 'ult' : p.law ? p.law : p.strike ? 'strike' : p.jump ? 'jump' : null;
       const waits = q.next.at(-1) ?? q.action;
       if (act && waits && this.fighters[i].chain.length && inChain(act) && inChain(waits) && (act !== 'strike' || waits !== 'strike')) { if (q.next.length < 3) q.next.push(act); }
-      else if (act) { q.action = act; q.ttl = 0.18; q.next.length = 0; }
+      else if (act === 'strike' && (q.action === 'special' || q.action === 'assist')) continue; // hammering the button does not push it out
+      else if (act) { q.action = act; q.ttl = (act === 'special' && this.canSpecial(this.fighters[i])) || (act === 'assist' && this.canCall(this.fighters[i])) ? PATIENCE : 0.18; q.next.length = 0; }
     }
     if (this.hitstop > 0) { this.hitstop -= DT; return; }
     this.phaseT += DT;
@@ -408,8 +409,8 @@ export class Fight {
       this.events.push({ type: 'jump', side: f.side });
       q.action = null;
     } else if (act === 'special') {
+      if (airborne) return; // it waits for the ground
       q.action = null;
-      if (airborne) return;
       if (!this.canSpecial(f)) { this.events.push({ type: 'nope', side: f.side, why: f.special ? 'spent' : 'special' }); return; }
       f.special = true; f.law = null; f.power = 1; f.root = 0; f.castId++;
       f.face = o.x >= f.x ? 1 : -1;
@@ -419,8 +420,8 @@ export class Fight {
       this.hitstop = SPECIAL_FREEZE;
       this.events.push({ type: 'specialcast', side: f.side });
     } else if (act === 'assist') {
-      q.action = null;
       if (airborne) return;
+      q.action = null;
       if (!this.canCall(f)) { this.events.push({ type: 'nope', side: f.side, why: f.mate ? 'called' : 'mate' }); return; }
       f.called = true; f.law = null; f.face = o.x >= f.x ? 1 : -1; f.castId++;
       this.set(f, 'call', ASSIST.call); this.aids[f.side] = { who: f.mate!, x: f.x - f.face * ASSIST.from, face: f.face, t: 0 };

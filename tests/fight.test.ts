@@ -125,6 +125,11 @@ describe('special moves', () => {
   });
   it('is stopped by a guard, with no cutscene', () => { const f = low('newton'); f.step(S, N); const ev = run(f, 200, N, { ...N, guard: true }); expect(ev.some((e) => e.type === 'block')).toBe(true); expect(ev.some((e) => e.type === 'scene')).toBe(false); });
   it('can be jumped over', () => { const f = low('newton'); f.step(S, N); run(f, 36); f.step(N, { ...N, jump: true }); expect(run(f, 200).some((e) => e.type === 'scene')).toBe(false); });
+  it('a press while being hit, or in the air, is not lost', () => {
+    const f = low('newton'), p = f.fighters[0]; p.state = 'hit'; p.t = 0; p.dur = 0.7; f.step(S, N); expect(p.special).toBe(false); expect(run(f, 60).some((e) => e.type === 'specialcast')).toBe(true);
+    const h = low('newton'), q = h.fighters[0]; q.state = 'hit'; q.t = 0; q.dur = 0.5; h.step(S, N); expect(run(h, 60, { ...N, strike: true }).some((e) => e.type === 'specialcast')).toBe(true);
+    const g = low('newton'); g.step({ ...N, jump: true }, N); run(g, 20); expect(g.fighters[0].y).toBeGreaterThan(0); g.step(S, N); expect(run(g, 70).some((e) => e.type === 'specialcast')).toBe(true);
+  });
   it('Hawking gets up at once, from any distance and through a guard, a jump or an attack', () => {
     for (const how of ['far', 'guard', 'jump', 'cast'] as const) {
       const f = low('hawking'), d = f.fighters[1]; if (how === 'far') { f.fighters[0].x = -7; d.x = 7; } const foe: Input = { ...N, guard: how === 'guard' };

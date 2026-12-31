@@ -195,6 +195,8 @@ export const ULT_WINDUP = 0.65;
 /** the whole world holds its breath for the ultimate's close-up */
 export const ULT_CINEMATIC = 1.05;
 /** the special move: once per match, only at half health or below, the same strength for everybody */
+/** What can be used only once waits this long for its moment, so that a press while being hit is not lost. Everything else waits 0.18 s. */
+export const PATIENCE = 1.1;
 export const SPECIAL_HP = 50, SPECIAL_DMG = 24, SPECIAL_WINDUP = 0.42, SPECIAL_FREEZE = 0.35, SPECIAL_SPEED = 18, SPECIAL_REACH = 0.36;
 /** the teammate: called once per match, at any health. They run in for `run` seconds at most; a guard pays only for a block, and a miss is lost. Their film deals less than one's own special. */
 export const ASSIST = { call: 0.34, speed: 15, run: 0.8, from: 2.6, dmg: 14, guarded: 20 } as const;
