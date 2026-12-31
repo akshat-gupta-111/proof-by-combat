@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Fight } from '../src/sim/fight';
 import { answerTo, BEATS, ROSTER, type FighterId, type GameEvent, type Input, type Law } from '../src/sim/types';
-import { ASSIST, BEES, BURSTS, FRACTION, HORIZON, PAGES, PRELUDE_GUARDED, SPECIAL_DMG, TAXICAB, VERBOX } from '../src/sim/tuning';
+import { ASSIST, BEES, BURSTS, FRACTION, HORIZON, PAGES, PRELUDE_DMG, PRELUDE_GUARDED, SPECIAL_DMG, TAXICAB, VERBOX } from '../src/sim/tuning';
 import { match } from './match';
 
 const N: Input = { move: 0, guard: false };
@@ -116,7 +116,7 @@ describe('special moves', () => {
   for (const id of ROSTER) it(`${id} special plays its cutscene and always does the same damage`, () => {
     const f = low(id, id === 'newton' ? 'einstein' : 'newton'); f.step(S, N); const ev = run(f, 600);
     expect(ev.filter((e) => e.type === 'scene')).toEqual([{ type: 'scene', side: 0 }]);
-    expect(ev.flatMap((e) => (e.type === 'hit' && e.key !== 'strike' ? [[e.key, e.dmg]] : []))).toEqual([[`${id}.special`, SPECIAL_DMG]]);
+    expect(ev.flatMap((e) => (e.type === 'hit' && e.key !== 'strike' ? [[e.key, e.dmg]] : []))).toEqual([[`${id}.special`, id === 'hawking' ? PRELUDE_DMG : SPECIAL_DMG]]);
   });
   it('needs half health or less', () => { const f = ready(); f.step(S, N); expect(f.drain()).toContainEqual({ type: 'nope', side: 0, why: 'special' }); expect(f.fighters[0].state).not.toBe('spcast'); });
   it('works once per match, not once per round', () => {
@@ -130,7 +130,7 @@ describe('special moves', () => {
       const f = low('hawking'), d = f.fighters[1]; if (how === 'far') { f.fighters[0].x = -7; d.x = 7; } const foe: Input = { ...N, guard: how === 'guard' };
       if (how === 'guard') run(f, 12, N, foe); if (how === 'jump') { f.step(N, { ...N, jump: true }); run(f, 8); } if (how === 'cast') { f.step(N, { ...N, law: 'force' }); run(f, 4); } f.drain(); const hp = d.hp;
       f.step(S, foe); expect(f.scene?.t).toBeLessThan(-2); expect(f.fighters[0].state).toBe('scene'); const ev = run(f, 600, N, foe);
-      expect(ev.filter((e) => e.type === 'scene' || e.type === 'sceneGo' || e.type === 'sceneEnd').map((e) => e.type)).toEqual(['scene', 'sceneGo', 'sceneEnd']); expect(hp - d.hp).toBeCloseTo(how === 'guard' ? PRELUDE_GUARDED : SPECIAL_DMG, 0);
+      expect(ev.filter((e) => e.type === 'scene' || e.type === 'sceneGo' || e.type === 'sceneEnd').map((e) => e.type)).toEqual(['scene', 'sceneGo', 'sceneEnd']); expect(hp - d.hp).toBeCloseTo(how === 'guard' ? PRELUDE_GUARDED : PRELUDE_DMG, 0);
     }
   });
   it('stops the clock and the controls while it plays', () => {

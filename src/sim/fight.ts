@@ -3,7 +3,7 @@ import { Home } from './home';
 import { done, LINK, open, type Btn, type Combo, OWN_DO } from './combos';
 import { Spirit, SPIRIT } from './spirit';
 import { BEATS, NO_MODS, type Entity, type EntityKind, type Fighter, type FighterId, type GameEvent, type Input, type Law, type LawKey, type Mods, type Phase, type Side, type State } from './types';
-import { INTRO, PRELUDE, PRELUDE_GUARDED, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
+import { INTRO, PRELUDE, PRELUDE_DMG, PRELUDE_GUARDED, ASSIST, BURSTS, FRACTION, HORIZON, PAGES, SERIES, TAXICAB, BEES, OM, PENUMBRA, SCENE_TIME, SINE_SPAN, SPECIAL_DMG, SPECIAL_FREEZE, SPECIAL_HP, SPECIAL_REACH, SPECIAL_SPEED, SPECIAL_WINDUP, UMBRA, SEARCH, VERBOX, WHEEL_DRAG, WHEEL_V, COUNTER_POWER, COUNTER_WINDUP, DT, G, LEVER_REACH, MOVES, NODE_GAP, PARRY_WINDOW, PENDULUM_T, PULSES, ROUND_TIME, SPEED, STRIKES, ULT_CINEMATIC, ULT_DMG, ULT_WINDUP, MAX_SEP, WALL, BOSS, FORM, GIANT, GRIP, RAVAN } from './tuning';
 import { cos, sin, sq } from './trig';
 
 type Action = 'jump' | 'strike' | Law | 'ult' | 'special' | 'assist';
@@ -1226,7 +1226,7 @@ export class Fight {
     const a = this.fighters[s.side], d = this.other(a);
     this.set(a, 'recover', 0.7); this.set(d, 'idle'); d.invuln = 0;
     this.events.push({ type: 'sceneEnd', side: s.side });
-    this.hit(d, a, s.mate ? ASSIST.dmg : s.soft ? PRELUDE_GUARDED : SPECIAL_DMG, { kb: 12, key: `${s.who}.special`, heavy: true, launch: 7.5, unblockable: true, flat: true });
+    this.hit(d, a, s.mate ? ASSIST.dmg : s.soft ? PRELUDE_GUARDED : PRELUDE[s.who] ? PRELUDE_DMG : SPECIAL_DMG, { kb: 12, key: `${s.who}.special`, heavy: true, launch: 7.5, unblockable: true, flat: true });
   }
 
   /* ------------------------------------------------------------ clash */
