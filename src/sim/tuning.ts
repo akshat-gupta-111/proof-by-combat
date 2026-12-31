@@ -113,6 +113,8 @@ export const OM = { rings: 3, gap: 0.26, speed: 10.5, reach: 5.4 } as const;
 export const HORIZON = { warn: 0.3, first: 0.5, grow: 3.2, max: 2.6, pull: 3.2, strike: 0.95, reach: 1.7 } as const;
 /** Hawking: a black hole shines more brightly the smaller it gets. Seconds of its bursts, and each one's share. */
 export const BURSTS = [[0.45, 1], [0.82, 2], [1.08, 3], [1.27, 4], [1.42, 5]] as const;
+/** all the bursts together, as a share of ULT_DMG: they are hard to avoid, so they hurt a little less */
+export const EVAPORATION = 0.85;
 /** Ramanujan: each term is half of the one before; `gap` seconds between them. All of them together would come to exactly one. */
 export const SERIES = { terms: 4, gap: 0.14, speed: 17 } as const;
 /** Ramanujan: 1729 is a sum of two cubes in two ways. First the middle is struck, then the ring around it. */
